@@ -1,5 +1,8 @@
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
+import { Badge } from "../primitives/badge";
+import { Button } from "../primitives/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../primitives/table";
 import { VirtualizedOutput } from "./VirtualizedOutput";
 
 export interface TableResult {
@@ -17,27 +20,27 @@ const asTsv = (t: TableResult) =>
 function ResultTable({ table, durationMs }: { table: TableResult; durationMs: number | null }) {
   return (
     <div>
-      <div className="overflow-auto max-h-[360px] border-l-2 border-emerald bg-surface-inset">
-        <table className="w-full border-collapse font-mono text-[13px] leading-relaxed text-on-surface">
-          <thead className="sticky top-0 bg-surface-panel">
-            <tr>
+      <div className="overflow-auto max-h-[360px] border-l-2 border-emerald bg-surface-inset [&_[data-slot=table-container]]:overflow-visible">
+        <Table className="border-collapse font-mono text-[13px] leading-relaxed text-on-surface">
+          <TableHeader className="sticky top-0 bg-surface-panel">
+            <TableRow className="border-0 hover:bg-transparent">
               {table.columns.map((name, i) => (
-                <th
+                <TableHead
                   key={i}
-                  className="px-3 py-1 text-left font-medium text-on-surface-variant whitespace-nowrap border-b border-divider"
+                  className="h-auto px-3 py-1 font-medium text-on-surface-variant border-b border-divider"
                 >
                   {name}
-                </th>
+                </TableHead>
               ))}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {table.rows.map((row, r) => (
-              <tr key={r} className="hover:bg-surface-hover">
+              <TableRow key={r} className="border-0 hover:bg-surface-hover">
                 {row.map((value, c) => (
-                  <td
+                  <TableCell
                     key={c}
-                    className={`px-3 py-0.5 whitespace-nowrap select-text ${
+                    className={`px-3 py-0.5 select-text ${
                       value === "NULL"
                         ? "text-on-surface-muted"
                         : NUMBER.test(value)
@@ -46,12 +49,12 @@ function ResultTable({ table, durationMs }: { table: TableResult; durationMs: nu
                     }`}
                   >
                     {value}
-                  </td>
+                  </TableCell>
                 ))}
-              </tr>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
       <p className="px-3 pt-1 font-mono text-[11px] text-on-surface-muted tabular-nums">
         {table.truncated
@@ -124,30 +127,33 @@ export function CellOutput({
             {!running && durationMs !== null && ` ${durationMs} ms`}
           </span>
           {cached && !running && (
-            <span
+            <Badge
+              variant="outline"
               title="Restored from the last run"
-              className="px-1.5 rounded-full border border-divider bg-surface-inset text-[10px] text-on-surface-muted"
+              className="h-auto px-1.5 py-0 border-divider bg-surface-inset text-[10px] font-normal text-on-surface-muted"
             >
               {stale ? "Cached · Edited" : "Cached"}
-            </span>
+            </Badge>
           )}
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={() => void copy()}
-            className="inline-flex items-center gap-1 text-on-surface-muted hover:text-on-surface transition-colors"
+            className="h-auto gap-1 px-1 text-[11px] text-on-surface-muted hover:text-on-surface"
           >
-            {copied ? <Check className="w-3 h-3 text-emerald" /> : <Copy className="w-3 h-3" />}
+            {copied ? <Check className="text-emerald" /> : <Copy />}
             <span>Copy</span>
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={onClear}
-            className="text-on-surface-muted hover:text-on-surface transition-colors"
+            className="h-auto px-1 text-[11px] text-on-surface-muted hover:text-on-surface"
           >
             Clear
-          </button>
+          </Button>
         </div>
       </header>
 
