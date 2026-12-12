@@ -829,6 +829,9 @@ function KernbookShell() {
         {showInspector && doc && (
           <InspectorDrawer
             trusted={trusted}
+            showCrates={
+              doc.crates.length > 0 || doc.cells.some((c) => c.kind === "code" && c.language === "rust")
+            }
             crates={doc.crates}
             onAddCrate={handleAddCrate}
             onRemoveCrate={handleRemoveCrate}
