@@ -4,11 +4,9 @@ import { python } from "@codemirror/lang-python";
 import { rust } from "@codemirror/lang-rust";
 import { sql } from "@codemirror/lang-sql";
 import {
-  AlertCircle,
   Check,
   ChevronDown,
   Copy,
-  Lightbulb,
   Lock,
   Play,
   RefreshCw,
@@ -24,7 +22,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../primitives/dropdown-menu";
-import { VirtualizedOutput } from "./VirtualizedOutput";
+import { CellOutput, type TableResult } from "./CellOutput";
+
+// Kernels color their output with ANSI escape codes, which the panel shows as plain text.
+const ANSI = new RegExp("\\u001b\\[[0-9;?]*[ -/]*[@-~]", "g");
+const stripAnsi = (text: string) => text.replace(ANSI, "");
 
 export type CellLanguage = "rust" | "python" | "sql";
 
@@ -32,15 +34,6 @@ export interface CellModel {
   id: string;
   language: CellLanguage;
   code: string;
-  initialOutputLines?: string[];
-  initialResult?: string | null;
-  initialDurationMs?: number | null;
-  initialStale?: boolean;
-  initialError?: {
-    title: string;
-    detail: string;
-    hint?: string;
-  } | null;
 }
 
 const LANGUAGE_META: Record<CellLanguage, { label: string; pillClass: string }> = {
@@ -88,18 +81,24 @@ export function CodeCell({
   const transport = useTransport();
   const [running, setRunning] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
-  const [durationMs, setDurationMs] = useState<number | null>(
-    cell.initialDurationMs ?? null,
-  );
-  const [stale, setStale] = useState(cell.initialStale ?? false);
-  const [outputLines, setOutputLines] = useState<string[]>(
-    cell.initialOutputLines ?? [],
-  );
-  const [resultPill, setResultPill] = useState<string | null>(
-    cell.initialResult ?? null,
-  );
-  const [errorBlock, setErrorBlock] = useState(cell.initialError ?? null);
+  const [durationMs, setDurationMs] = useState<number | null>(null);
+  const [stale, setStale] = useState(false);
+  const [outputLines, setOutputLines] = useState<string[]>([]);
+  const [stderrLines, setStderrLines] = useState<string[]>([]);
+  const [resultText, setResultText] = useState<string | null>(null);
+  const [table, setTable] = useState<TableResult | null>(null);
+  const [errorBlock, setErrorBlock] = useState<{ title: string; detail: string } | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const clearOutput = () => {
+    setDurationMs(null);
+    setOutputLines([]);
+    setStderrLines([]);
+    setResultText(null);
+    setTable(null);
+    setErrorBlock(null);
+    setStale(false);
+  };
 
   useEffect(() => {
     if (!running) return;
@@ -117,7 +116,9 @@ export function CodeCell({
     setStale(false);
     setElapsedMs(0);
     setOutputLines([]);
-    setResultPill(null);
+    setStderrLines([]);
+    setResultText(null);
+    setTable(null);
     setErrorBlock(null);
 
     const kernelName =
@@ -126,16 +127,19 @@ export function CodeCell({
     try {
       await transport.executeCell(kernelName, cell.code, (ev: ExecutionEvent) => {
         if (ev.type === "stream") {
-          const incoming = ev.text.replace(/\n$/, "").split("\n");
-          setOutputLines((prev) => [...prev, ...incoming]);
+          const incoming = stripAnsi(ev.text).replace(/\n$/, "").split("\n");
+          const setLines = ev.stream === "stderr" ? setStderrLines : setOutputLines;
+          setLines((prev) => [...prev, ...incoming]);
         } else if (ev.type === "execute_result") {
           const plain = ev.data["text/plain"];
-          setResultPill(typeof plain === "string" ? plain : JSON.stringify(ev.data));
+          setResultText(stripAnsi(typeof plain === "string" ? plain : JSON.stringify(ev.data)));
+        } else if (ev.type === "table") {
+          setTable(ev);
         } else if (ev.type === "error") {
           failed = true;
           setErrorBlock({
-            title: `${ev.ename}: ${ev.evalue}`,
-            detail: ev.traceback.join("\n"),
+            title: stripAnsi(`${ev.ename}: ${ev.evalue}`),
+            detail: stripAnsi(ev.traceback.join("\n")),
           });
         } else if (ev.type === "completed") {
           setDurationMs(ev.duration_ms);
@@ -164,9 +168,7 @@ export function CodeCell({
 
   const handleCodeChange = (next: string) => {
     onChangeCode(next);
-    if (durationMs !== null || outputLines.length > 0) {
-      setStale(true);
-    }
+    if (hasRun) setStale(true);
   };
 
   const handleCopy = async (text: string) => {
@@ -175,6 +177,8 @@ export function CodeCell({
     setTimeout(() => setCopied(false), 1200);
   };
 
+  // A finished run (even one without output) keeps its panel until Clear.
+  const hasRun = durationMs !== null || errorBlock !== null;
   const langMeta = LANGUAGE_META[cell.language];
   const languageExtension =
     cell.language === "sql" ? sql() : cell.language === "python" ? python() : rust();
@@ -257,29 +261,6 @@ export function CodeCell({
                 </span>
               )}
 
-              {!running && !errorBlock && !stale && durationMs !== null && (
-                <span
-                  role="status"
-                  className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-container text-on-emerald-container font-mono text-[11px] tabular-nums"
-                >
-                  ✓ {durationMs} ms
-                </span>
-              )}
-
-              {!running && errorBlock && (
-                <span
-                  role="status"
-                  className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-error-container text-on-error-container font-mono text-[11px] tabular-nums"
-                >
-                  Failed {durationMs !== null ? `• ${(durationMs / 1000).toFixed(1)}s` : ""}
-                </span>
-              )}
-
-              {outputLines.length > 100 && (
-                <span className="px-2.5 py-0.5 rounded-full bg-surface-inset border border-divider font-mono text-[11px] text-on-surface-variant tabular-nums">
-                  {outputLines.length.toLocaleString()} lines • Virtualized
-                </span>
-              )}
             </div>
 
             <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-surface-inset border border-divider">
@@ -360,31 +341,19 @@ export function CodeCell({
             />
           </div>
 
-          {(outputLines.length > 0 || resultPill) && (
+          {(running ? outputLines.length + stderrLines.length > 0 : hasRun) && (
             <div className={stale ? "opacity-75 transition-opacity" : undefined}>
-              <VirtualizedOutput lines={outputLines} resultPill={resultPill} />
-            </div>
-          )}
-
-          {errorBlock && (
-            <div className="rounded-[10px] bg-surface-inset border border-divider p-3 flex flex-col gap-2">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-on-error-container shrink-0" />
-                <span className="font-mono text-xs font-medium text-on-error-container">
-                  {errorBlock.title}
-                </span>
-              </div>
-              <pre className="font-mono text-[11px] text-on-surface-variant whitespace-pre-wrap pl-6 leading-relaxed">
-                {errorBlock.detail}
-              </pre>
-              {errorBlock.hint && (
-                <div className="rounded-[6px] bg-emerald-container px-3 py-1.5 flex items-center gap-2">
-                  <Lightbulb className="w-3.5 h-3.5 text-on-emerald-container shrink-0" />
-                  <span className="font-mono text-[11px] text-on-emerald-container">
-                    {errorBlock.hint}
-                  </span>
-                </div>
-              )}
+              <CellOutput
+                index={index}
+                running={running}
+                durationMs={durationMs}
+                stdout={outputLines}
+                stderr={stderrLines}
+                result={resultText}
+                table={table}
+                error={errorBlock}
+                onClear={clearOutput}
+              />
             </div>
           )}
         </div>
