@@ -209,6 +209,11 @@ Setup: workspace `~/kb-e2e` with a notebook that has a Rust cell `std::env::var(
 | SEC-8 Priority | Add a Global `KB_TEST` = `global-value`, restart the kernel, run the cell. | Still `hello-123` (Workspace wins). Delete the Workspace one, restart: now `global-value`. |
 | SEC-9 Restart banner | Kernel running, edit or delete a secret in the Secrets view. | An amber banner "Secrets changed…" with `Restart Kernel` appears. Clicking it restarts the kernel, the banner disappears and the cell shows the new value. Stopping or restarting from Runtimes also clears it. It never appears with no kernel running. |
 | SEC-10 No leak | `grep -r hello-123 ~/kb-e2e`; `sqlite3 "$HOME/Library/Application Support/dev.kernbook.app/kernbook.db" "select * from secrets_meta"`; export the Doctor report and grep it; read the terminal running `cargo tauri dev`. | No value anywhere. `secrets_meta` holds only scope, key, masked hint and a Unix time. |
+| SEC-21 Reveal on the bundle | Build the bundle (`cargo tauri build --debug --bundles app`), open `kernbook.app` from Finder (not `cargo tauri dev`), Secrets → `Reveal (Touch ID)` on `KB_TEST`, three times in a row, then once more after `Hide`. | The system Touch ID or password sheet appears every time, before any value. The value shows only after a successful prompt. If no sheet is visible, look for it behind the window (`⌘Tab`) and record what you saw. |
+| SEC-22 Reveal fails closed | Reveal, then press `Esc` on the sheet; reveal again and enter a wrong password until it fails. | Toast "Authentication cancelled" or "Authentication failed: …". The value stays masked in both cases. |
+| SEC-23 Secret not cached | Trust the workspace, restart the kernel, run `std::env::var("KB_TEST")` in a cell, quit and relaunch, reopen the notebook. Then `sqlite3 "$HOME/Library/Application Support/dev.kernbook.app/kernbook.db" "select count(*) from cell_output_cache where events_json like '%hello-123%'"`. | The cell shows no `Cached` output, and the count is 0. |
+| SEC-24 Delete purges the cache | Run a cell that prints `1+1` (cached), then create, edit or delete a Global secret. Reopen the notebook. | The cached output is gone after the change. For a Workspace secret only notebooks under that folder lose their cache. |
+| SEC-25 Edited secret | Kernel running with `KB_TEST`; change its value, run the cell printing it, relaunch, reopen. | No cached output, and the old value is in no row of `cell_output_cache`. After `Restart Kernel` runs are cached again. |
 | SEC-11 Python kernel | Switch a cell to Python, run `import os; print(os.environ["KB_TEST"])` after a restart. | The same value: injection works for Python too. |
 | SEC-12 Copy reference | `Copy Reference` on a row. | Toast "Copied Rust env reference"; the clipboard holds `std::env::var("KB_TEST")?`. |
 | SEC-13 Delete | `Delete` on a secret. | The row goes away, and `security find-generic-password -s dev.kernbook.secrets.Workspace -a KB_TEST` finds nothing. |
@@ -276,7 +281,7 @@ Not covered here: quitting from the Dock menu, which bypasses the confirmation.
 
 ## Release smoke (before tagging)
 
-Run NB-3, CELL-1, SQL-1, CACHE-1, REC-2, CRATE-1, TRUST-2, RT-3, DOC-1, SET-5, SEC-2, SEC-7 on the bundled app (`cargo tauri build --bundles app`), not only in dev mode.
+Run NB-3, CELL-1, SQL-1, CACHE-1, REC-2, CRATE-1, TRUST-2, RT-3, DOC-1, SET-5, SEC-2, SEC-7, SEC-21 on the bundled app (`cargo tauri build --bundles app`), not only in dev mode.
 
 ---
 
