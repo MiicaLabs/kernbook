@@ -164,4 +164,25 @@ mod tests {
         assert_eq!(again.cells.len(), 2);
         assert_eq!(again.default_kernel, "python");
     }
+
+    #[test]
+    fn round_trips_markdown_rust_and_sql_cells_in_order() {
+        let src = "# Intro\n\n```rust\nlet x = 1;\n```\n\nSome notes\n\n```sql\nSELECT 1;\n```\n";
+        let doc = parse_markdown_notebook("a.md", src);
+        let again = parse_markdown_notebook("a.md", &serialize_markdown_notebook(&doc));
+        let shape = |d: &NotebookDocument| {
+            d.cells
+                .iter()
+                .map(|c| match c {
+                    Cell::Markdown { source, .. } => ("markdown".to_string(), source.clone()),
+                    Cell::Code {
+                        language, source, ..
+                    } => (language.clone(), source.clone()),
+                })
+                .collect::<Vec<_>>()
+        };
+        let kinds: Vec<_> = shape(&again).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(kinds, ["markdown", "rust", "markdown", "sql"]);
+        assert_eq!(shape(&doc), shape(&again));
+    }
 }

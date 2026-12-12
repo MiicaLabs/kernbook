@@ -3,6 +3,7 @@ export type ExecutionEvent =
   | { type: "stream"; stream: "stdout" | "stderr"; text: string }
   | { type: "execute_result"; execution_count: number; data: Record<string, unknown> }
   | { type: "display_data"; data: Record<string, unknown> }
+  | { type: "table"; columns: string[]; rows: string[][]; total_rows: number; truncated: boolean }
   | { type: "error"; ename: string; evalue: string; traceback: string[] }
   | { type: "completed"; duration_ms: number };
 
