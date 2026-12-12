@@ -165,7 +165,7 @@ Setup: Inspector open (right panel), Rust kernel.
 | DOC-5 Auto-Configure | On a machine missing `rust-src` or EvCxR, `Auto-Configure`. | Steps run in order with a live log; the result reads "Done"; the checks and the Rust kernel become available. |
 | DOC-6 Cancel | Start Auto-Configure and `Cancel`. | The run stops with "Cancelled". |
 | DOC-7 After setup | After a successful run. | Doctor and the header's kernel status refresh without relaunching. |
-| DOC-8 Minimal PATH | Quit the app. In a terminal: `env -i HOME=$HOME PATH=/usr/bin:/bin ./target/debug/kernbook-app` (or open the bundled `.app` from Finder). Open Doctor, run `Auto-Configure` if anything is missing, then `Re-run Checks`. | The status pill and Doctor show the same `rustc` version and reach `4 / 4`, like a launch from a full shell. `rust-src` never stays `Missing` after a successful Auto-Configure. |
+| DOC-8 Minimal PATH | Quit the app, then start it with `env -i HOME=$HOME PATH=/usr/bin:/bin ./target/debug/kernbook-app`, or open the bundled `.app` from Finder. Open Doctor, run `Auto-Configure` if a check is missing, then `Re-run Checks`. | The status pill and Doctor show the same `rustc` version and reach `4 / 4`, as in a launch from a full shell. |
 
 ## SET — Settings and appearance
 
