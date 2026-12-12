@@ -27,13 +27,21 @@ kernbook runs code that lives in notebooks, so its defaults are conservative.
   Revealing a value in the UI requires Touch ID or the macOS session password (`LocalAuthentication`)
   on every click: there is no reuse window, and the check fails closed. If `LocalAuthentication`
   cannot be evaluated, is cancelled or returns anything but an explicit success, the Keychain is
-  never read and the value is not returned.
+  never read and the value is not returned. Each click builds a new `LocalAuthentication` context, so an
+  earlier success is never reused, and no code path returns a value without that check. That the system
+  sheet shows in the packaged app is checked by hand (`docs/manual-e2e.md`, SEC-21).
   The output cache (SQLite `cell_output_cache`) can hold anything a cell prints, so a run is not
-  cached when its text contains the value of a `Global` secret or a secret of the open folder
-  (values under 4 characters are ignored, and encoded or transformed copies are not detected).
+  cached when its text contains a secret value, in the clear or as a standard or URL-safe Base64
+  (padded or not), percent-encoded or hex copy (secrets under 4 characters are ignored, and encoded
+  forms are only looked for in secrets of 8 or more). The values searched are those of the `Global`
+  secrets and the open folder's, plus the ones injected when the running kernel started, so a secret
+  edited, deleted or unreadable since then is still caught. The check fails closed: if the Keychain
+  cannot return even one of these secrets, or the workspace is in Restricted Mode, nothing is cached.
+  Not detected: arbitrary transformations (reversal, splitting, encryption, ROT13, line-wrapped
+  Base64) and hashes, which cannot be matched back to a value. Treat anything a cell prints as
+  readable by whoever can read the database.
   Saving or deleting a secret also purges the cached outputs it may have reached: all notebooks for a
-  `Global` secret, those under the open folder for a `Workspace` one. While a running kernel still holds a
-  changed secret's old value, its runs are not cached until it restarts.
+  `Global` secret, those under the open folder for a `Workspace` one.
   Values read from the Keychain are wiped from kernbook's memory once the kernel is spawned or the
   value is sent to the UI. The copies the OS and the standard library keep for the child process
   environment, and the kernel's own memory, are out of reach.
