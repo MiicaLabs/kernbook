@@ -70,6 +70,9 @@ cargo test --workspace
 cargo deny check
 ```
 
+### Manual E2E
+Scenarios to run by hand in the real app (Touch ID, Keychain, kernels) live in [`docs/manual-e2e.md`](docs/manual-e2e.md). Add a section there with every feature that those checks cover.
+
 ### E2E Testing Notes (Tauri v2)
 - Isolated UI tests should use **Playwright** with a mock `KernbookTransport` (`packages/ui/src/ports.ts`).
 - Full desktop E2E tests on macOS use **WebdriverIO** (`@wdio/tauri-service`) with `tauri-plugin-wdio-webdriver`. **Never** enable `tauri-plugin-wdio-webdriver` in release builds—gate it strictly behind `cfg(debug_assertions)` or a dedicated Cargo test feature.
