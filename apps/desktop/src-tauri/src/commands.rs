@@ -894,6 +894,11 @@ pub async fn cmd_trust_workspace(
         .set_workspace_trusted(&dir.to_string_lossy(), trusted)
         .await?;
     state.trusted.store(trusted, Ordering::Relaxed);
+    if !trusted {
+        // A kernel started while trusted may hold secrets: no process outlives the trust it got them under.
+        state.sql.reset().await;
+        stop_active_session(&state).await;
+    }
     Ok(trusted)
 }
 
