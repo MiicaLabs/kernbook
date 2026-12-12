@@ -74,6 +74,8 @@ pnpm typecheck
 | Esc | Close the palette or a dialog |
 | ⌘Q or ⌘W | Quit: always asks first, and offers to save unsaved edits |
 
+⌘. interrupts the running cell without stopping the kernel. A Python kernel keeps its variables. The Rust (EvCxR) worker restarts after an interrupt, so Rust variables from earlier cells are lost; the cell output says so.
+
 Only a plain ⌘ chord (with ⇧ where listed) triggers a shortcut; ⌃ and ⌥ combinations are left to the system. The sidebar and the Inspector have no shortcut. Quitting through the Dock menu is not covered by the confirmation.
 
 ## Status and roadmap
