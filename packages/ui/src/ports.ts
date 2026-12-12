@@ -60,6 +60,8 @@ export interface RuntimeStatusSummary {
   active_kernel: string | null;
   kernel_ready: boolean;
   cargo_cache_bytes: number;
+  /** Whether the current workspace folder is trusted; false while no folder is open. */
+  trusted: boolean;
 }
 
 export type SecretScope = "Workspace" | "Global";
@@ -115,6 +117,7 @@ export interface KernbookTransport {
   startKernel(name: string): Promise<void>;
   restartKernel(): Promise<void>;
   stopKernel(): Promise<void>;
+  /** Trusts or distrusts the current workspace folder for good; rejects when no folder is open. */
   setWorkspaceTrust(trusted: boolean): Promise<boolean>;
   /**
    * Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel;

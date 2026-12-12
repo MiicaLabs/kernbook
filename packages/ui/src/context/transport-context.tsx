@@ -15,6 +15,7 @@ const MOCK_DOC: NotebookDocument = {
 const mockSecrets = new Map<string, { meta: SecretMeta; value: string }>();
 
 let mockKernel: string | null = null;
+let mockTrusted = false;
 
 export const mockTransport: KernbookTransport = {
   discoverKernels: async () => [
@@ -83,6 +84,7 @@ export const mockTransport: KernbookTransport = {
     active_kernel: mockKernel,
     kernel_ready: mockKernel !== null,
     cargo_cache_bytes: 0,
+    trusted: mockTrusted,
   }),
   cleanCargoCache: async () => 0,
   listSecrets: async () => [...mockSecrets.values()].map((s) => s.meta),
@@ -119,7 +121,7 @@ export const mockTransport: KernbookTransport = {
   startKernel: async (name) => void (mockKernel = name),
   restartKernel: async () => {},
   stopKernel: async () => void (mockKernel = null),
-  setWorkspaceTrust: async (trusted) => trusted,
+  setWorkspaceTrust: async (trusted) => (mockTrusted = trusted),
   syncCrates: async () => false,
   setCloseHandler: () => {},
   quitApp: async () => {},

@@ -88,7 +88,6 @@ function KernbookShell() {
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [trusted, setTrusted] = useState(true);
   const [doc, setDoc] = useState<NotebookDocument | null>(null);
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
   const [status, setStatus] = useState<RuntimeStatusSummary | null>(null);
@@ -98,6 +97,8 @@ function KernbookShell() {
   const [dirty, setDirty] = useState(false);
   // Action waiting for the user to confirm discarding unsaved edits.
   const [pendingDiscard, setPendingDiscard] = useState<(() => void) | null>(null);
+  // The host decides per folder; Restricted Mode until it has said so.
+  const trusted = status?.trusted ?? false;
   const [prefs, setPrefs] = useState<AppPreferences>({
     dark: false,
     reduceMotion: false,
@@ -292,9 +293,13 @@ function KernbookShell() {
   }, [transport, dirty]);
 
   const handleToggleTrust = async (next: boolean) => {
-    const ok = await transport.setWorkspaceTrust(next);
-    setTrusted(ok);
-    toast(ok ? "Workspace trusted — code execution enabled" : "Switched to Restricted Mode");
+    try {
+      const ok = await transport.setWorkspaceTrust(next);
+      await refreshStatus();
+      toast(ok ? "Workspace trusted — code execution enabled" : "Switched to Restricted Mode");
+    } catch (err) {
+      toast.error(String(err));
+    }
   };
 
   const updateCells = (change: (cells: Cell[]) => Cell[]) => {
