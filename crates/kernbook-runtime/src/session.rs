@@ -141,7 +141,7 @@ impl Session {
         write_private(&connection_file, &serde_json::to_vec(&conn)?)?;
 
         let file_arg = connection_file.to_string_lossy();
-        let started = Command::new(program)
+        let started = crate::toolpath::command(program)
             .args(
                 args.iter()
                     .map(|a| a.replace("{connection_file}", &file_arg)),
