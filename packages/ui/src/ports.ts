@@ -116,6 +116,11 @@ export interface KernbookTransport {
   restartKernel(): Promise<void>;
   stopKernel(): Promise<void>;
   setWorkspaceTrust(trusted: boolean): Promise<boolean>;
+  /**
+   * Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel;
+   * rejects with the kernel's error. Resolves to true when the kernel still holds removed crates and must restart.
+   */
+  syncCrates(crates: CrateDependency[]): Promise<boolean>;
 
   /** While set, closing the window calls `handler` instead of closing; call `quitApp` to close for real. */
   setCloseHandler(handler: (() => void) | null): void;

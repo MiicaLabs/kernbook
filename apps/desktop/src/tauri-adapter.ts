@@ -70,6 +70,7 @@ export const tauriTransport: KernbookTransport = {
   restartKernel: () => invoke("cmd_restart_kernel"),
   stopKernel: () => invoke("cmd_stop_kernel"),
   setWorkspaceTrust: (trusted) => invoke<boolean>("cmd_trust_workspace", { trusted }),
+  syncCrates: (crates) => invoke<boolean>("cmd_sync_crates", { crates }),
   setCloseHandler: (handler) => {
     closeHandler = handler;
     if (closeListening) return;

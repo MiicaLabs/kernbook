@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Lock, Plus, Sparkles } from "lucide-react";
+import { Lock, Plus, Sparkles, X } from "lucide-react";
 import { Button } from "../primitives/button";
 import { Input } from "../primitives/input";
 import { ScrollArea } from "../primitives/scroll-area";
@@ -23,13 +23,16 @@ export function InspectorDrawer({
   trusted,
   crates,
   onAddCrate,
+  onRemoveCrate,
   onCleanCache,
   cacheBytes,
   outlineItems,
 }: {
   trusted: boolean;
   crates: CrateEntry[];
+  /** `name` or `name@version`. */
   onAddCrate: (spec: string) => void;
+  onRemoveCrate: (name: string) => void;
   onCleanCache: () => void;
   cacheBytes: number;
   outlineItems: { id: string; label: string; accent?: "amber" | "default" }[];
@@ -74,7 +77,7 @@ export function InspectorDrawer({
                   value={crateInput}
                   onChange={(e) => setCrateInput(e.target.value)}
                   disabled={!trusted}
-                  placeholder={trusted ? "Add Crate..." : "Add Crate (Paused)"}
+                  placeholder={trusted ? "Add crate: name or name@version" : "Add Crate (Paused)"}
                   aria-label="Add Crate"
                   className="h-6 border-0 bg-transparent p-0 text-[13px] shadow-none focus-visible:ring-0"
                 />
@@ -90,13 +93,23 @@ export function InspectorDrawer({
                       <span className="text-[14px] font-medium text-on-surface">
                         {crate.name}
                       </span>
-                      <span
-                        className={`font-mono text-[11px] tabular-nums ${
-                          crate.compiling ? "text-amber" : "text-on-surface-variant"
-                        }`}
-                      >
-                        {crate.version}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`font-mono text-[11px] tabular-nums ${
+                            crate.compiling ? "text-amber" : "text-on-surface-variant"
+                          }`}
+                        >
+                          {crate.version}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onRemoveCrate(crate.name)}
+                          aria-label={`Remove ${crate.name}`}
+                          className="text-on-surface-muted hover:text-primary"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {crate.features.map((feat) => (

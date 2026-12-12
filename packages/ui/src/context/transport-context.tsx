@@ -120,6 +120,7 @@ export const mockTransport: KernbookTransport = {
   restartKernel: async () => {},
   stopKernel: async () => void (mockKernel = null),
   setWorkspaceTrust: async (trusted) => trusted,
+  syncCrates: async () => false,
   setCloseHandler: () => {},
   quitApp: async () => {},
   autoConfigure: async (steps, onEvent) => {

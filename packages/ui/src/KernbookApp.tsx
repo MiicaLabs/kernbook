@@ -29,6 +29,7 @@ import { TransportProvider, useTransport } from "./context/transport-context";
 import { pendingFixSteps, useAutoConfigure } from "./hooks/use-auto-configure";
 import type {
   Cell,
+  CrateDependency,
   DoctorCheck,
   KernbookTransport,
   NotebookDocument,
@@ -150,6 +151,7 @@ function KernbookShell() {
   }, [prefs.dark]);
 
   const showOpened = (opened: NotebookDocument) => {
+    syncCrates(opened.crates).catch((err) => toast.error(String(err)));
     setDoc(opened);
     setDirty(false);
     setRoute("notebook");
@@ -179,6 +181,7 @@ function KernbookShell() {
 
   const newNotebook = () =>
     discardable(() => {
+      syncCrates([]).catch(() => {});
       setDoc({
         path: "",
         default_kernel: "rust",
@@ -195,6 +198,7 @@ function KernbookShell() {
   const closeNotebook = () =>
     discardable(() => {
       void transport.closeNotebook().catch(() => {});
+      syncCrates([]).catch(() => {});
       setDoc(null);
       setDirty(false);
       setRoute("welcome");
@@ -312,12 +316,45 @@ function KernbookShell() {
 
   const handleDeleteCell = (id: string) => updateCells((cells) => cells.filter((c) => c.id !== id));
 
-  const handleAddCrate = (spec: string) => {
-    const [name, version = "*"] = spec.split("@");
-    setDoc((d) => d && { ...d, crates: [...d.crates, { name, version, features: [] }] });
-    setDirty(true);
-    toast.success(`Added crate ${name} (${version})`);
+  // Hands the notebook's crates to the host; a restart is needed once the kernel holds one that was removed.
+  const syncCrates = (crates: CrateDependency[]) =>
+    transport.syncCrates(crates).then((needsRestart) => {
+      if (needsRestart) {
+        toast.warning("Restart the kernel to unload removed crates: EvCxR cannot unload them live");
+      }
+    });
+
+  const changeCrates = (crates: CrateDependency[], done: string) => {
+    if (!doc) return;
+    toast.promise(syncCrates(crates), {
+      loading: "Updating crates…",
+      success: () => {
+        setDoc((d) => d && { ...d, crates });
+        setDirty(true);
+        return done;
+      },
+      error: (err) => String(err),
+    });
   };
+
+  const handleAddCrate = (spec: string) => {
+    if (!doc) return;
+    const at = spec.indexOf("@");
+    const name = (at < 0 ? spec : spec.slice(0, at)).trim();
+    const version = (at < 0 ? "" : spec.slice(at + 1)).trim() || "*";
+    const kept = doc.crates.find((c) => c.name === name);
+    changeCrates(
+      [...doc.crates.filter((c) => c.name !== name), { name, version, features: kept?.features ?? [] }],
+      `Added crate ${name} (${version})`,
+    );
+  };
+
+  const handleRemoveCrate = (name: string) =>
+    doc &&
+    changeCrates(
+      doc.crates.filter((c) => c.name !== name),
+      `Removed crate ${name}`,
+    );
 
   const handleCleanCache = () =>
     guard(
@@ -644,6 +681,7 @@ function KernbookShell() {
             trusted={trusted}
             crates={doc.crates}
             onAddCrate={handleAddCrate}
+            onRemoveCrate={handleRemoveCrate}
             onCleanCache={() => void handleCleanCache()}
             cacheBytes={status?.cargo_cache_bytes ?? 0}
             outlineItems={doc.cells.map((c, idx) => ({
