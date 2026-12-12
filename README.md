@@ -1,13 +1,15 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/lockups/lockup-horizontal-dark.svg">
-    <img src="assets/brand/lockups/lockup-horizontal-light.svg" alt="kernbook" height="64">
+    <img src="assets/brand/lockups/lockup-horizontal-light.svg" alt="kernbook" height="136">
   </picture>
 </p>
 
-# kernbook
+<p align="center"><strong>A native, local, polyglot notebook for plain Markdown.</strong></p>
 
-Plain-markdown notebooks with Rust (EvCxR) and Python kernels, as a macOS desktop app built on Tauri v2.
+**kernbook** is a native desktop app for notebooks stored as plain Markdown (`.md`). It talks to the open Jupyter protocol over ZeroMQ and to embedded engines, so any language with a Jupyter kernel can run in a cell.
+
+**v1 targets macOS with Rust (EvCxR) and Python (ipykernel).** The roadmap adds SQL through an embedded DuckDB, any other Jupyter kernel (TypeScript/Deno, Go, Julia, R…), and Linux and Windows.
 
 A notebook is a `.md` file: YAML frontmatter plus fenced code blocks. `.ipynb` is not supported yet.
 
@@ -21,15 +23,21 @@ A notebook is a `.md` file: YAML frontmatter plus fenced code blocks. `.ipynb` i
 | `apps/desktop/src-tauri` | Thin Tauri shell: IPC commands, `Channel` streaming of cell output, window ACL. |
 | `packages/ui` | `@kernbook/ui`: shared React 19, Tailwind v4, CodeMirror 6 UI. No Tauri imports; the host injects a `KernbookTransport`. |
 | `apps/desktop` | Vite app that wires `@kernbook/ui` to Tauri (`src/tauri-adapter.ts`). |
+| `assets/brand` | Visual identity "Les Feuillets Polyglottes": OS icons, marks, lockups, tray icons, DMG and NSIS installer art, web favicons and social previews. |
 
 Secrets live in the Keychain, never in notebooks.
 
 ## Requirements
 
-- macOS
+- macOS (Linux and Windows are on the roadmap)
+- Node 22+ and [pnpm](https://pnpm.io) (a single root workspace)
 - Rust (stable) and the [Tauri v2 prerequisites](https://tauri.app/start/prerequisites/)
-- Node 20+ and [pnpm](https://pnpm.io) (a single root workspace)
-- Optional kernels: `evcxr_jupyter` for Rust, `ipykernel` for Python. The Doctor view reports what is missing.
+- Kernels, all optional:
+  - Rust: `evcxr_jupyter`
+  - Python: `ipykernel`
+  - Other Jupyter kernels (TypeScript/Deno, Go, Julia, R…): roadmap, cells only run Rust and Python in v1
+
+The Doctor view reports what is missing, and Auto-Configure installs the Rust pieces it can (`rust-src`, EvCxR, Xcode Command Line Tools).
 
 ## Develop
 
@@ -50,12 +58,19 @@ pnpm typecheck
 
 ## Shortcuts
 
-- ⌘K: command palette
-- ⌘,: settings
+| Keys | Action |
+|------|--------|
+| ⌘N | New notebook |
+| ⌘S / ⌘⇧S | Save / Save As |
+| ⌘K | Command palette |
+| ⌘, | Settings |
+| ⌘⇧L | Toggle light / dark |
+| ⌘. | Interrupt execution |
+| ⇧↵ or ⌘↵ | Run the current cell (inside a cell) |
 
-## Status
+## Status and roadmap
 
-Working:
+### Working (v1)
 
 - Notebooks are `.md` files: New, Open, Open Folder, Save, Save As. The last folder and notebook reopen at launch, and closing the window with unsaved edits asks first.
 - Cells run on a Rust (EvCxR) or Python (ipykernel) kernel, one kernel at a time. Kernelspecs are found in `$JUPYTER_PATH`, `~/Library/Jupyter/kernels`, `/opt/homebrew/share/jupyter/kernels` and `/usr/local/share/jupyter/kernels`. Run, Run All, interrupt, restart and stop work.
@@ -64,6 +79,17 @@ Working:
 - Settings: theme, Reduce Motion, canvas width, execution counters and Workspace Trust. They are saved and restored at launch.
 - Doctor checks the environment, Auto-Configure repairs it, and secrets live in the Keychain.
 
-Not yet:
+### Roadmap
 
-- `.ipynb` files, SQL cells (DuckDB is planned) and the Variables panel.
+- SQLite cache for cell outputs
+- Rich Markdown rendering
+- SQL cells on an embedded DuckDB
+- Secret injection into kernels, unlocked with Touch ID
+- `.ipynb` import and export
+- Linux and Windows
+- More kernels: TypeScript/Deno, Go, Julia, R and any Jupyter kernel
+- Variables panel
+
+## Contributing and licence
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). kernbook is dual-licensed under `MIT OR Apache-2.0`: [MIT](LICENCE-MIT) or [Apache 2.0](LICENCE-APACHE), at your option.
