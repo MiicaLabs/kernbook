@@ -39,7 +39,7 @@ import type {
   KernelDescriptor,
   NotebookDocument,
   OpenedNotebook,
-  RecentNotebook,
+  RecentWorkspace,
   RuntimeStatusSummary,
   VariableInfo,
   WorkspaceFile,
@@ -72,23 +72,6 @@ export type ActiveRoute =
   | "settings"
   | "onboarding"
   | "welcome";
-
-// shortcut: remembered per webview in localStorage; move it to the host's app_settings with the rest of the onboarding persistence.
-const ONBOARDED_KEY = "kernbook.onboarded";
-const isOnboarded = () => {
-  try {
-    return localStorage.getItem(ONBOARDED_KEY) === "1";
-  } catch {
-    return true;
-  }
-};
-const markOnboarded = () => {
-  try {
-    localStorage.setItem(ONBOARDED_KEY, "1");
-  } catch {
-    // Storage is unavailable: the setup is simply offered again next launch.
-  }
-};
 
 const basename = (path: string) => path.split("/").filter(Boolean).pop() ?? "";
 
@@ -130,7 +113,7 @@ function KernbookShell() {
   const [doc, setDoc] = useState<NotebookDocument | null>(null);
   // Runs cached for the cells of the notebook just opened, by cell id.
   const [cachedOutputs, setCachedOutputs] = useState<Record<string, CachedCellOutput>>({});
-  const [recents, setRecents] = useState<RecentNotebook[]>([]);
+  const [workspaces, setWorkspaces] = useState<RecentWorkspace[]>([]);
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
   const [status, setStatus] = useState<RuntimeStatusSummary | null>(null);
   const [checks, setChecks] = useState<DoctorCheck[]>([]);
@@ -191,8 +174,8 @@ function KernbookShell() {
     }, () => {});
   }, [transport]);
   useWorkspaceWatch(transport, syncFilesFromDisk);
-  const refreshRecents = useCallback(
-    () => transport.listRecentNotebooks().then(setRecents, () => setRecents([])),
+  const refreshWorkspaces = useCallback(
+    () => transport.listRecentWorkspaces().then(setWorkspaces, () => setWorkspaces([])),
     [transport],
   );
   const refreshStatus = useCallback(
@@ -269,22 +252,26 @@ function KernbookShell() {
     void refreshKernels();
   }, [refreshFiles, refreshStatus, refreshChecks, refreshKernels]);
 
-  // First launch: no remembered folder and no setup done yet. Decided once, when the status first arrives.
-  const firstLaunchChecked = useRef(false);
+  // Home lists the recent workspaces, which change whenever a folder is opened.
   useEffect(() => {
-    if (!status || firstLaunchChecked.current) return;
-    firstLaunchChecked.current = true;
-    if (!status.workspace_dir && !isOnboarded()) setRoute((r) => (r === "welcome" ? "onboarding" : r));
-  }, [status]);
+    if (route === "welcome") void refreshWorkspaces();
+  }, [route, refreshWorkspaces]);
 
-  // Welcome lists the recent notebooks, which change whenever one is opened or saved.
+  // Nothing is drawn until the host has answered: the notebook left open at the last quit is reopened, and a
+  // first launch with no folder goes to the setup screen, without either flashing the wrong screen first.
+  const [booted, setBooted] = useState(false);
   useEffect(() => {
-    if (route === "welcome") void refreshRecents();
-  }, [route, refreshRecents]);
-
-  // Reopens the notebook left open at the last quit.
-  useEffect(() => {
-    transport.restoreSession().then((restored) => restored && showOpened(restored), () => {});
+    const answer = <T,>(task: Promise<T>) => task.then((value) => value, () => undefined);
+    void Promise.all([
+      answer(transport.getRuntimeStatus()),
+      answer(transport.getOnboardingCompleted()),
+      answer(transport.restoreSession()),
+    ]).then(([first, completed, restored]) => {
+      if (first) setStatus(first);
+      if (restored) showOpened(restored);
+      else if (first && !first.workspace_dir && completed === false) setRoute("onboarding");
+      setBooted(true);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once at startup
   }, [transport]);
 
@@ -326,8 +313,17 @@ function KernbookShell() {
     path === doc?.path
       ? setRoute("notebook")
       : discardable(() => void guard(transport.loadNotebook(path).then(showOpened)));
-  const removeRecentWorkspace = (paths: string[]) =>
-    guard(Promise.all(paths.map((p) => transport.removeRecentNotebook(p))).then(refreshRecents));
+  const removeRecentWorkspace = (path: string) =>
+    guard(transport.removeRecentWorkspace(path).then(refreshWorkspaces));
+  const openWorkspace = (path: string) =>
+    guard(
+      transport.openWorkspace(path).then(() => {
+        if (doc && !doc.path) closeNotebook();
+        return Promise.all([refreshFiles(), refreshStatus(), refreshWorkspaces()]);
+      }),
+    );
+  // A failed write only offers the setup again at the next launch.
+  const markOnboarded = () => void transport.setOnboardingCompleted().catch(() => {});
   const openStarter = () =>
     discardable(() => void guard(transport.createStarterWorkspace(false).then(showOpened)));
   const continueOnboarding = (choice: WorkspaceChoice, trust: boolean) => {
@@ -596,6 +592,18 @@ function KernbookShell() {
   const showInspector = isNotebook && rightOpen;
   const workspaceName = basename(status?.workspace_dir ?? "") || "Workspace";
   const rustc = status?.rustc_version?.split(" ").slice(0, 2).join(" ") ?? "rustc not found";
+
+  // Until the host has answered, a bare window: no shell and no screen that the answer could replace.
+  if (!booted) {
+    return (
+      <div className="flex h-screen flex-col bg-surface">
+        <div data-tauri-drag-region className="h-11 shrink-0 border-b border-divider bg-surface-panel" />
+        <div role="status" aria-label="Loading kernbook" className="flex flex-1 items-center justify-center">
+          <BrandMonogram size={32} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen w-screen flex flex-col bg-surface text-on-surface font-sans antialiased overflow-hidden">
@@ -912,9 +920,9 @@ function KernbookShell() {
           )}
           {view === "welcome" && (
             <WelcomeView
-              recents={recents}
-              onOpenRecent={openFile}
-              onRemoveWorkspace={(paths) => void removeRecentWorkspace(paths)}
+              workspaces={workspaces}
+              onOpenWorkspace={(path) => void openWorkspace(path)}
+              onRemoveWorkspace={(path) => void removeRecentWorkspace(path)}
               onOpenFolder={() => void openFolder()}
               onNewNotebook={newNotebook}
               onOpenNotebook={() => void openDialog()}

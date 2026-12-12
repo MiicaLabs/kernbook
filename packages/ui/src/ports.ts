@@ -65,6 +65,18 @@ export interface OpenedNotebook extends NotebookDocument {
   cached_outputs: CachedCellOutput[];
 }
 
+/** A folder in the recent list. */
+export interface RecentWorkspace {
+  /** The canonical path; `openWorkspace` accepts it back. */
+  path: string;
+  name: string;
+  /** The folder, with the home directory shown as `~`. */
+  dir: string;
+  /** Unix time in seconds. */
+  last_opened_at: number;
+  trusted: boolean;
+}
+
 /** A notebook in the recent list. */
 export interface RecentNotebook {
   path: string;
@@ -157,6 +169,14 @@ export interface KernbookTransport {
   /** Notebooks opened or saved lately, latest first; files gone from the disk are left out. */
   listRecentNotebooks(): Promise<RecentNotebook[]>;
   removeRecentNotebook(path: string): Promise<void>;
+  /** Folders opened lately, latest first, with their current trust; folders gone from the disk are left out. */
+  listRecentWorkspaces(): Promise<RecentWorkspace[]>;
+  /** Reopens a folder from the recent list. The host refuses any other path, and never changes its trust. */
+  openWorkspace(path: string): Promise<void>;
+  removeRecentWorkspace(path: string): Promise<void>;
+  /** Whether the first-launch screen is done with; true for an install that predates it. */
+  getOnboardingCompleted(): Promise<boolean>;
+  setOnboardingCompleted(): Promise<void>;
   getRuntimeStatus(): Promise<RuntimeStatusSummary>;
   /** Returns the bytes freed. */
   cleanCargoCache(): Promise<number>;

@@ -1,10 +1,10 @@
 import { ChevronRight, FilePlus2, FileText, FolderOpen, FileUp, TriangleAlert, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandMonogram } from "../components/BrandMonogram";
-import { recentWorkspaces } from "../lib/recent-workspaces";
+import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
 import { Kbd } from "../primitives/kbd";
-import type { RecentNotebook } from "../ports";
+import type { RecentWorkspace } from "../ports";
 
 const AGO_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["day", 86400],
@@ -24,8 +24,8 @@ function ago(unixSeconds: number): string {
 
 /** Home: shown when no notebook is open. */
 export function WelcomeView({
-  recents,
-  onOpenRecent,
+  workspaces,
+  onOpenWorkspace,
   onRemoveWorkspace,
   onOpenFolder,
   onNewNotebook,
@@ -35,11 +35,9 @@ export function WelcomeView({
   onOpenDoctor,
   shortcuts,
 }: {
-  recents: RecentNotebook[];
-  /** Opens a notebook, and its folder as the workspace. */
-  onOpenRecent: (path: string) => void;
-  /** Forgets every recent notebook of a folder. */
-  onRemoveWorkspace: (paths: string[]) => void;
+  workspaces: RecentWorkspace[];
+  onOpenWorkspace: (path: string) => void;
+  onRemoveWorkspace: (path: string) => void;
   onOpenFolder: () => void;
   onNewNotebook: () => void;
   onOpenNotebook: () => void;
@@ -49,7 +47,6 @@ export function WelcomeView({
   onOpenDoctor: () => void;
   shortcuts: { palette: string; newNotebook: string; openNotebook: string };
 }) {
-  const workspaces = recentWorkspaces(recents);
   return (
     <div className="h-full overflow-y-auto px-6">
       <div className="mx-auto flex min-h-full w-full max-w-[920px] flex-col justify-center gap-8 py-10">
@@ -74,10 +71,10 @@ export function WelcomeView({
             {workspaces.length > 0 ? (
               <ul className="flex flex-col rounded-[14px] border border-divider bg-surface-card p-1.5">
                 {workspaces.map((w) => (
-                  <li key={w.dir} className="group relative">
+                  <li key={w.path} className="group relative">
                     <Button
                       variant="ghost"
-                      onClick={() => onOpenRecent(w.latestPath)}
+                      onClick={() => onOpenWorkspace(w.path)}
                       className="h-auto w-full justify-start gap-3 rounded-[10px] px-3 py-2.5 text-left font-normal transition-colors duration-120 ease-out hover:bg-surface-hover"
                     >
                       <span className="flex size-9 shrink-0 items-center justify-center rounded-[9px] border border-divider bg-surface-inset text-on-surface-variant transition-colors duration-120 ease-out group-hover:text-primary">
@@ -87,6 +84,9 @@ export function WelcomeView({
                         <span className="truncate text-[14px] font-medium text-on-surface">{w.name}</span>
                         <span className="truncate font-mono text-xs text-on-surface-muted">{w.dir}</span>
                       </span>
+                      <Badge variant="outline" className={w.trusted ? "text-emerald" : "text-on-surface-variant"}>
+                        {w.trusted ? "Trusted" : "Restricted"}
+                      </Badge>
                       <span className="shrink-0 text-xs text-on-surface-muted group-hover:invisible group-focus-within:invisible">
                         {ago(w.last_opened_at)}
                       </span>
@@ -96,7 +96,7 @@ export function WelcomeView({
                       variant="ghost"
                       size="icon-xs"
                       aria-label={`Remove ${w.name} from recent workspaces`}
-                      onClick={() => onRemoveWorkspace(w.paths)}
+                      onClick={() => onRemoveWorkspace(w.path)}
                       className="absolute right-9 top-1/2 -translate-y-1/2 text-on-surface-muted opacity-0 hover:bg-transparent hover:text-on-surface group-hover:opacity-100 focus-visible:opacity-100"
                     >
                       <X className="size-3.5" />
