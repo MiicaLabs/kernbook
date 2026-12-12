@@ -62,7 +62,7 @@ export function NotebookView({
   /** Inserts after `afterIndex` (-1 for the top) and returns the new cell id. */
   onInsertCell: (afterIndex: number, kind: NewCellKind) => string;
   onDeleteCell: (id: string) => void;
-  onRunEnd: () => void;
+  onRunEnd: (ok: boolean) => void;
   registerRun: (id: string, run: (() => Promise<boolean>) | null) => void;
 }) {
   const [focusedId, setFocusedId] = useState("");

@@ -81,8 +81,8 @@ export function CodeCell({
   trusted: boolean;
   showCounter?: boolean;
   onFocus: () => void;
-  /** Called after every run, so the host can refresh the kernel status. */
-  onRunEnd?: () => void;
+  /** Called after every run, with whether it succeeded, so the host can refresh the kernel status and variables. */
+  onRunEnd?: (ok: boolean) => void;
   /** Lets the host run this cell; the promise resolves to false when the run failed. */
   registerRun?: (id: string, run: (() => Promise<boolean>) | null) => void;
   onChangeCode: (code: string) => void;
@@ -193,8 +193,8 @@ export function CodeCell({
       });
     } finally {
       setRunning(false);
-      onRunEnd?.();
     }
+    onRunEnd?.(!failed);
     return !failed;
   };
 
