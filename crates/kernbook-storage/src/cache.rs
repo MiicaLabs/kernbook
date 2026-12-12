@@ -11,6 +11,40 @@ pub const MAX_OUTPUT_BYTES: usize = 512 * 1024;
 /// Notebooks kept in the recent list.
 pub const MAX_RECENTS: i64 = 10;
 
+/// Secrets shorter than this are not looked for in outputs: they would match ordinary text.
+pub const MIN_SECRET_LEN: usize = 4;
+
+/// Whether a run's serialized events contain one of `secrets`, which then must not be cached.
+/// Stream chunks (`text`) are also joined on their own, so a value split across chunks is still found.
+/// Events that do not parse count as a leak.
+pub fn leaks_secret<'a>(events_json: &str, secrets: impl IntoIterator<Item = &'a str>) -> bool {
+    fn collect(value: &serde_json::Value, all: &mut Vec<String>, chunks: &mut String) {
+        match value {
+            serde_json::Value::String(s) => all.push(s.clone()),
+            serde_json::Value::Array(items) => items.iter().for_each(|v| collect(v, all, chunks)),
+            serde_json::Value::Object(map) => {
+                for (key, v) in map {
+                    match v {
+                        serde_json::Value::String(s) if key == "text" => chunks.push_str(s),
+                        _ => {}
+                    }
+                    collect(v, all, chunks);
+                }
+            }
+            _ => {}
+        }
+    }
+    let Ok(events) = serde_json::from_str::<serde_json::Value>(events_json) else {
+        return true;
+    };
+    let (mut all, mut chunks) = (Vec::new(), String::new());
+    collect(&events, &mut all, &mut chunks);
+    secrets.into_iter().any(|secret| {
+        secret.len() >= MIN_SECRET_LEN
+            && (chunks.contains(secret) || all.iter().any(|s| s.contains(secret)))
+    })
+}
+
 /// FNV-1a over `source`: tells whether a cell's code changed since its output was cached.
 /// Trailing whitespace is ignored, as saving and reopening a notebook can change it.
 pub fn source_hash(source: &str) -> String {
@@ -85,6 +119,21 @@ impl DbWriter {
         .await
     }
 
+    /// Like `put_cell_output`, but a run that leaks one of `secrets` is not cached, and the cell's previous run goes too.
+    /// Returns whether the run was kept.
+    pub async fn put_cell_output_unless_secret(
+        &self,
+        notebook: &str,
+        output: CachedOutput,
+        secrets: &[&str],
+    ) -> Result<bool, String> {
+        if leaks_secret(&output.events_json, secrets.iter().copied()) {
+            self.clear_cell_output(notebook, output.cell_index).await?;
+            return Ok(false);
+        }
+        self.put_cell_output(notebook, output).await
+    }
+
     /// Every cached cell run of the notebook, by cell position.
     pub async fn notebook_outputs(&self, notebook: &str) -> Result<Vec<CachedOutput>, String> {
         let notebook = notebook.to_owned();
@@ -114,6 +163,20 @@ impl DbWriter {
             conn.execute(
                 "DELETE FROM cell_output_cache WHERE notebook_path = ?1 AND cell_index = ?2",
                 params![notebook, cell_index],
+            )
+            .map(|_| ())
+        })
+        .await
+    }
+
+    /// Drops the cached runs of every notebook whose path starts with `dir_prefix`, or all of them with `None`.
+    pub async fn clear_outputs_under(&self, dir_prefix: Option<&str>) -> Result<(), String> {
+        let prefix = dir_prefix.map(str::to_owned);
+        self.write(move |conn| {
+            conn.execute(
+                "DELETE FROM cell_output_cache
+                 WHERE ?1 IS NULL OR substr(notebook_path, 1, length(?1)) = ?1",
+                [prefix],
             )
             .map(|_| ())
         })
@@ -257,6 +320,65 @@ mod tests {
         db.clear_notebook_outputs("/n.md").await?;
         assert!(db.notebook_outputs("/n.md").await?.is_empty());
         assert_eq!(db.notebook_outputs("/other.md").await?.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_secret_in_any_event_text_is_detected_even_across_chunks() {
+        let events = r#"[{"type":"stream","stream":"stdout","text":"tok-\"ab"},
+            {"type":"stream","stream":"stdout","text":"cd\"-9\n"},
+            {"type":"table","columns":["c"],"rows":[["x"]],"total_rows":1,"truncated":false}]"#;
+        assert!(leaks_secret(events, ["tok-\"abcd\"-9"]));
+        assert!(leaks_secret(
+            events,
+            ["nope", "x\"?"].into_iter().chain(["tok-"])
+        ));
+        assert!(!leaks_secret(events, ["other-value"]));
+        // Too short to be told from ordinary output, so never matched.
+        assert!(!leaks_secret(events, ["x", ""]));
+        // An unreadable run is never trusted.
+        assert!(leaks_secret("not json", ["other-value"]));
+    }
+
+    #[tokio::test]
+    async fn a_run_with_a_secret_is_never_stored_and_never_comes_back() -> Result<(), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let db = open(&dir)?;
+        let leaking = r#"[{"type":"stream","stream":"stdout","text":"Ok(\"s3cr3t-value\")"}]"#;
+        db.put_cell_output("/w/n.md", output(0, "a", "[]")).await?;
+        let kept = db
+            .put_cell_output_unless_secret("/w/n.md", output(0, "a", leaking), &["s3cr3t-value"])
+            .await?;
+        assert!(!kept);
+        // The earlier run is dropped too, and the database file holds the value nowhere.
+        assert!(db.notebook_outputs("/w/n.md").await?.is_empty());
+        let raw = std::fs::read(dir.path().join("t.db")).map_err(|e| e.to_string())?;
+        assert!(!raw.windows(12).any(|w| w == b"s3cr3t-value"));
+
+        // A clean run is cached; once the secret changes, the purge leaves nothing to read back.
+        assert!(
+            db.put_cell_output_unless_secret("/w/n.md", output(0, "a", "[]"), &["s3cr3t-value"])
+                .await?
+        );
+        db.clear_outputs_under(Some("/w/")).await?;
+        assert!(db.notebook_outputs("/w/n.md").await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn clearing_under_a_prefix_spares_other_folders_and_none_clears_all() -> Result<(), String>
+    {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let db = open(&dir)?;
+        for path in ["/a/n.md", "/a/sub/n.md", "/ab/n.md"] {
+            db.put_cell_output(path, output(0, "a", "[]")).await?;
+        }
+        db.clear_outputs_under(Some("/a/")).await?;
+        assert!(db.notebook_outputs("/a/n.md").await?.is_empty());
+        assert!(db.notebook_outputs("/a/sub/n.md").await?.is_empty());
+        assert_eq!(db.notebook_outputs("/ab/n.md").await?.len(), 1);
+        db.clear_outputs_under(None).await?;
+        assert!(db.notebook_outputs("/ab/n.md").await?.is_empty());
         Ok(())
     }
 
