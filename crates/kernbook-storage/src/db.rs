@@ -97,6 +97,40 @@ impl DbWriter {
         .await
     }
 
+    /// Whether the user trusted the workspace folder `path` (a canonical path).
+    pub async fn is_workspace_trusted(&self, path: &str) -> Result<bool, String> {
+        let path = path.to_owned();
+        self.write(move |conn| {
+            conn.query_row(
+                "SELECT 1 FROM trusted_workspaces WHERE path = ?1",
+                [path],
+                |_| Ok(()),
+            )
+            .optional()
+            .map(|row| row.is_some())
+        })
+        .await
+    }
+
+    /// Records or revokes trust in the workspace folder `path` (a canonical path).
+    pub async fn set_workspace_trusted(&self, path: &str, trusted: bool) -> Result<(), String> {
+        let path = path.to_owned();
+        self.write(move |conn| {
+            if trusted {
+                conn.execute(
+                    "INSERT INTO trusted_workspaces (path, trusted_at)
+                     VALUES (?1, CAST(strftime('%s', 'now') AS INTEGER))
+                     ON CONFLICT(path) DO NOTHING",
+                    [path],
+                )
+            } else {
+                conn.execute("DELETE FROM trusted_workspaces WHERE path = ?1", [path])
+            }
+            .map(|_| ())
+        })
+        .await
+    }
+
     pub async fn delete_setting(&self, key: &str) -> Result<(), String> {
         let key = key.to_owned();
         self.write(move |conn| {
@@ -121,6 +155,20 @@ mod tests {
         assert_eq!(db.get_setting("k").await?.as_deref(), Some("b"));
         db.delete_setting("k").await?;
         assert_eq!(db.get_setting("k").await?, None);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn workspaces_are_untrusted_until_trusted_and_can_be_revoked() -> Result<(), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let db = DbWriter::open(dir.path().join("t.db")).map_err(|e| e.to_string())?;
+        assert!(!db.is_workspace_trusted("/a").await?);
+        db.set_workspace_trusted("/a", true).await?;
+        db.set_workspace_trusted("/a", true).await?;
+        assert!(db.is_workspace_trusted("/a").await?);
+        assert!(!db.is_workspace_trusted("/a/b").await?);
+        db.set_workspace_trusted("/a", false).await?;
+        assert!(!db.is_workspace_trusted("/a").await?);
         Ok(())
     }
 }
