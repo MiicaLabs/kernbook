@@ -1,6 +1,28 @@
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tokio::sync::{mpsc, oneshot};
+
+/// UI preferences kept in `app_settings`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preferences {
+    pub dark: bool,
+    pub show_counters: bool,
+    pub full_width: bool,
+    pub reduce_motion: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            dark: false,
+            show_counters: true,
+            full_width: false,
+            reduce_motion: false,
+        }
+    }
+}
 
 type WriteJob = Box<dyn FnOnce(&mut Connection) + Send>;
 
@@ -97,6 +119,50 @@ impl DbWriter {
         .await
     }
 
+    /// The saved preferences; any not saved yet keep their default.
+    pub async fn get_preferences(&self) -> Result<Preferences, String> {
+        self.write(|conn| {
+            let flag = |key: &str, default: bool| -> rusqlite::Result<bool> {
+                let value: Option<String> = conn
+                    .query_row(
+                        "SELECT value FROM app_settings WHERE key = ?1",
+                        [key],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                Ok(value.map_or(default, |v| v == "true"))
+            };
+            let d = Preferences::default();
+            Ok(Preferences {
+                dark: flag("pref.dark", d.dark)?,
+                show_counters: flag("pref.show_counters", d.show_counters)?,
+                full_width: flag("pref.full_width", d.full_width)?,
+                reduce_motion: flag("pref.reduce_motion", d.reduce_motion)?,
+            })
+        })
+        .await
+    }
+
+    pub async fn set_preferences(&self, prefs: Preferences) -> Result<(), String> {
+        self.write(move |conn| {
+            let tx = conn.transaction()?;
+            for (key, value) in [
+                ("pref.dark", prefs.dark),
+                ("pref.show_counters", prefs.show_counters),
+                ("pref.full_width", prefs.full_width),
+                ("pref.reduce_motion", prefs.reduce_motion),
+            ] {
+                tx.execute(
+                    "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    params![key, value.to_string()],
+                )?;
+            }
+            tx.commit()
+        })
+        .await
+    }
+
     /// Whether the user trusted the workspace folder `path` (a canonical path).
     pub async fn is_workspace_trusted(&self, path: &str) -> Result<bool, String> {
         let path = path.to_owned();
@@ -169,6 +235,25 @@ mod tests {
         assert!(!db.is_workspace_trusted("/a/b").await?);
         db.set_workspace_trusted("/a", false).await?;
         assert!(!db.is_workspace_trusted("/a").await?);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn preferences_default_then_persist_across_reopen() -> Result<(), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let path = dir.path().join("t.db");
+        let db = DbWriter::open(path.clone()).map_err(|e| e.to_string())?;
+        assert_eq!(db.get_preferences().await?, Preferences::default());
+        let saved = Preferences {
+            dark: true,
+            show_counters: false,
+            full_width: true,
+            reduce_motion: true,
+        };
+        db.set_preferences(saved).await?;
+        drop(db);
+        let reopened = DbWriter::open(path).map_err(|e| e.to_string())?;
+        assert_eq!(reopened.get_preferences().await?, saved);
         Ok(())
     }
 }
