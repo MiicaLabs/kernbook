@@ -32,17 +32,20 @@ function lastUsedLabel(seconds: number | null): string {
 }
 
 export function SecretsView({
+  workspace,
   kernelStale,
   onSecretsChange,
   onRestartKernel,
 }: {
+  /** The open folder; "" when none. `Workspace` secrets belong to it. */
+  workspace: string;
   /** A kernel is running that started before the latest secret change. */
   kernelStale: boolean;
   onSecretsChange: () => void;
   onRestartKernel: () => Promise<unknown>;
 }) {
   const transport = useTransport();
-  const [scopeFilter, setScopeFilter] = useState<SecretScope>("Workspace");
+  const [scopeFilter, setScopeFilter] = useState<SecretScope>(workspace ? "Workspace" : "Global");
   const [secrets, setSecrets] = useState<SecretMeta[]>([]);
   const [revealed, setRevealed] = useState<Record<string, string>>({});
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -63,9 +66,14 @@ export function SecretsView({
     [transport],
   );
 
+  // Another folder has its own `Workspace` secrets: drop what is shown, and revealed values with it.
   useEffect(() => {
+    hideTimers.current.forEach((t) => window.clearTimeout(t));
+    hideTimers.current.clear();
+    setRevealed({});
+    if (!workspace) setScopeFilter("Global");
     void reload();
-  }, [reload]);
+  }, [reload, workspace]);
 
   const visible = secrets.filter((s) => s.scope === scopeFilter);
   const id = (s: SecretMeta) => `${s.scope}/${s.key}`;
@@ -140,7 +148,10 @@ export function SecretsView({
         </h1>
 
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogTrigger className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-primary text-on-primary text-xs font-medium hover:opacity-90 cursor-pointer">
+          <DialogTrigger
+            disabled={scopeFilter === "Workspace" && !workspace}
+            className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-primary text-on-primary text-xs font-medium hover:opacity-90 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
             + New Secret
           </DialogTrigger>
           <DialogContent className="sm:max-w-md">
@@ -198,7 +209,7 @@ export function SecretsView({
         <p className="text-[13px] text-on-surface-variant leading-relaxed">
           Values are stored in the macOS Keychain. Only the key name and the last 4 characters are indexed locally, and nothing is written to{" "}
           <code className="font-mono text-[11px] text-on-surface">.md</code> files or{" "}
-          <code className="font-mono text-[11px] text-on-surface">.ipynb</code> exports. Trusted workspaces pass them to kernels as environment variables; Reveal asks for Touch ID or your Mac password.
+          <code className="font-mono text-[11px] text-on-surface">.ipynb</code> exports. Workspace secrets belong to the open folder. Trusted workspaces pass them, with the Global ones, to kernels as environment variables; Reveal asks for Touch ID or your Mac password.
         </p>
       </div>
 
@@ -207,6 +218,8 @@ export function SecretsView({
           <button
             key={scope}
             type="button"
+            disabled={scope === "Workspace" && !workspace}
+            title={scope === "Workspace" && !workspace ? "Open a folder to use Workspace secrets" : undefined}
             onClick={() => setScopeFilter(scope)}
             className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
               scopeFilter === scope

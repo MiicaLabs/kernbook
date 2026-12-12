@@ -718,6 +718,7 @@ function KernbookShell() {
           )}
           {view === "secrets" && (
             <SecretsView
+              workspace={status?.workspace_dir ?? ""}
               kernelStale={secretsStale && !!status?.kernel_ready}
               onSecretsChange={() => setSecretsStale(!!status?.kernel_ready)}
               onRestartKernel={restartKernelForSecrets}
