@@ -881,6 +881,8 @@ function KernbookShell() {
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         onNavigate={setRoute}
+        files={files}
+        onOpenFile={openFile}
         onNewNotebook={newNotebook}
         onSave={() => (doc ? void save() : toast.info("Open a notebook first"))}
         onSaveAs={() => (doc ? void save(true) : toast.info("Open a notebook first"))}
