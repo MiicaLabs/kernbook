@@ -22,7 +22,6 @@ import {
 import { toast } from "sonner";
 import { BrandMonogram } from "./components/BrandMonogram";
 import { CommandPalette } from "./components/CommandPalette";
-import type { CellLanguage } from "./components/CodeCell";
 import { InspectorDrawer } from "./components/InspectorDrawer";
 import { RestrictedBanner } from "./components/RestrictedBanner";
 import { TransportProvider, useTransport } from "./context/transport-context";
@@ -47,7 +46,7 @@ import {
 } from "./primitives/dialog";
 import { Toaster } from "./primitives/sonner";
 import { DoctorView } from "./views/DoctorView";
-import { NotebookView } from "./views/NotebookView";
+import { NotebookView, type NewCellKind } from "./views/NotebookView";
 import { RuntimesView } from "./views/RuntimesView";
 import { SecretsView } from "./views/SecretsView";
 import { SettingsView, type AppPreferences } from "./views/SettingsView";
@@ -63,14 +62,24 @@ export type ActiveRoute =
 
 const basename = (path: string) => path.split("/").filter(Boolean).pop() ?? "";
 
-function newCell(language: CellLanguage): Cell {
+function newCell(kind: NewCellKind): Cell {
+  const id = crypto.randomUUID();
+  if (kind === "markdown") return { kind, id, source: "" };
   return {
     kind: "code",
-    id: crypto.randomUUID(),
-    language,
-    source: language === "sql" ? "SELECT 42 AS answer;" : "let x = 21 * 2;\nx",
+    id,
+    language: kind,
+    source: kind === "sql" ? "SELECT 42 AS answer;" : "let x = 21 * 2;\nx",
     execution_count: null,
   };
+}
+
+/** The `#`, `##` and `###` headings of a note (Markdown cells hold no fenced blocks, so no code to skip). */
+function markdownHeadings(source: string): { label: string; level: 1 | 2 | 3 }[] {
+  return source.split("\n").flatMap((line) => {
+    const m = /^(#{1,3})\s+(.+?)\s*#*\s*$/.exec(line);
+    return m ? [{ label: m[2], level: m[1].length as 1 | 2 | 3 }] : [];
+  });
 }
 
 export function KernbookApp({ transport }: { transport: KernbookTransport }) {
@@ -207,10 +216,7 @@ function KernbookShell() {
         path: "",
         default_kernel: "rust",
         crates: [],
-        cells: [
-          { kind: "markdown", id: crypto.randomUUID(), source: "# Untitled" },
-          newCell("rust"),
-        ],
+        cells: [newCell("rust")],
       });
       setDirty(false);
       setRoute("notebook");
@@ -332,15 +338,22 @@ function KernbookShell() {
 
   const handleUpdateCell = (id: string, patch: { source?: string; language?: string }) =>
     updateCells((cells) =>
-      cells.map((c) => (c.id === id && c.kind === "code" ? { ...c, ...patch } : c)),
+      cells.map((c) => {
+        if (c.id !== id) return c;
+        // A note has no language.
+        return c.kind === "code" ? { ...c, ...patch } : { ...c, source: patch.source ?? c.source };
+      }),
     );
 
-  const handleInsertCell = (afterIndex: number, language: CellLanguage) =>
+  const handleInsertCell = (afterIndex: number, kind: NewCellKind) => {
+    const cell = newCell(kind);
     updateCells((cells) => [
       ...cells.slice(0, afterIndex + 1),
-      newCell(language),
+      cell,
       ...cells.slice(afterIndex + 1),
     ]);
+    return cell.id;
+  };
 
   const handleDeleteCell = (id: string) => updateCells((cells) => cells.filter((c) => c.id !== id));
 
@@ -697,13 +710,11 @@ function KernbookShell() {
             onRemoveCrate={handleRemoveCrate}
             onCleanCache={() => void handleCleanCache()}
             cacheBytes={status?.cargo_cache_bytes ?? 0}
-            outlineItems={doc.cells.map((c, idx) => ({
-              id: c.id,
-              label:
-                c.kind === "code"
-                  ? `Cell ${idx + 1} • ${c.language.toUpperCase()}`
-                  : c.source.split("\n")[0].replace(/^#+\s*/, "") || "Markdown",
-            }))}
+            outlineItems={doc.cells.flatMap((c, idx) =>
+              c.kind === "code"
+                ? [{ id: c.id, label: `Cell ${idx + 1} • ${c.language.toUpperCase()}` }]
+                : markdownHeadings(c.source).map((h, n) => ({ ...h, id: `${c.id}:${n}` })),
+            )}
           />
         )}
       </div>

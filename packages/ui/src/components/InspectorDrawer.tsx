@@ -35,7 +35,7 @@ export function InspectorDrawer({
   onRemoveCrate: (name: string) => void;
   onCleanCache: () => void;
   cacheBytes: number;
-  outlineItems: { id: string; label: string; accent?: "amber" | "default" }[];
+  outlineItems: { id: string; label: string; level?: 1 | 2 | 3; accent?: "amber" | "default" }[];
 }) {
   const [crateInput, setCrateInput] = useState("");
 
@@ -136,7 +136,8 @@ export function InspectorDrawer({
               {outlineItems.map((item) => (
                 <div
                   key={item.id}
-                  className={`px-2.5 py-1.5 rounded-[6px] font-mono text-[11px] truncate ${
+                  style={{ paddingLeft: 10 + ((item.level ?? 1) - 1) * 12 }}
+                  className={`pr-2.5 py-1.5 rounded-[6px] font-mono text-[11px] truncate ${
                     item.accent === "amber"
                       ? "text-amber bg-amber-container/40"
                       : "text-on-surface-variant hover:bg-surface-hover"
