@@ -33,11 +33,33 @@ Unless a scenario says otherwise, "the workspace" is `~/kb-e2e` with a notebook 
 
 ---
 
+## ONB — First launch and Home
+
+Start each scenario from a blank state (see Setup), except where it says otherwise.
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| ONB-1 First launch | Launch the app. | A bare window with the kernbook mark, then "Welcome to kernbook". Neither Home, the file list nor the status bar shows first. |
+| ONB-2 Languages | Read the `v1` strip. | Notes, SQL, Python and Rust appear in that order with the same pill style. No pill reads "Optional" and no text names an engine. A missing tool reads `Not detected`; the caption says v1 is a starting set. |
+| ONB-3 Environment | Click `Check Environment`. | The pills read `Checking…`, then settle on `Ready` or `Not detected`. With nothing installed, `Continue` is still enabled. |
+| ONB-4 Set up | With Python or Rust missing, click its `Set up`. | Rust runs Auto-Configure (the pill reads `Configuring…`, then `Ready` once the checks pass). Python opens Doctor and runs nothing. |
+| ONB-5 Starter workspace | Keep "Create Starter Workspace" with the trust switch on, `Continue`. | `~/Documents/Kernbook/welcome.md` opens, the folder is Trusted and the banner is absent. `welcome.md` runs. |
+| ONB-6 Starter never overwrites | Edit and save `welcome.md`, run ONB-5 again from a blank profile. | The file keeps your edit. The folder already existed, so it opens as Restricted even with the switch on, and a toast says so. |
+| ONB-7 Existing folder | Pick "Open Existing Folder", `Continue`, choose a folder. | The folder opens as Restricted, with no trust option on this screen, then Home shows. A broad folder still asks a second confirmation when trusted later. |
+| ONB-8 Once only | Complete ONB-5, quit, relaunch. | No setup screen: the notebook reopens, or Home shows if none was open. |
+| ONB-9 Left without Continue | Quit on the setup screen, relaunch. | The setup screen shows again. |
+| ONB-10 Update | Start from a profile with a remembered folder or recent notebooks but no onboarding flag (a build from before this feature). | No setup screen; Home or the reopened notebook shows. |
+| ONB-11 Reopen | Press `⌘P` and run "Show Welcome Setup". | The setup screen shows. Quit and relaunch: it does not come back by itself. |
+| ONB-12 Home | Relaunch with no notebook open. | "Pick up where you left off": recent workspaces on the left, quick actions (New Notebook, Open Notebook…, Open Starter Notebook) with their shortcuts on the right, and a hint for `⌘P`. |
+| ONB-13 Environment notice | Break a Rust check (for example hide `rustc` from `PATH`), relaunch. | An amber notice with `Check Environment` appears on Home, and nowhere when every check passes. |
+| ONB-14 Reduced motion | Repeat ONB-1 and ONB-12 with the OS "Reduce motion" setting, then with the in-app setting. | The reveal and the row transitions are instant. |
+| ONB-15 Themes and width | Repeat ONB-1 and ONB-12 in light and dark, at 1280px and at 900px. | No overlap in the titlebar, no horizontal scroll, the cards stack at narrow width. |
+
 ## NB — Notebooks and files
 
 | Id | Steps | Expected |
 |----|-------|----------|
-| NB-1 Fresh start | Blank state, launch the app. | The Welcome view opens, never a `$HOME` listing. The workspace is Restricted. |
+| NB-1 Fresh start | Blank state, launch the app. | The "Welcome to kernbook" screen opens (see ONB), never a `$HOME` listing and never Home for a frame first. No folder is open. |
 | NB-2 New notebook | `⌘N` (or `New Notebook` on Welcome). | An "Untitled" notebook opens, shown as "Unsaved". |
 | NB-3 Save | `⌘S` on the new notebook, pick `~/kb-e2e`, name it `one` (no extension). | A save dialog appears. The file is `one.md` (extension added). Toast "Saved one.md", the header reads "Saved", the sidebar lists it. |
 | NB-4 Edit and save | Add a Rust cell with `1 + 1`, header reads "Unsaved", `⌘S`. | Header goes back to "Saved". `cat ~/kb-e2e/one.md` shows plain Markdown with the cell, no output and no secret. |
@@ -108,15 +130,17 @@ Setup: a notebook with one Rust cell.
 | CACHE-6 Size limit | Run a cell printing more than 512 KB (`for i in 0..200000 { println!("{i:08}"); }`), reopen. | That run is not cached. |
 | CACHE-7 Table output | Cache a SQL result, reopen. | The table is restored. |
 
-## REC — Recent notebooks (Welcome)
+## REC — Recent workspaces (Home)
 
 | Id | Steps | Expected |
 |----|-------|----------|
-| REC-1 Listing | Open or save several notebooks, go to Welcome. | A "Recent notebooks" list, latest first, each with its name and folder (home shown as `~`). |
-| REC-2 Open | Click one. | It opens along with its folder. |
-| REC-3 Remove | Hover a row and click `×`. | It leaves the list; the file stays on disk. |
-| REC-4 Cap | Open 11 different notebooks. | At most 10 are listed. |
-| REC-5 Missing file | Delete a listed file, return to Welcome. | The entry disappears. |
+| REC-1 Listing | Open or save notebooks in two folders, close the notebook, go to Home. | "Recent workspaces" lists both folders, latest first, each with its name, its path (home shown as `~`), its age and a `Trusted` or `Restricted` pill. |
+| REC-2 Open | Click a row. | The folder becomes the workspace: the sidebar lists its notebooks, and its trust is the one saved for that folder. No notebook is opened. |
+| REC-3 Remove | Hover a row and click `×`. | It leaves the list; the folder stays on disk. |
+| REC-4 Cap | Open 11 different folders. | At most 10 are listed. |
+| REC-5 Missing folder | Rename a listed folder in Finder, return to Home. | The entry disappears and stays gone. |
+| REC-6 Live trust | Trust a listed folder from its banner, go back to Home. | Its pill reads `Trusted`. Revoking the trust in Settings turns it back to `Restricted`. |
+| REC-7 Empty | Remove every row. | "Workspaces you open will show up here." replaces the list; `Open Folder…` and the quick actions stay. |
 
 ## MD — Notes (Markdown) cells
 
