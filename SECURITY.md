@@ -24,7 +24,16 @@ kernbook runs code that lives in notebooks, so its defaults are conservative.
   A kernel started in a trusted workspace receives the `Global` secrets and those of its folder as
   environment variables, so trusted code can read them; in Restricted Mode nothing is read from the
   Keychain. Revoking trust, or opening another folder while a kernel holds secrets, stops that kernel.
-  Revealing a value in the UI requires Touch ID or the macOS session password (`LocalAuthentication`).
+  Revealing a value in the UI requires Touch ID or the macOS session password (`LocalAuthentication`)
+  on every click: there is no reuse window, and the check fails closed. If `LocalAuthentication`
+  cannot be evaluated, is cancelled or returns anything but an explicit success, the Keychain is
+  never read and the value is not returned.
+  The output cache (SQLite `cell_output_cache`) can hold anything a cell prints, so a run is not
+  cached when its text contains the value of a `Global` secret or a secret of the open folder
+  (values under 4 characters are ignored, and encoded or transformed copies are not detected).
+  Saving or deleting a secret also purges the cached outputs it may have reached: all notebooks for a
+  `Global` secret, those under the open folder for a `Workspace` one. While a running kernel still holds a
+  changed secret's old value, its runs are not cached until it restarts.
   Values read from the Keychain are wiped from kernbook's memory once the kernel is spawned or the
   value is sent to the UI. The copies the OS and the standard library keep for the child process
   environment, and the kernel's own memory, are out of reach.
