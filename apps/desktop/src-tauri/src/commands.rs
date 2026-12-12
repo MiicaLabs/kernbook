@@ -127,6 +127,8 @@ pub struct RuntimeStatusSummary {
     pub kernel_ready: bool,
     pub cargo_cache_bytes: u64,
     pub trusted: bool,
+    /// The open folder is `$HOME` or a shared location: trusting it needs a second confirmation.
+    pub broad_workspace: bool,
     pub sql_ready: bool,
 }
 
@@ -663,6 +665,9 @@ pub async fn cmd_get_runtime_status(
         active_kernel,
         cargo_cache_bytes,
         trusted: state.trusted.load(Ordering::Relaxed),
+        broad_workspace: state
+            .workspace()
+            .is_some_and(|dir| is_broad_folder(&dir, std::env::var_os("HOME").as_deref())),
         sql_ready: state.sql.is_active(),
     })
 }
@@ -719,8 +724,9 @@ pub async fn cmd_save_secret(
 ) -> Result<SecretMeta, String> {
     let storage_scope = secret_scope(&scope, state.workspace_secret_scope().as_deref())?;
     let key = key.trim().to_uppercase();
-    if key.is_empty() || value.is_empty() {
-        return Err("Secret key and value must not be empty".into());
+    secrets::validate_secret_name(&key)?;
+    if value.is_empty() {
+        return Err("Secret value must not be empty".into());
     }
 
     let suffix: String = value
@@ -1040,15 +1046,48 @@ pub async fn cmd_set_preferences(
     state.db.set_preferences(prefs).await
 }
 
+/// Folders shared with other software or too wide to vouch for as a whole: `$HOME`, the
+/// user's Downloads/Desktop/Documents, temp dirs and the filesystem root.
+fn is_broad_folder(dir: &Path, home: Option<&std::ffi::OsStr>) -> bool {
+    let shared = [
+        "/",
+        "/tmp",
+        "/private/tmp",
+        "/var/tmp",
+        "/private/var/tmp",
+        "/Users",
+    ];
+    if shared.iter().any(|p| dir == Path::new(p)) {
+        return true;
+    }
+    home.map(Path::new).is_some_and(|h| {
+        dir == h
+            || ["Downloads", "Desktop", "Documents"]
+                .iter()
+                .any(|d| dir == h.join(d))
+    })
+}
+
 /// Trusts or distrusts the current workspace folder, and remembers the choice for next time.
+/// Trusting a broad folder is refused unless `confirm_broad` says the user confirmed it.
 #[tauri::command]
 pub async fn cmd_trust_workspace(
     state: State<'_, AppState>,
     trusted: bool,
+    confirm_broad: Option<bool>,
 ) -> Result<bool, String> {
     let dir = state
         .workspace()
         .ok_or("open a folder or save the notebook first: trust applies to a folder")?;
+    if trusted
+        && confirm_broad != Some(true)
+        && is_broad_folder(&dir, std::env::var_os("HOME").as_deref())
+    {
+        return Err(format!(
+            "{} is a broad folder: trusting it needs an explicit confirmation",
+            dir.display()
+        ));
+    }
     state
         .db
         .set_workspace_trusted(&dir.to_string_lossy(), trusted)
@@ -1065,6 +1104,28 @@ pub async fn cmd_trust_workspace(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn broad_folders_need_a_second_confirmation() {
+        let home = std::ffi::OsStr::new("/Users/me");
+        for broad in [
+            "/",
+            "/tmp",
+            "/private/tmp",
+            "/Users/me",
+            "/Users/me/Downloads",
+            "/Users/me/Desktop",
+        ] {
+            assert!(is_broad_folder(Path::new(broad), Some(home)), "{broad}");
+        }
+        for fine in [
+            "/Users/me/Downloads/proj",
+            "/Users/me/code/app",
+            "/tmp/proj",
+        ] {
+            assert!(!is_broad_folder(Path::new(fine), Some(home)), "{fine}");
+        }
+    }
 
     #[test]
     fn scope_and_extension_guards() {

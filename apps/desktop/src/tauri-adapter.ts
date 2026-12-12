@@ -87,7 +87,8 @@ export const tauriTransport: KernbookTransport = {
   listVariables: () => invoke<VariableInfo[]>("cmd_list_variables"),
   resetSql: () => invoke("cmd_reset_sql"),
   stopKernel: () => invoke("cmd_stop_kernel"),
-  setWorkspaceTrust: (trusted) => invoke<boolean>("cmd_trust_workspace", { trusted }),
+  setWorkspaceTrust: (trusted, confirmBroad) =>
+    invoke<boolean>("cmd_trust_workspace", { trusted, confirmBroad }),
   syncCrates: (crates) => invoke<boolean>("cmd_sync_crates", { crates }),
   setCloseHandler: (handler) => {
     closeHandler = handler;
