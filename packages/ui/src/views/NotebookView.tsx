@@ -65,10 +65,10 @@ export function NotebookView({
   registerRun: (id: string, run: (() => Promise<boolean>) | null) => void;
 }) {
   const [focusedId, setFocusedId] = useState("");
-  // The note just added opens in edit mode.
-  const [newNoteId, setNewNoteId] = useState("");
+  // The cell just added opens in edit mode (note) or takes focus (code).
+  const [newCellId, setNewCellId] = useState("");
   const insert = (afterIndex: number, kind: NewCellKind) =>
-    setNewNoteId(onInsertCell(afterIndex, kind));
+    setNewCellId(onInsertCell(afterIndex, kind));
   let codeIndex = 0;
 
   return (
@@ -83,7 +83,7 @@ export function NotebookView({
           {cell.kind === "markdown" ? (
             <MarkdownCell
               source={cell.source}
-              startEditing={newNoteId === cell.id}
+              startEditing={newCellId === cell.id}
               onChange={(source) => onUpdateCell(cell.id, { source })}
               onDelete={() => onDeleteCell(cell.id)}
             />
@@ -95,6 +95,7 @@ export function NotebookView({
               cached={cachedOutputs[cell.id]}
               cell={{ id: cell.id, language: toLanguage(cell.language), code: cell.source }}
               focused={focusedId === cell.id}
+              autoFocus={newCellId === cell.id}
               trusted={trusted}
               showCounter={showCounters}
               onFocus={() => setFocusedId(cell.id)}
