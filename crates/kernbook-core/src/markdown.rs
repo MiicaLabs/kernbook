@@ -1,0 +1,167 @@
+use crate::{Cell, CrateDependency, NotebookDocument};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Frontmatter {
+    #[serde(default)]
+    kernelspec: Option<KernelspecMeta>,
+    #[serde(default)]
+    kernbook: Option<KernbookMeta>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct KernelspecMeta {
+    name: String,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct KernbookMeta {
+    #[serde(default)]
+    crates: Vec<CrateDependency>,
+}
+
+/// Parses a plain Markdown file with optional YAML frontmatter into a `NotebookDocument`.
+pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> NotebookDocument {
+    let mut default_kernel = "rust".to_string();
+    let mut crates = Vec::new();
+    let mut body = input;
+
+    if let Some(rest) = input.strip_prefix("---\n")
+        && let Some((yaml, after)) = rest.split_once("\n---\n")
+    {
+        if let Ok(fm) = serde_yaml::from_str::<Frontmatter>(yaml) {
+            if let Some(ks) = fm.kernelspec
+                && !ks.name.is_empty()
+            {
+                default_kernel = ks.name;
+            }
+            if let Some(kb) = fm.kernbook {
+                crates = kb.crates;
+            }
+        }
+        body = after;
+    }
+
+    let mut cells = Vec::new();
+    let mut md_buf = String::new();
+    let mut in_code = false;
+    let mut code_lang = String::new();
+    let mut code_buf = String::new();
+
+    for line in body.lines() {
+        if !in_code {
+            if let Some(fence_info) = line.strip_prefix("```") {
+                if !md_buf.trim().is_empty() {
+                    cells.push(Cell::Markdown {
+                        id: Uuid::new_v4().to_string(),
+                        source: md_buf.trim().to_string(),
+                    });
+                    md_buf.clear();
+                }
+                in_code = true;
+                code_lang = fence_info
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or(&default_kernel)
+                    .to_string();
+                code_buf.clear();
+            } else {
+                md_buf.push_str(line);
+                md_buf.push('\n');
+            }
+        } else if line.trim() == "```" {
+            cells.push(Cell::Code {
+                id: Uuid::new_v4().to_string(),
+                language: if code_lang.is_empty() {
+                    default_kernel.clone()
+                } else {
+                    code_lang.clone()
+                },
+                source: code_buf.trim_end_matches('\n').to_string(),
+                execution_count: None,
+            });
+            in_code = false;
+            code_buf.clear();
+        } else {
+            code_buf.push_str(line);
+            code_buf.push('\n');
+        }
+    }
+
+    if !md_buf.trim().is_empty() {
+        cells.push(Cell::Markdown {
+            id: Uuid::new_v4().to_string(),
+            source: md_buf.trim().to_string(),
+        });
+    }
+
+    NotebookDocument {
+        path: path.into(),
+        default_kernel,
+        crates,
+        cells,
+    }
+}
+
+/// Serializes a `NotebookDocument` back to clean, Git-friendly Markdown (no outputs embedded).
+pub fn serialize_markdown_notebook(doc: &NotebookDocument) -> String {
+    let mut out = String::new();
+    let fm = Frontmatter {
+        kernelspec: Some(KernelspecMeta {
+            name: doc.default_kernel.clone(),
+        }),
+        kernbook: if doc.crates.is_empty() {
+            None
+        } else {
+            Some(KernbookMeta {
+                crates: doc.crates.clone(),
+            })
+        },
+    };
+
+    if let Ok(yaml) = serde_yaml::to_string(&fm) {
+        out.push_str("---\n");
+        out.push_str(&yaml);
+        out.push_str("---\n\n");
+    }
+
+    for (idx, cell) in doc.cells.iter().enumerate() {
+        if idx > 0 {
+            out.push('\n');
+        }
+        match cell {
+            Cell::Markdown { source, .. } => {
+                out.push_str(source.trim());
+                out.push('\n');
+            }
+            Cell::Code {
+                language, source, ..
+            } => {
+                out.push_str("```");
+                out.push_str(language);
+                out.push('\n');
+                out.push_str(source);
+                out.push_str("\n```\n");
+            }
+        }
+    }
+
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trips_cells_and_kernel() {
+        let src = "---\nkernelspec:\n  name: python\n---\n\n# Title\n\n```python\nprint(1)\n```\n";
+        let doc = parse_markdown_notebook("a.md", src);
+        assert_eq!(doc.default_kernel, "python");
+        assert_eq!(doc.cells.len(), 2);
+        let again = parse_markdown_notebook("a.md", &serialize_markdown_notebook(&doc));
+        assert_eq!(again.cells.len(), 2);
+        assert_eq!(again.default_kernel, "python");
+    }
+}
