@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use hmac::{Hmac, Mac};
-use kernbook_core::{ExecutionEvent, KernelStatus, StreamKind};
+use kernbook_core::{ExecutionEvent, KernelStatus, MimeBundle, StreamKind, VariableInfo};
 use serde_json::{Value, json};
 use sha2::Sha256;
 use tokio::process::{Child, Command};
@@ -15,7 +15,7 @@ use tokio::time::timeout;
 use zeromq::prelude::*;
 use zeromq::{DealerSocket, SubSocket, ZmqMessage};
 
-use crate::{Error, Result, evcxr::ConnectionInfo};
+use crate::{Error, Result, evcxr::ConnectionInfo, variables};
 
 const DELIMITER: &[u8] = b"<IDS|MSG>";
 const START_TIMEOUT: Duration = Duration::from_secs(30);
@@ -217,12 +217,59 @@ impl Session {
     }
 
     /// Runs `code` and reports each kernel output through `on_event`, ending with `Completed`.
-    pub async fn execute(
+    pub async fn execute(&self, code: &str, on_event: impl FnMut(ExecutionEvent)) -> Result<()> {
+        self.run(self.io.lock().await, code, true, on_event).await
+    }
+
+    /// The user's variables, read from the kernel without counting as a run: the kernel's history is left alone.
+    /// Python lists names, types and a short `repr`; Rust lists names and types, never values.
+    /// Empty while a cell is running: the listing never queues behind it or interrupts it.
+    pub async fn variables(&self) -> Result<Vec<VariableInfo>> {
+        let rust = self.name == "rust";
+        if !rust && !self.name.starts_with("python") {
+            return Ok(Vec::new());
+        }
+        let Ok(io) = self.io.try_lock() else {
+            return Ok(Vec::new());
+        };
+        let (mut stdout, mut outputs, mut failure) =
+            (String::new(), Vec::<MimeBundle>::new(), None);
+        let code = if rust {
+            ":vars"
+        } else {
+            variables::PYTHON_PROBE
+        };
+        self.run(io, code, false, |event| match event {
+            ExecutionEvent::Stream {
+                stream: StreamKind::Stdout,
+                text,
+            } => stdout.push_str(&text),
+            ExecutionEvent::DisplayData { data } | ExecutionEvent::ExecuteResult { data, .. } => {
+                outputs.push(data);
+            }
+            ExecutionEvent::Error { ename, evalue, .. } => {
+                failure = Some(format!("{ename}: {evalue}"))
+            }
+            _ => {}
+        })
+        .await?;
+        if let Some(reason) = failure {
+            return Err(Error::Kernel(format!("could not list variables: {reason}")));
+        }
+        if rust {
+            Ok(variables::parse_evcxr(&outputs))
+        } else {
+            variables::parse_python(&stdout)
+        }
+    }
+
+    async fn run(
         &self,
+        mut io: tokio::sync::MutexGuard<'_, Io>,
         code: &str,
+        store_history: bool,
         mut on_event: impl FnMut(ExecutionEvent),
     ) -> Result<()> {
-        let mut io = self.io.lock().await;
         let started = Instant::now();
         let (request_id, request) = encode(
             &self.key,
@@ -231,7 +278,7 @@ impl Session {
             &json!({
                 "code": code,
                 "silent": false,
-                "store_history": true,
+                "store_history": store_history,
                 "user_expressions": {},
                 "allow_stdin": false,
                 "stop_on_error": true,
@@ -388,6 +435,76 @@ mod tests {
         assert!(decode("other", message).is_err());
     }
 
+    /// Needs `ipykernel` registered as the `python3` kernelspec; run with `--ignored`.
+    #[tokio::test]
+    #[ignore = "needs a Python Jupyter kernel"]
+    async fn lists_the_python_kernel_variables_without_counting_as_a_run() {
+        let spec = crate::kernels::spec_dir(&crate::kernels::search_dirs(), "python3").unwrap();
+        let session = Session::start("python3", &spec, &[]).await.unwrap();
+        let mut events = Vec::new();
+        session
+            .execute(
+                "import os\nfrom os import path\nx = 5\ns = 'hi' * 100\ndef f(): pass\nclass C: pass\n",
+                |e| events.push(e),
+            )
+            .await
+            .unwrap();
+
+        let vars = session.variables().await.unwrap();
+        let got: Vec<_> = vars
+            .iter()
+            .map(|v| (v.name.as_str(), v.var_type.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [("x", "int"), ("s", "str"), ("f", "function"), ("C", "type")]
+        );
+        assert_eq!(vars[0].value_preview, "5");
+        assert_eq!(vars[1].value_preview.chars().count(), 120);
+
+        // The probe left no trace: the next cell is still number 2 and no helper is visible.
+        events.clear();
+        session.execute("x", |e| events.push(e)).await.unwrap();
+        assert!(events.iter().any(|e| matches!(
+            e,
+            ExecutionEvent::ExecuteResult {
+                execution_count: 2,
+                ..
+            }
+        )));
+        assert_eq!(session.variables().await.unwrap().len(), 4);
+        session.stop().await;
+    }
+
+    /// Needs `evcxr_jupyter` registered as the `rust` kernelspec; run with `--ignored`.
+    #[tokio::test]
+    #[ignore = "needs a Rust Jupyter kernel"]
+    async fn lists_the_rust_kernel_variables_without_their_values() {
+        let spec = crate::kernels::spec_dir(&crate::kernels::search_dirs(), "rust").unwrap();
+        let session = Session::start("rust", &spec, &[]).await.unwrap();
+        assert!(session.variables().await.unwrap().is_empty());
+        session
+            .execute(
+                "let answer = 42; let names = vec![\"a\".to_string()];",
+                |_| {},
+            )
+            .await
+            .unwrap();
+        let vars = session.variables().await.unwrap();
+        let got: Vec<_> = vars
+            .iter()
+            .map(|v| (v.name.as_str(), v.var_type.as_str()))
+            .collect();
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert!(got.contains(&("answer", "i32")), "{got:?}");
+        assert!(
+            got.iter().any(|(n, t)| *n == "names" && t.contains("Vec")),
+            "{got:?}"
+        );
+        assert!(vars.iter().all(|v| v.value_preview.is_empty()));
+        session.stop().await;
+    }
+
     /// Needs `evcxr_jupyter` registered as the `rust` kernelspec; run with `--ignored`.
     #[tokio::test]
     #[ignore = "needs a Rust Jupyter kernel"]
@@ -409,6 +526,9 @@ mod tests {
         );
         let interrupter = async {
             tokio::time::sleep(Duration::from_secs(2)).await;
+            // Listing variables must not queue behind the running cell.
+            let listed = timeout(Duration::from_secs(1), session.variables()).await;
+            assert!(listed.is_ok_and(|v| v.unwrap().is_empty()));
             session.interrupt().await
         };
         let (executed, interrupted) = tokio::join!(sleeper, interrupter);
