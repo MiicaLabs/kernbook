@@ -1,5 +1,9 @@
 # Kernbook
 
+## Branch names
+
+Always `<type>/<description-kebab-case>`, e.g. `feat/output-cache-and-recents`. Never put a batch or phase number in it (`p1`, `p2`, `p3`, `p3a`…): describe the change itself.
+
 ## Before any push
 
 Read `.github/workflows/*` again and run the local equivalent of every job. The CI is the reference, not this list:
