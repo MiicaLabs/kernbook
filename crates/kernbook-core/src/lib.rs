@@ -1,3 +1,4 @@
+pub mod deps;
 pub mod markdown;
 
 use serde::{Deserialize, Serialize};
