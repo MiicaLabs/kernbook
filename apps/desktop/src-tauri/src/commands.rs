@@ -35,6 +35,20 @@ impl AppState {
         *self.workspace_dir.lock().unwrap_or_else(|e| e.into_inner()) = dir;
     }
 
+    /// Remembers the folder and notebook to reopen at the next launch.
+    async fn remember(&self, dir: Option<&Path>, notebook: Option<&Path>) {
+        for (key, path) in [
+            ("last_workspace_dir", dir),
+            ("last_notebook_path", notebook),
+        ] {
+            if let Some(path) = path
+                && let Err(e) = self.db.set_setting(key, &path.to_string_lossy()).await
+            {
+                tracing::warn!("could not persist {key}: {e}");
+            }
+        }
+    }
+
     fn cache_dir(&self) -> PathBuf {
         self.workspace().join(".kernbook").join("cargo-target")
     }
@@ -65,6 +79,16 @@ fn check_scope(scope: &str) -> Result<(), String> {
 
 fn is_markdown(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "md")
+}
+
+/// A name typed without an extension in the save dialog becomes `name.md`.
+fn with_md_extension(path: PathBuf) -> PathBuf {
+    if path.extension().is_none() {
+        let mut name = path.into_os_string();
+        name.push(".md");
+        return PathBuf::from(name);
+    }
+    path
 }
 
 /// Returns the running session for `name`; starts it, stopping any other kernel, when needed.
@@ -135,7 +159,7 @@ pub async fn cmd_list_workspace_files(
 
 // The webview may name any path; restrict it to user-picked files (dialog plugin) before opening untrusted content.
 #[tauri::command]
-pub fn cmd_load_notebook(
+pub async fn cmd_load_notebook(
     state: State<'_, AppState>,
     path: String,
 ) -> Result<NotebookDocument, String> {
@@ -148,12 +172,17 @@ pub fn cmd_load_notebook(
     if let Some(parent) = file.parent() {
         state.set_workspace(parent.to_path_buf());
     }
+    state.remember(file.parent(), Some(&file)).await;
     Ok(parse_markdown_notebook(path, &text))
 }
 
+/// Writes the notebook and returns the path written, which gains `.md` when `doc.path` has no extension.
 #[tauri::command]
-pub fn cmd_save_notebook(state: State<'_, AppState>, doc: NotebookDocument) -> Result<(), String> {
-    let file = PathBuf::from(&doc.path);
+pub async fn cmd_save_notebook(
+    state: State<'_, AppState>,
+    doc: NotebookDocument,
+) -> Result<String, String> {
+    let file = with_md_extension(PathBuf::from(&doc.path));
     if !is_markdown(&file) {
         return Err("only .md notebooks can be saved for now".into());
     }
@@ -162,16 +191,38 @@ pub fn cmd_save_notebook(state: State<'_, AppState>, doc: NotebookDocument) -> R
     if let Some(parent) = file.parent() {
         state.set_workspace(parent.to_path_buf());
     }
-    Ok(())
+    state.remember(file.parent(), Some(&file)).await;
+    Ok(file.to_string_lossy().into_owned())
+}
+
+/// Reopens the notebook left open at the last quit, when its file still exists.
+#[tauri::command]
+pub async fn cmd_restore_session(
+    state: State<'_, AppState>,
+) -> Result<Option<NotebookDocument>, String> {
+    let Some(path) = state.db.get_setting("last_notebook_path").await? else {
+        return Ok(None);
+    };
+    if !Path::new(&path).is_file() {
+        return Ok(None);
+    }
+    cmd_load_notebook(state, path).await.map(Some)
+}
+
+/// The user closed the notebook: do not reopen it at the next launch.
+#[tauri::command]
+pub async fn cmd_forget_notebook(state: State<'_, AppState>) -> Result<(), String> {
+    state.db.delete_setting("last_notebook_path").await
 }
 
 /// Points the sidebar at another folder.
 #[tauri::command]
-pub fn cmd_set_workspace_dir(state: State<'_, AppState>, path: String) -> Result<(), String> {
+pub async fn cmd_set_workspace_dir(state: State<'_, AppState>, path: String) -> Result<(), String> {
     let dir = PathBuf::from(path);
     if !dir.is_dir() {
         return Err(format!("{} is not a folder", dir.display()));
     }
+    state.remember(Some(&dir), None).await;
     state.set_workspace(dir);
     Ok(())
 }
@@ -477,5 +528,13 @@ mod tests {
         assert!(check_scope("../etc").is_err());
         assert!(is_markdown(Path::new("a/b.md")));
         assert!(!is_markdown(Path::new("a/b.ipynb")));
+    }
+
+    #[test]
+    fn save_dialog_names_gain_md_only_without_an_extension() {
+        let md = |p: &str| with_md_extension(PathBuf::from(p));
+        assert_eq!(md("/n/untitled"), PathBuf::from("/n/untitled.md"));
+        assert_eq!(md("/n/a.md"), PathBuf::from("/n/a.md"));
+        assert_eq!(md("/n/a.txt"), PathBuf::from("/n/a.txt"));
     }
 }

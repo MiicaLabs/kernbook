@@ -15,11 +15,18 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
-            let workspace_dir = std::env::var_os("HOME")
-                .map(PathBuf::from)
-                .unwrap_or_default();
+            let db = DbWriter::open(data_dir.join("kernbook.db"))?;
+            // Back to the last folder when it still exists, else the home folder.
+            let workspace_dir =
+                tauri::async_runtime::block_on(db.get_setting("last_workspace_dir"))
+                    .ok()
+                    .flatten()
+                    .map(PathBuf::from)
+                    .filter(|dir| dir.is_dir())
+                    .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+                    .unwrap_or_default();
             app.manage(AppState {
-                db: DbWriter::open(data_dir.join("kernbook.db"))?,
+                db,
                 workspace_dir: Mutex::new(workspace_dir),
                 active_session: tokio::sync::Mutex::new(None),
                 trusted: AtomicBool::new(true),
@@ -34,6 +41,8 @@ pub fn run() {
             commands::cmd_load_notebook,
             commands::cmd_save_notebook,
             commands::cmd_set_workspace_dir,
+            commands::cmd_restore_session,
+            commands::cmd_forget_notebook,
             commands::cmd_get_runtime_status,
             commands::cmd_clean_cargo_cache,
             commands::cmd_list_secrets,
