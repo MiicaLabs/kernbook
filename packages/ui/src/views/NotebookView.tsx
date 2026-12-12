@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CodeCell, type CellLanguage } from "../components/CodeCell";
 import { MarkdownCell } from "../components/MarkdownCell";
+import { Button } from "../primitives/button";
 import type { CachedCellOutput, NotebookDocument } from "../ports";
 
 /** What the insert bar can add: a code cell in a language, or a Markdown note. */
@@ -16,8 +17,6 @@ function InsertRow({
   indent: boolean;
   onInsert: (kind: NewCellKind) => void;
 }) {
-  const button =
-    "px-2.5 py-0.5 rounded-full bg-surface-panel border border-divider text-on-surface-variant hover:text-primary hover:border-outline text-[11px] font-medium transition-colors";
   return (
     <div
       className={`${indent ? "pl-10" : ""} group flex items-center gap-3 py-0.5 select-none`}
@@ -25,15 +24,15 @@ function InsertRow({
     >
       <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 transition-opacity" />
       <div className="inline-flex items-center gap-1.5 opacity-60 group-hover:opacity-100 transition-opacity">
-        <button type="button" onClick={() => onInsert("rust")} className={button}>
+        <Button variant="outline" onClick={() => onInsert("rust")} className="h-6 rounded-full border-divider bg-surface-panel px-2.5 text-[11px] text-on-surface-variant hover:border-outline hover:bg-surface-panel hover:text-primary">
           + Code
-        </button>
-        <button type="button" onClick={() => onInsert("markdown")} className={button}>
+        </Button>
+        <Button variant="outline" onClick={() => onInsert("markdown")} className="h-6 rounded-full border-divider bg-surface-panel px-2.5 text-[11px] text-on-surface-variant hover:border-outline hover:bg-surface-panel hover:text-primary">
           + Notes
-        </button>
-        <button type="button" onClick={() => onInsert("sql")} className={button}>
+        </Button>
+        <Button variant="outline" onClick={() => onInsert("sql")} className="h-6 rounded-full border-divider bg-surface-panel px-2.5 text-[11px] text-on-surface-variant hover:border-outline hover:bg-surface-panel hover:text-primary">
           + SQL
-        </button>
+        </Button>
       </div>
       <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 transition-opacity" />
     </div>

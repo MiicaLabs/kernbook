@@ -3,6 +3,7 @@ import { Eye, EyeOff, Lock, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { useTransport } from "../context/transport-context";
 import type { SecretMeta, SecretScope } from "../ports";
+import { Alert, AlertDescription } from "../primitives/alert";
 import { Button } from "../primitives/button";
 import {
   Dialog,
@@ -183,13 +184,13 @@ export function SecretsView({
       </div>
 
       {kernelStale && (
-        <div
+        <Alert
           role="status"
-          className="rounded-[14px] bg-amber-container border border-divider px-3 py-2 flex items-center justify-between gap-3"
+          className="flex items-center justify-between gap-3 rounded-[14px] border-divider bg-amber-container px-3 py-2"
         >
-          <p className="text-[13px] text-on-amber-container">
+          <AlertDescription className="text-[13px] text-on-amber-container">
             Secrets changed. The running kernel keeps the old environment until it restarts.
-          </p>
+          </AlertDescription>
           <Button
             size="sm"
             disabled={restarting}
@@ -199,7 +200,7 @@ export function SecretsView({
             <RotateCcw className="w-3.5 h-3.5" />
             <span>{restarting ? "Restarting…" : "Restart Kernel"}</span>
           </Button>
-        </div>
+        </Alert>
       )}
 
       <div className="rounded-[14px] bg-surface-inset border border-divider p-3 flex items-start gap-3">
@@ -215,20 +216,20 @@ export function SecretsView({
 
       <div className="flex items-center gap-2">
         {(["Workspace", "Global"] as const).map((scope) => (
-          <button
+          <Button
             key={scope}
-            type="button"
+            variant="ghost"
             disabled={scope === "Workspace" && !workspace}
             title={scope === "Workspace" && !workspace ? "Open a folder to use Workspace secrets" : undefined}
             onClick={() => setScopeFilter(scope)}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+            className={`h-auto rounded-full px-3 py-1 text-xs ${
               scopeFilter === scope
-                ? "bg-primary-container text-on-primary-container"
-                : "bg-surface-panel border border-divider text-on-surface-variant hover:text-on-surface"
+                ? "bg-primary-container text-on-primary-container hover:bg-primary-container"
+                : "border-divider bg-surface-panel text-on-surface-variant hover:bg-surface-panel hover:text-on-surface"
             }`}
           >
             {scope}
-          </button>
+          </Button>
         ))}
       </div>
 

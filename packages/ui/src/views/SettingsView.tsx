@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "../primitives/button";
 import { Switch } from "../primitives/switch";
 import type { AppPreferences } from "../ports";
 
@@ -144,16 +145,16 @@ function SegmentBtn({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
       onClick={onClick}
-      className={`px-3 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
+      className={`h-auto rounded-full px-3 py-0.5 text-[11px] hover:bg-transparent ${
         active
-          ? "bg-surface-card text-on-surface shadow-xs"
+          ? "bg-surface-card text-on-surface shadow-xs hover:bg-surface-card"
           : "text-on-surface-variant hover:text-on-surface"
       }`}
     >
       {children}
-    </button>
+    </Button>
   );
 }

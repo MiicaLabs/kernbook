@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Lock, Plus, RefreshCw, Sparkles, X } from "lucide-react";
+import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
+import { Card } from "../primitives/card";
 import { Input } from "../primitives/input";
 import { ScrollArea } from "../primitives/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";
@@ -98,9 +100,10 @@ export function InspectorDrawer({
 
               <div className="flex flex-col gap-2">
                 {crates.map((crate) => (
-                  <div
+                  <Card
                     key={crate.name}
-                    className="rounded-[10px] bg-surface-card border border-divider p-3 flex flex-col gap-1.5"
+                    size="sm"
+                    className="rounded-[10px] gap-1.5 p-3 ring-0 border border-divider bg-surface-card"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[14px] font-medium text-on-surface">
@@ -114,27 +117,29 @@ export function InspectorDrawer({
                         >
                           {crate.version}
                         </span>
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => onRemoveCrate(crate.name)}
                           aria-label={`Remove ${crate.name}`}
-                          className="text-on-surface-muted hover:text-primary"
+                          className="size-4 text-on-surface-muted hover:bg-transparent hover:text-primary"
                         >
-                          <X className="w-3 h-3" />
-                        </button>
+                          <X className="size-3" />
+                        </Button>
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {crate.features.map((feat) => (
-                        <span
+                        <Badge
                           key={feat}
-                          className="px-2 py-0.5 rounded-full bg-surface-inset border border-divider font-mono text-[11px] text-on-surface-variant"
+                          variant="outline"
+                          className="h-auto border-divider bg-surface-inset font-mono text-[11px] font-normal text-on-surface-variant"
                         >
                           {feat}
-                        </span>
+                        </Badge>
                       ))}
                     </div>
-                  </div>
+                  </Card>
                 ))}
               </div>
             </TabsContent>
@@ -173,20 +178,22 @@ export function InspectorDrawer({
                       {label}
                     </h3>
                     {group.map((v) => (
-                      <div
+                      <Card
                         key={v.name}
-                        className="rounded-[10px] bg-surface-card border border-divider px-3 py-2 flex flex-col gap-1"
+                        size="sm"
+                        className="rounded-[10px] gap-1 px-3 py-2 ring-0 border border-divider bg-surface-card"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono text-[13px] text-on-surface truncate" title={v.name}>
                             {v.name}
                           </span>
-                          <span
-                            className="shrink-0 max-w-[45%] truncate px-2 py-0.5 rounded-full bg-surface-inset border border-divider font-mono text-[11px] text-on-surface-variant"
+                          <Badge
+                            variant="outline"
+                            className="h-auto max-w-[45%] justify-start truncate border-divider bg-surface-inset font-mono text-[11px] font-normal text-on-surface-variant"
                             title={v.var_type}
                           >
                             {v.var_type}
-                          </span>
+                          </Badge>
                         </div>
                         {v.value_preview && (
                           <span
@@ -196,7 +203,7 @@ export function InspectorDrawer({
                             {v.value_preview}
                           </span>
                         )}
-                      </div>
+                      </Card>
                     ))}
                   </section>
                 );

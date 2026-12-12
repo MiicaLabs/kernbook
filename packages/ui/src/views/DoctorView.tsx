@@ -170,16 +170,17 @@ export function DoctorView({
               )}
 
               {check.remediation_cmd && (
-                <button
-                  type="button"
+                <Button
+                  variant="outline"
+                  size="xs"
                   onClick={() => {
                     void navigator.clipboard.writeText(check.remediation_cmd ?? "");
                     toast.success(`Copied: ${check.remediation_cmd}`);
                   }}
-                  className="px-2.5 py-0.5 rounded-full bg-surface-inset border border-divider font-mono text-[11px] text-on-surface hover:border-outline"
+                  className="h-auto rounded-full border-divider bg-surface-inset px-2.5 py-0.5 font-mono text-[11px] font-normal text-on-surface hover:border-outline hover:bg-surface-inset"
                 >
                   {check.remediation_cmd}
-                </button>
+                </Button>
               )}
             </div>
           </div>
