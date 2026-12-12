@@ -644,11 +644,12 @@ pub async fn cmd_save_secret(
     Ok(meta)
 }
 
-// keyring reads the Keychain without a Touch ID prompt; add an LAContext check before calling this a biometric reveal.
+/// Returns a secret's value once the owner has authenticated with Touch ID or the session password.
 #[tauri::command]
 pub async fn cmd_reveal_secret(scope: String, key: String) -> Result<String, String> {
     check_scope(&scope)?;
     tokio::task::spawn_blocking(move || {
+        crate::auth::authenticate("Authenticate to reveal a secret in kernbook")?;
         kernbook_storage::secrets::get_secret_for_runtime(&scope, &key)
     })
     .await

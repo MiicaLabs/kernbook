@@ -1,3 +1,4 @@
+mod auth;
 mod commands;
 
 use commands::AppState;
