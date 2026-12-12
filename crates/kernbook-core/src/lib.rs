@@ -76,6 +76,14 @@ pub enum ExecutionEvent {
     DisplayData {
         data: MimeBundle,
     },
+    /// A query result for the UI to draw as a table; cells are already formatted as text.
+    Table {
+        columns: Vec<String>,
+        rows: Vec<Vec<String>>,
+        /// Rows the query produced, which can exceed `rows.len()` when `truncated`.
+        total_rows: usize,
+        truncated: bool,
+    },
     Error {
         ename: String,
         evalue: String,

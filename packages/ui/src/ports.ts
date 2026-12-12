@@ -3,6 +3,7 @@ export type ExecutionEvent =
   | { type: "stream"; stream: "stdout" | "stderr"; text: string }
   | { type: "execute_result"; execution_count: number; data: Record<string, unknown> }
   | { type: "display_data"; data: Record<string, unknown> }
+  | { type: "table"; columns: string[]; rows: string[][]; total_rows: number; truncated: boolean }
   | { type: "error"; ename: string; evalue: string; traceback: string[] }
   | { type: "completed"; duration_ms: number };
 
@@ -62,6 +63,8 @@ export interface RuntimeStatusSummary {
   cargo_cache_bytes: number;
   /** Whether the current workspace folder is trusted; false while no folder is open. */
   trusted: boolean;
+  /** Whether the embedded SQL engine holds a connection (it opens on the first SQL cell). */
+  sql_ready: boolean;
 }
 
 export type SecretScope = "Workspace" | "Global";
@@ -127,6 +130,8 @@ export interface KernbookTransport {
   interruptKernel(): Promise<void>;
   startKernel(name: string): Promise<void>;
   restartKernel(): Promise<void>;
+  /** Drops the embedded SQL engine's connection and every table in it. */
+  resetSql(): Promise<void>;
   stopKernel(): Promise<void>;
   /** Trusts or distrusts the current workspace folder for good; rejects when no folder is open. */
   setWorkspaceTrust(trusted: boolean): Promise<boolean>;

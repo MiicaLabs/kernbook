@@ -71,6 +71,7 @@ export const tauriTransport: KernbookTransport = {
   interruptKernel: () => invoke("cmd_interrupt_kernel"),
   startKernel: (name) => invoke("cmd_start_kernel", { name }),
   restartKernel: () => invoke("cmd_restart_kernel"),
+  resetSql: () => invoke("cmd_reset_sql"),
   stopKernel: () => invoke("cmd_stop_kernel"),
   setWorkspaceTrust: (trusted) => invoke<boolean>("cmd_trust_workspace", { trusted }),
   syncCrates: (crates) => invoke<boolean>("cmd_sync_crates", { crates }),

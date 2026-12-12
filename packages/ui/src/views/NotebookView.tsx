@@ -1,38 +1,20 @@
 import { useState } from "react";
 import { CodeCell, type CellLanguage } from "../components/CodeCell";
+import { MarkdownCell } from "../components/MarkdownCell";
 import type { NotebookDocument } from "../ports";
+
+/** What the insert bar can add: a code cell in a language, or a Markdown note. */
+export type NewCellKind = CellLanguage | "markdown";
 
 const toLanguage = (l: string): CellLanguage =>
   l.startsWith("python") ? "python" : l === "sql" ? "sql" : "rust";
-
-function MarkdownBlock({ source }: { source: string }) {
-  const heading = /^#{1,6}\s+(.*)\n?([\s\S]*)$/.exec(source);
-  return (
-    <section className="px-2">
-      {heading ? (
-        <>
-          <h1 className="text-[24px] leading-8 font-semibold tracking-[-0.4px] text-on-surface mb-1">
-            {heading[1]}
-          </h1>
-          <p className="text-[14px] leading-[22px] text-on-surface-variant max-w-prose whitespace-pre-wrap">
-            {heading[2]}
-          </p>
-        </>
-      ) : (
-        <p className="text-[14px] leading-[22px] text-on-surface-variant max-w-prose whitespace-pre-wrap">
-          {source}
-        </p>
-      )}
-    </section>
-  );
-}
 
 function InsertRow({
   indent,
   onInsert,
 }: {
   indent: boolean;
-  onInsert: (lang: CellLanguage) => void;
+  onInsert: (kind: NewCellKind) => void;
 }) {
   const button =
     "px-2.5 py-0.5 rounded-full bg-surface-panel border border-divider text-on-surface-variant hover:text-primary hover:border-outline text-[11px] font-medium transition-colors";
@@ -45,6 +27,12 @@ function InsertRow({
       <div className="inline-flex items-center gap-1.5 opacity-60 group-hover:opacity-100 transition-opacity">
         <button type="button" onClick={() => onInsert("rust")} className={button}>
           + Code
+        </button>
+        <button type="button" onClick={() => onInsert("markdown")} className={button}>
+          + Notes
+        </button>
+        <button type="button" onClick={() => onInsert("sql")} className={button}>
+          + SQL
         </button>
       </div>
       <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 transition-opacity" />
@@ -68,12 +56,17 @@ export function NotebookView({
   showCounters: boolean;
   fullWidth: boolean;
   onUpdateCell: (id: string, patch: { source?: string; language?: string }) => void;
-  onInsertCell: (afterIndex: number, lang: CellLanguage) => void;
+  /** Inserts after `afterIndex` (-1 for the top) and returns the new cell id. */
+  onInsertCell: (afterIndex: number, kind: NewCellKind) => string;
   onDeleteCell: (id: string) => void;
   onRunEnd: () => void;
   registerRun: (id: string, run: (() => Promise<boolean>) | null) => void;
 }) {
   const [focusedId, setFocusedId] = useState("");
+  // The note just added opens in edit mode.
+  const [newNoteId, setNewNoteId] = useState("");
+  const insert = (afterIndex: number, kind: NewCellKind) =>
+    setNewNoteId(onInsertCell(afterIndex, kind));
   let codeIndex = 0;
 
   return (
@@ -81,12 +74,17 @@ export function NotebookView({
       className="mx-auto flex flex-col gap-4"
       style={{ maxWidth: fullWidth ? "100%" : 860 }}
     >
-      {doc.cells.length === 0 && <InsertRow indent={false} onInsert={(l) => onInsertCell(-1, l)} />}
+      <InsertRow indent={showCounters} onInsert={(kind) => insert(-1, kind)} />
 
       {doc.cells.map((cell, idx) => (
         <div key={cell.id} className="flex flex-col gap-3">
           {cell.kind === "markdown" ? (
-            <MarkdownBlock source={cell.source} />
+            <MarkdownCell
+              source={cell.source}
+              startEditing={newNoteId === cell.id}
+              onChange={(source) => onUpdateCell(cell.id, { source })}
+              onDelete={() => onDeleteCell(cell.id)}
+            />
           ) : (
             <CodeCell
               index={++codeIndex}
@@ -102,7 +100,7 @@ export function NotebookView({
               onDelete={() => onDeleteCell(cell.id)}
             />
           )}
-          <InsertRow indent={showCounters} onInsert={(l) => onInsertCell(idx, l)} />
+          <InsertRow indent={showCounters} onInsert={(kind) => insert(idx, kind)} />
         </div>
       ))}
     </div>

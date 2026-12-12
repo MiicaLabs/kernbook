@@ -4,6 +4,7 @@ use kernbook_core::{
 };
 use kernbook_runtime::session::Session;
 use kernbook_runtime::setup::SetupEvent;
+use kernbook_runtime::sql::SqlEngine;
 use kernbook_storage::db::{DbWriter, Preferences};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -19,6 +20,8 @@ pub struct AppState {
     pub workspace_dir: Mutex<Option<PathBuf>>,
     /// The one running kernel. The async lock is held while a kernel starts so two cells cannot start it twice.
     pub active_session: tokio::sync::Mutex<Option<Arc<Session>>>,
+    /// Embedded DuckDB behind `sql` cells; its connection opens on the first query.
+    pub sql: SqlEngine,
     /// Whether cells may run: the current workspace is in `trusted_workspaces`. Restricted Mode otherwise.
     pub trusted: AtomicBool,
     /// Cancel handle of the Auto-Configure run in progress; `Some` while one runs.
@@ -40,6 +43,10 @@ impl AppState {
     /// Moves to `dir` and re-evaluates trust for it: restricted unless the user trusted that folder before.
     pub async fn set_workspace(&self, dir: PathBuf) {
         let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
+        // Tables belong to a workspace: a different folder starts with a fresh database.
+        if self.workspace().as_ref() != Some(&dir) {
+            self.sql.reset().await;
+        }
         let trusted = match self.db.is_workspace_trusted(&dir.to_string_lossy()).await {
             Ok(trusted) => trusted,
             Err(e) => {
@@ -85,6 +92,7 @@ pub struct RuntimeStatusSummary {
     pub kernel_ready: bool,
     pub cargo_cache_bytes: u64,
     pub trusted: bool,
+    pub sql_ready: bool,
 }
 
 fn check_scope(scope: &str) -> Result<(), String> {
@@ -333,6 +341,7 @@ pub async fn cmd_get_runtime_status(
         active_kernel,
         cargo_cache_bytes,
         trusted: state.trusted.load(Ordering::Relaxed),
+        sql_ready: state.sql.is_active(),
     })
 }
 
@@ -544,6 +553,18 @@ pub async fn cmd_execute_cell(
     if !state.trusted.load(Ordering::Relaxed) {
         return Err("workspace is in Restricted Mode: trust it to run code".into());
     }
+    // SQL runs in-process, but DuckDB can read local files, so it sits behind the same trust check above.
+    if kernel_name == "sql" {
+        // A notebook's folder is the workspace, so `'data.csv'` resolves next to the notebook.
+        state.sql.set_search_dir(state.workspace());
+        return state
+            .sql
+            .execute(&code, |event| {
+                on_event.send(event).unwrap_or_default();
+            })
+            .await
+            .map_err(|e| e.to_string());
+    }
     let session = ready_session(&state, &kernel_name).await?;
     session
         .execute(&code, |event| {
@@ -597,25 +618,34 @@ pub async fn cmd_restart_kernel(state: State<'_, AppState>) -> Result<(), String
         .as_ref()
         .map(|s| s.name.clone())
         .ok_or("no kernel is running")?;
+    state.sql.reset().await;
     stop_active_session(&state).await;
     ready_session(&state, &name).await.map(|_| ())
 }
 
+/// Drops the SQL connection and its tables.
+#[tauri::command]
+pub async fn cmd_reset_sql(state: State<'_, AppState>) -> Result<(), String> {
+    state.sql.reset().await;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn cmd_stop_kernel(state: State<'_, AppState>) -> Result<(), String> {
+    state.sql.reset().await;
     stop_active_session(&state).await;
     Ok(())
 }
 
 #[tauri::command]
 pub async fn cmd_interrupt_kernel(state: State<'_, AppState>) -> Result<(), String> {
-    let session = state
-        .active_session
-        .lock()
-        .await
-        .clone()
-        .ok_or("no kernel is running")?;
-    session.interrupt().await.map_err(|e| e.to_string())
+    let sql_was_running = state.sql.interrupt();
+    let session = state.active_session.lock().await.clone();
+    match session {
+        Some(session) => session.interrupt().await.map_err(|e| e.to_string()),
+        None if sql_was_running => Ok(()),
+        None => Err("no kernel is running".into()),
+    }
 }
 
 #[tauri::command]

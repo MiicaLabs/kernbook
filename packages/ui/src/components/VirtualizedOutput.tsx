@@ -3,19 +3,12 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, Copy, Filter, ChevronsUpDown } from "lucide-react";
 import { Button } from "../primitives/button";
 
-export function VirtualizedOutput({
-  lines,
-  resultPill,
-}: {
-  lines: string[];
-  resultPill?: string | null;
-}) {
+/** Scrollable, filterable list for long outputs (more than 100 lines). */
+export function VirtualizedOutput({ lines }: { lines: string[] }) {
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const parentRef = useRef<HTMLDivElement>(null);
-
-  const isLarge = lines.length > 100;
 
   const filtered = useMemo(() => {
     if (!query.trim()) return lines;
@@ -36,23 +29,8 @@ export function VirtualizedOutput({
     setTimeout(() => setCopied(false), 1400);
   };
 
-  if (!isLarge) {
-    return (
-      <div className="rounded-[10px] bg-surface-inset border border-divider px-3 py-2 flex items-center justify-between gap-3">
-        <pre className="font-mono text-xs text-on-surface-variant whitespace-pre-wrap break-words">
-          {lines.join("\n") || "OK"}
-        </pre>
-        {resultPill && (
-          <span className="px-2.5 py-0.5 rounded-full bg-surface-card border border-divider font-mono text-[11px] text-primary tabular-nums shrink-0">
-            {resultPill}
-          </span>
-        )}
-      </div>
-    );
-  }
-
   return (
-    <div className="rounded-[10px] bg-surface-inset border border-divider overflow-hidden relative">
+    <div className="bg-surface-inset overflow-hidden relative">
       <div className="px-3 py-1.5 border-b border-divider bg-surface-panel flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-1 min-w-0">
           <Filter className="w-3.5 h-3.5 text-on-surface-muted shrink-0" />

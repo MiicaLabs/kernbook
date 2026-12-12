@@ -16,6 +16,7 @@ const mockSecrets = new Map<string, { meta: SecretMeta; value: string }>();
 
 let mockKernel: string | null = null;
 let mockTrusted = false;
+let mockSql = false;
 let mockPrefs: AppPreferences = {
   dark: false,
   reduceMotion: false,
@@ -91,6 +92,7 @@ export const mockTransport: KernbookTransport = {
     kernel_ready: mockKernel !== null,
     cargo_cache_bytes: 0,
     trusted: mockTrusted,
+    sql_ready: mockSql,
   }),
   cleanCargoCache: async () => 0,
   listSecrets: async () => [...mockSecrets.values()].map((s) => s.meta),
@@ -109,9 +111,26 @@ export const mockTransport: KernbookTransport = {
   exportRedactedDoctorReport: async () => null,
   getPreferences: async () => mockPrefs,
   setPreferences: async (prefs) => void (mockPrefs = prefs),
-  executeCell: async (_kernelName, _code, onEvent) => {
+  executeCell: async (kernelName, _code, onEvent) => {
     onEvent({ type: "status", status: "busy" });
     await new Promise((r) => setTimeout(r, 250));
+    if (kernelName === "sql") {
+      mockSql = true;
+      onEvent({
+        type: "table",
+        columns: ["region", "orders", "revenue"],
+        rows: [
+          ["EMEA", "1204", "98213.50"],
+          ["AMER", "2310", "180442.10"],
+          ["APAC", "NULL", "75120.00"],
+        ],
+        total_rows: 3,
+        truncated: false,
+      });
+      onEvent({ type: "status", status: "idle" });
+      onEvent({ type: "completed", duration_ms: 12 });
+      return;
+    }
     onEvent({
       type: "stream",
       stream: "stdout",
@@ -128,6 +147,7 @@ export const mockTransport: KernbookTransport = {
   interruptKernel: async () => {},
   startKernel: async (name) => void (mockKernel = name),
   restartKernel: async () => {},
+  resetSql: async () => void (mockSql = false),
   stopKernel: async () => void (mockKernel = null),
   setWorkspaceTrust: async (trusted) => (mockTrusted = trusted),
   syncCrates: async () => false,
