@@ -217,6 +217,25 @@ Setup: workspace `~/kb-e2e` with a notebook that has a Rust cell `std::env::var(
 | SEC-20 Revoke stops the kernel | Kernel running with injected secrets, Settings → Workspace Trust off. | The kernel stops at once: Runtimes shows Stopped and `pgrep -fl evcxr` finds nothing. Trusting again and running a cell starts a new kernel. |
 
 
+## VAR — Inspector Variables
+
+Setup: a trusted workspace with a notebook open, the Inspector open on the **Variables** tab. Python scenarios need `ipykernel` registered as `python3`.
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| VAR-1 Empty | Fresh launch or after a Stop and a SQL Reset. | "No variables or tables yet…", count `0 variables`. |
+| VAR-2 DuckDB | SQL cell: `create table t as select * from range(5) r(i); create view v as select * from t;`, run. | A `DuckDB` group: `t` with badge `table` and `1 cols · 5 rows`, `v` with badge `view` and `1 cols · view`. |
+| VAR-3 View is not queried | SQL cell: `create view slow as select i from range(1000000000000) r(i);`, run, then `Refresh`. | The list answers at once; `slow` shows `1 cols · view`. |
+| VAR-4 Python | Python cell: `import os; from os import path; x = 5; s = "hi" * 100; def f(): pass`, run. | A `Python` group with `x` (`int`, `5`), `s` (`str`, preview cut at 120 characters, full text in the tooltip) and `f` (`function`). No `os` and no `path`. |
+| VAR-5 Python history | After VAR-4, run a Python cell that evaluates `x`. | Its counter is the next one in sequence: `Refresh` and the automatic refreshes did not use a number. |
+| VAR-6 Rust | Rust cell: `let answer = 42; let names = vec!["a".to_string()];`, run. | A `Rust` group with `answer` (`i32`) and `names` (a `Vec` type), no value line under them. |
+| VAR-7 Auto refresh | Run a cell that defines a new variable; then run one that fails. | The first run adds the variable without clicking. The failed run changes nothing in the list. |
+| VAR-8 Running cell | Run `std::thread::sleep(std::time::Duration::from_secs(10));`, click `Refresh` meanwhile. | The cell is not interrupted and `Refresh` does not wait for it; kernel variables reappear after the run ends. DuckDB tables stay listed. |
+| VAR-9 Reset, Restart, Stop | Runtimes: `Reset` on SQL, then `Restart` and `Stop` on the kernel, going back to the notebook each time. | `Reset` removes the DuckDB group. `Restart` and `Stop` remove the kernel's group. |
+| VAR-10 Folder change | With variables and tables present, open a notebook of another folder. | The DuckDB group disappears (tables are dropped on a folder change). Kernel variables stay, unless the kernel held secrets: it is then stopped and its group disappears too. |
+| VAR-11 Restricted | Settings, turn Workspace Trust off. | The tab says "Restricted Mode: trust this workspace to inspect variables." and `Refresh` is disabled. Trusting again and running a cell lists variables again. |
+| VAR-12 Relaunch | Quit and reopen the app. | The list is empty until a cell runs: variables are never persisted or cached. |
+
 ---
 
 ## Release smoke (before tagging)
