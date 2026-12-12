@@ -1,71 +1,231 @@
 # Manual E2E validation
 
 Checks a human runs in the real desktop app, for what automated tests cannot reach (Touch ID, the
-Keychain, real kernels, window behaviour). Run the sections a change touches before marking its PR
-ready, and tick the PR template's "Manual test" box with the scenario ids you ran.
+Keychain, real kernels, window behaviour, the native file dialogs). Run the sections a change touches
+before marking its PR ready, and list the scenario ids you ran in the PR's "Manual test" box.
+Before a release, run everything.
 
 ## How to use this file
 
 - **One section per feature**, added in the same PR as the feature. Ids are `<AREA>-<n>` and never reused.
 - A scenario has **steps** and an **expected** result, written so someone who did not write the code can run it.
-- Record each run in the PR description: `SEC-1..SEC-9 pass on macOS 15, Touch ID Mac`. A failure gets an issue, not an edit to the expected text.
-- Fix a wrong scenario in the PR that changes the behaviour it describes.
+- Record each run in the PR description: `SEC-1..SEC-10 pass on macOS 15, Touch ID Mac`. A failure gets an issue, not an edit to the expected text.
+- A scenario that turns out wrong is fixed in the PR that changes the behaviour it describes.
+- Statements about behaviour come from the README and the code. If a scenario fails on `main`, check whether the scenario or the app is wrong before filing.
 
 ## Setup
 
 ```bash
 git switch <branch>
 pnpm install --frozen-lockfile
-cd apps/desktop && cargo tauri dev
+cd apps/desktop && cargo tauri dev     # needs `cargo install tauri-cli --version "^2"`
 ```
 
-- Run the real app. `pnpm dev:desktop` alone starts Vite with the mock transport: no Keychain, no Touch ID, no kernels.
-- Prerequisites: macOS, the `rust` kernelspec in `~/Library/Jupyter/kernels` (Doctor must show EvCxR as OK).
-- Use a scratch folder (`mkdir -p ~/kb-e2e`) as the workspace, never a folder with real work.
-- Clean up when done: delete the `KB_*` test secrets from the Secrets view, then `rm -rf ~/kb-e2e`.
+- Run the real app. `pnpm dev:desktop` alone is Vite with the mock transport: no Keychain, no Touch ID, no kernels, no files.
+- Prerequisites: macOS; the `rust` kernelspec (`evcxr_jupyter`) in `~/Library/Jupyter/kernels`; for the Python scenarios, `ipykernel` registered as `python3`.
+- Use a scratch folder as the workspace, never a folder with real work: `mkdir -p ~/kb-e2e`.
+- Test secrets use the `KB_` prefix and fake values (`hello-123`), so they are easy to find and remove.
+- Clean up when done: delete the `KB_*` secrets in the Secrets view, then `rm -rf ~/kb-e2e`.
 - To test the bundled app instead of dev mode (window focus and system prompts can differ): `cd apps/desktop && cargo tauri build --bundles app`.
+- To start from a blank state, quit the app and delete the app data folder named after the identifier in `apps/desktop/src-tauri/tauri.conf.json` (`dev.kernbook.app`) under `~/Library/Application Support/`. This forgets trust, recents, cached outputs and preferences.
 
-Test secrets use the `KB_` prefix and fake values (`hello-123`), so they are easy to find and remove.
+Unless a scenario says otherwise, "the workspace" is `~/kb-e2e` with a notebook saved in it, and the workspace is **trusted**.
 
 ---
 
-## Secrets (Keychain, injection, Touch ID)
+## NB — Notebooks and files
 
-Setup: open `~/kb-e2e`, create a notebook with a Rust cell `std::env::var("KB_TEST")`, and stay in Restricted Mode until a scenario says to trust.
+| Id | Steps | Expected |
+|----|-------|----------|
+| NB-1 Fresh start | Blank state, launch the app. | The Welcome view opens, never a `$HOME` listing. The workspace is Restricted. |
+| NB-2 New notebook | `⌘N` (or `New Notebook` on Welcome). | An "Untitled" notebook opens, shown as "Unsaved". |
+| NB-3 Save | `⌘S` on the new notebook, pick `~/kb-e2e`, name it `one` (no extension). | A save dialog appears. The file is `one.md` (extension added). Toast "Saved one.md", the header reads "Saved", the sidebar lists it. |
+| NB-4 Edit and save | Add a Rust cell with `1 + 1`, header reads "Unsaved", `⌘S`. | Header goes back to "Saved". `cat ~/kb-e2e/one.md` shows plain Markdown with the cell, no output and no secret. |
+| NB-5 Save As | `⌘⇧S`, save as `two.md`. | A second file is created, the open notebook is now `two`. `one.md` is untouched. |
+| NB-6 Open notebook | `⌘O`, pick `one.md`. | It opens with its cells. Opening a `.ipynb` is refused with "only .md notebooks can be opened for now". |
+| NB-7 Open folder | Use `Open folder` in the sidebar, pick `~/kb-e2e`. | The sidebar lists the folder's `.md` notebooks, sorted. Clicking one opens it. |
+| NB-8 Discard prompt | Edit a notebook without saving, then open another one. | "Discard unsaved changes?" with `Discard`. Cancelling keeps the edits; `Discard` opens the other notebook. |
+| NB-9 Quit prompt | Edit without saving, close the window. | "Save before quitting?" with `Cancel`, `Quit without saving`, `Save and quit`. Each does what it says. With no edits, the window closes at once. |
+| NB-10 Reopen at launch | Quit with a saved notebook open, relaunch. | The same folder and notebook reopen. |
+| NB-11 Close notebook | Close the open notebook from its sidebar row, quit, relaunch. | It does not reopen at launch (Welcome shows instead). |
+| NB-12 Deleted file | Quit, delete the notebook that was open, relaunch. | The app starts on Welcome without an error. |
+
+## CELL — Code cells and kernels
+
+Setup: a notebook with one Rust cell.
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| CELL-1 Run Rust | Run `1 + 1` with the play button, `⇧↵` or `⌘↵`. | The kernel starts on first use; "Running… 0.x s" shows, then the result `2`. The Runtimes view lists Rust as Running. |
+| CELL-2 Counters | Run two cells. With Settings "Show Execution Counters" on, then off. | Counters `[1]`, `[2]` appear and disappear with the switch. |
+| CELL-3 Stdout / stderr | Run `println!("hi"); eprintln!("oops");`. | `hi` and `oops` both show, stderr distinguished from stdout. |
+| CELL-4 Error | Run `let x: i32 = "a";`. | An error output with the compiler message; the app stays usable and the next cell runs. |
+| CELL-5 State | Run `let a = 40;` then in another cell `a + 2`. | `42`: the kernel keeps state between cells. |
+| CELL-6 Run Python | Change a cell's language to Python with the language menu, run `print(1 + 1)`. | The `python3` kernel starts; `2` is printed. Only one kernel runs at a time: Rust is stopped when Python starts. |
+| CELL-7 Run All | `Run All` in the header with 3 cells. | They run top to bottom; the header button reads "Stop" while running. |
+| CELL-8 Run All stops | One cell in the middle errors. | Run All stops at the failing cell; the cells after it do not run. |
+| CELL-9 Interrupt | Run `std::thread::sleep(std::time::Duration::from_secs(60));`, press `⌘.`. | Toast "Interrupt signal sent to the kernel"; the cell ends within seconds, the kernel still works. |
+| CELL-10 Stop button | Start a long cell, click `Stop` on it. | The run stops. |
+| CELL-11 Delete cell | `Delete cell` on a cell. | It disappears and the notebook is "Unsaved". |
+| CELL-12 Insert cells | Use `+ Code`, `+ Notes`, `+ SQL` in the insert bar. | A cell of that kind is added at that position. |
+| CELL-13 Language menu | Change a cell between Rust, Python and SQL. | The editor's highlighting and placeholder follow the language. |
+| CELL-14 No kernel | Rename the `rust` kernelspec folder away and run a Rust cell. | A clear error "kernel 'rust' is not installed…", no crash. Restore the folder afterwards. |
+| CELL-15 Quit stops kernels | Run a cell, quit the app, then `pgrep -fl evcxr`. | No kernel process is left behind. |
+
+## SQL — Embedded DuckDB
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| SQL-1 Query | SQL cell: `select 1 as n, 'a' as s;`, run. | A table with columns `n`, `s` and one row. Runtimes shows "SQL • DuckDB (Embedded)". |
+| SQL-2 Tables persist | Cell 1: `create table t as select * from range(5) r(i);`. Cell 2: `select count(*) from t;`. | `5`: tables survive between cells. |
+| SQL-3 Row cap | `select * from range(1000);` | The table shows 500 rows and the caption "showing 500 of 1,000 rows (truncated)". |
+| SQL-4 Local file | Put `data.csv` (`a,b` / `1,2`) in `~/kb-e2e`, run `select * from 'data.csv';`. | Rows read from the notebook's folder. |
+| SQL-5 Error | `select * from nope;` | An error output; the engine still works. |
+| SQL-6 Interrupt | Run a heavy query (`select count(*) from range(1000000000) a, range(1000) b;`), press `⌘.`. | The query is interrupted. |
+| SQL-7 Reset | Runtimes, SQL card, `Reset`. Then `select count(*) from t;`. | The table is gone (error "table does not exist"). |
+| SQL-8 Reset on restart and folder change | Create a table, restart the kernel from Runtimes; later change folder. | Tables are dropped in both cases. |
+| SQL-9 Restricted | Revoke trust, run a SQL cell. | Refused with "Restricted Mode": SQL is gated like code. |
+
+## CACHE — Cached outputs
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| CACHE-1 Restore | Run a cell, close the notebook, reopen it (or relaunch). | The output is back with a `Cached` badge, without running the kernel. |
+| CACHE-2 Stale | Edit the cached cell's code. | The badge reads `Cached · Edited` and the cell shows "Edited • Stale"; its run button reads "Re-run". |
+| CACHE-3 Re-run | Re-run the stale cell. | New output, the badge goes away. |
+| CACHE-4 Clear | Click `Clear` on a cached output, reopen the notebook. | The output is gone and does not come back. |
+| CACHE-5 Not in the file | `cat` the `.md` after running cells. | No output text in the file. |
+| CACHE-6 Size limit | Run a cell printing more than 512 KB (`for i in 0..200000 { println!("{i:08}"); }`), reopen. | That run is not cached. |
+| CACHE-7 Table output | Cache a SQL result, reopen. | The table is restored. |
+
+## REC — Recent notebooks (Welcome)
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| REC-1 Listing | Open or save several notebooks, go to Welcome. | A "Recent notebooks" list, latest first, each with its name and folder (home shown as `~`). |
+| REC-2 Open | Click one. | It opens along with its folder. |
+| REC-3 Remove | Hover a row and click `×`. | It leaves the list; the file stays on disk. |
+| REC-4 Cap | Open 11 different notebooks. | At most 10 are listed. |
+| REC-5 Missing file | Delete a listed file, return to Welcome. | The entry disappears. |
+
+## MD — Notes (Markdown) cells
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| MD-1 Preview | `+ Notes`, double-click, type `# Title` and `- item`, press `⇧↵`. | A rendered heading and list. An empty note shows "Empty note — double-click to edit". |
+| MD-2 Edit in place | Double-click the rendered note. | It switches back to the editor with the source. |
+| MD-3 Outline | Add notes with several headings. | The Inspector's Outline lists them; the notebook is "Unsaved" and the headings survive save and reopen. |
+| MD-4 Notes never run | Run All with a Notes cell in the middle. | Notes are skipped. |
+
+## CRATE — Crate dependencies (Rust)
+
+Setup: Inspector open (right panel), Rust kernel.
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| CRATE-1 Add | In the Inspector, `Add crate (name@ver)`: `serde_json@1`. Run `serde_json::json!({"a":1}).to_string()`. | The crate is listed; it is saved in the notebook's frontmatter (`head ~/kb-e2e/one.md`); the cell returns the JSON string. |
+| CRATE-2 Without version | Add `rand`. | Added and loadable. |
+| CRATE-3 Bad name | Add `not a crate!!`. | An error shows in the UI; the list does not change. |
+| CRATE-4 Remove | Remove a loaded crate with its `Remove` button. | A warning asks to restart the kernel (EvCxR cannot unload). After `Restart` in Runtimes the crate is not loaded. |
+| CRATE-5 Restricted | Revoke trust. | The input reads "Add Crate (Paused)" and nothing is built. |
+| CRATE-6 Reopen | Reopen the notebook and run a cell using the crate. | The crate is loaded before the cell runs. |
+
+## TRUST — Workspace Trust
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| TRUST-1 Default | Open a folder never trusted. | Amber "Restricted Mode" banner; running a Rust, Python or SQL cell is refused. |
+| TRUST-2 Trust | Banner `Trust Workspace`. | Toast "Workspace trusted — code execution enabled"; banner gone; cells run. |
+| TRUST-3 Persist | Relaunch. | The folder is still trusted. A different, new folder is Restricted. |
+| TRUST-4 Revoke | Settings, Workspace Trust, turn the switch off. | Toast "Switched to Restricted Mode"; the banner returns; cells are refused. |
+| TRUST-5 Inspect | Banner `Inspect Files`. | Goes to the notebook view. |
+| TRUST-6 Needs a folder | On a fresh Welcome with no folder, try to trust. | Refused: "open a folder or save the notebook first". |
+| TRUST-7 Per folder | Trust folder A, open notebook of folder B. | B is Restricted, A stays trusted. |
+
+## RT — Runtimes
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| RT-1 Discovery | Open Runtimes. | Rust (and Python if installed) kernelspecs are listed with their path and a language pill. With none, a hint shows `evcxr_jupyter --install`. |
+| RT-2 Start | `Start` on Rust. | "Starting…", then "Running"; the header shows "rust ready". |
+| RT-3 Restart | `Restart` on a running kernel. | "Working…", back to Running; variables from before are gone. |
+| RT-4 Stop | `Stop`. | "Stopped"; the header shows "No kernel". |
+| RT-5 One kernel | Start Python while Rust runs. | Rust stops; only one is Running. |
+| RT-6 Cargo cache | In the Inspector, note "Shared Cargo Cache • N", click `Clean`. | The size drops to ~0 and a toast reports the bytes freed. Cells still run (they rebuild). |
+| RT-7 Header status | Compare the header with `rustc --version`. | The version matches. |
+
+## DOC — Doctor and Auto-Configure
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| DOC-1 Checks | Open Doctor. | A "N / M Checks Passed" summary and one row per check with a status badge. |
+| DOC-2 Re-run | `Re-run Checks`. | "Checking…", then the same or updated results. |
+| DOC-3 Copy remediation | On a failing check, click its remediation command. | Toast "Copied: <command>" and the command is on the clipboard. |
+| DOC-4 Export | `Export Redacted Report`, pick a path. | Toast "Report written to …". The file has no `$HOME` path (shown as `~`) and no secret value (`grep hello-123`). |
+| DOC-5 Auto-Configure | On a machine missing `rust-src` or EvCxR, `Auto-Configure`. | Steps run in order with a live log; the result reads "Done"; the checks and the Rust kernel become available. |
+| DOC-6 Cancel | Start Auto-Configure and `Cancel`. | The run stops with "Cancelled". |
+| DOC-7 After setup | After a successful run. | Doctor and the header's kernel status refresh without relaunching. |
+
+## SET — Settings and appearance
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| SET-1 Theme | Settings → General, Light / Dark; also `⌘⇧L`. | The whole UI switches; the palette item "Switch Theme: Light / Dark" does the same. |
+| SET-2 Reduce Motion | Toggle it. | Animations (the kernel "breathing" dot) stop or return. |
+| SET-3 Canvas width | Toggle Default / Full Width. | The notebook column width changes. |
+| SET-4 Counters | Toggle "Show Execution Counters [1]". | See CELL-2. |
+| SET-5 Persist | Change all of them, relaunch. | They are restored at launch. |
+| SET-6 Shortcut | `⌘,`. | Opens Settings. |
+| SET-7 Trust switch | Workspace Trust switch. | See TRUST-4. |
+
+## PAL — Command palette and shortcuts
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| PAL-1 Open | `⌘K`, type a few letters. | The palette opens and filters its commands and notebooks; "No matching commands or notebooks." for nonsense. |
+| PAL-2 Commands | Run each: Run All Cells, Restart Active Kernel (goes to Runtimes), Interrupt Execution, New Notebook, Save Notebook, Save Notebook As…, Switch Theme, Open Runtimes Manager, Run Environment Doctor, Open Secrets (Keychain). | Each does what it says. |
+| PAL-3 Known stubs | "Add Rust Crate Dependency" and "Export Notebook to Cargo Project". | Both only switch to the notebook view today; no export happens. If one gains behaviour, move it into its own section. |
+| PAL-4 Shortcuts | `⌘N`, `⌘O`, `⌘S`, `⌘⇧S`, `⌘K`, `⌘,`, `⌘⇧L`, `⌘.`, `⇧↵`/`⌘↵` in a cell. | Each matches the README table; `⌘S` works with the editor focused. |
+
+---
+
+## SEC — Secrets (Keychain, injection, Touch ID)
+
+Setup: workspace `~/kb-e2e` with a notebook that has a Rust cell `std::env::var("KB_TEST")`. Stay in Restricted Mode until a scenario says to trust.
 
 | Id | Steps | Expected |
 |----|-------|----------|
 | SEC-1 Create | Secrets view, scope Workspace, `+ New Secret`, key `kb_test`, value `hello-123`, save. | Toast "Secret stored in the macOS Keychain". Row `KB_TEST` (uppercased) shows `••••••••••••-123` and "Never used". The value appears nowhere on screen. |
 | SEC-2 Reveal | Click `Reveal (Touch ID)` on `KB_TEST`, authenticate. | The button reads "Authenticating…" and is disabled while the system prompt is up. After success the row shows `hello-123` and the button reads "Hide". |
-| SEC-3 Reveal cancelled | Click Reveal, then cancel the prompt. | Toast "Authentication cancelled". The value stays masked. No crash, the button is usable again. |
+| SEC-3 Reveal cancelled | Click Reveal, then cancel the prompt. | Toast "Authentication cancelled". The value stays masked. No crash; the button is usable again. |
 | SEC-4 Password fallback | Close the lid with an external display, or use a Mac without Touch ID, then Reveal. | The prompt offers the macOS session password and a correct one reveals the value. |
-| SEC-5 Auto-hide | Reveal, wait. Reveal again and switch to another view, then come back. | The value is masked after ~15 s. After a view change it is masked on return. |
+| SEC-5 Auto-hide | Reveal and wait. Reveal again, switch to another view, come back. | The value is masked after ~15 s. After a view change it is masked on return. |
 | SEC-6 Restricted Mode | With the workspace untrusted, start the `rust` kernel from Runtimes. | No Keychain prompt. "Last used" stays "Never used". Running a cell is refused ("Restricted Mode"). |
-| SEC-7 Injection | Trust the workspace, run `std::env::var("KB_TEST")`. | Result `Ok("hello-123")`. The secret's row now reads "Used … ago" (hover shows the exact date and time). |
-| SEC-8 Priority | Add a Global `KB_TEST` = `global-value`, then restart the kernel and run the cell. | Still `hello-123` (Workspace wins). Delete the Workspace one, restart: now `global-value`. |
-| SEC-9 Restart banner | Kernel running, edit or delete a secret in the Secrets view. | An amber banner "Secrets changed…" with `Restart Kernel` appears. Clicking it restarts the kernel, the banner disappears and the cell shows the new value. Stopping or restarting from Runtimes also clears it. The banner never appears with no kernel running. |
-| SEC-10 No leak | `grep -r hello-123 ~/kb-e2e`, `sqlite3 "$HOME/Library/Application Support/<app id>/kernbook.db" "select * from secrets_meta"`, export the Doctor report and grep it. | No match anywhere. `secrets_meta` holds only scope, key, masked hint and a Unix time. The app's terminal output has no value either. |
+| SEC-7 Injection | Trust the workspace, restart the kernel, run `std::env::var("KB_TEST")`. | `Ok("hello-123")`. The secret's row now reads "Used … ago" (hover shows the exact date and time). |
+| SEC-8 Priority | Add a Global `KB_TEST` = `global-value`, restart the kernel, run the cell. | Still `hello-123` (Workspace wins). Delete the Workspace one, restart: now `global-value`. |
+| SEC-9 Restart banner | Kernel running, edit or delete a secret in the Secrets view. | An amber banner "Secrets changed…" with `Restart Kernel` appears. Clicking it restarts the kernel, the banner disappears and the cell shows the new value. Stopping or restarting from Runtimes also clears it. It never appears with no kernel running. |
+| SEC-10 No leak | `grep -r hello-123 ~/kb-e2e`; `sqlite3 "$HOME/Library/Application Support/dev.kernbook.app/kernbook.db" "select * from secrets_meta"`; export the Doctor report and grep it; read the terminal running `cargo tauri dev`. | No value anywhere. `secrets_meta` holds only scope, key, masked hint and a Unix time. |
+| SEC-11 Python kernel | Switch a cell to Python, run `import os; print(os.environ["KB_TEST"])` after a restart. | The same value: injection works for Python too. |
+| SEC-12 Copy reference | `Copy Reference` on a row. | Toast "Copied Rust env reference"; the clipboard holds `std::env::var("KB_TEST")?`. |
+| SEC-13 Delete | `Delete` on a secret. | The row goes away, and `security find-generic-password -s dev.kernbook.secrets.Workspace -a KB_TEST` finds nothing. |
+| SEC-14 Scope filter | Switch Workspace / Global. | Only that scope's secrets are listed. |
+| SEC-15 Empty input | Create a secret with an empty key or value. | Refused; nothing is stored. |
+| SEC-16 Palette | `⌘K` → "Open Secrets (Keychain)". | Opens the Secrets view. |
 
-The `<app id>` folder is the identifier in `apps/desktop/src-tauri/tauri.conf.json`.
+Limit worth knowing: `Workspace` secrets are not tied to one folder, so every workspace sees the same `Workspace` set.
 
 ---
 
-## Core smoke (run on any release candidate)
+## Release smoke (before tagging)
 
-| Id | Steps | Expected |
-|----|-------|----------|
-| CORE-1 Restricted by default | Open a folder never trusted before. | Amber "Restricted Mode" banner, cells do not run. |
-| CORE-2 Trust | Click `Trust Workspace`, run a Rust cell `1 + 1`. | Banner gone, result `2`. Trust survives a relaunch. |
-| CORE-3 Output cache | Run a cell, quit and relaunch, reopen the notebook. | The last output is restored; editing the cell marks it stale. |
-| CORE-4 Recents | Open a few notebooks, go to Welcome. | The most recent ones are listed (at most 10), latest first. `×` removes an entry. |
-| CORE-5 Doctor | Open Doctor. | Checks run, no secret value in the exported report. |
+Run NB-3, CELL-1, SQL-1, CACHE-1, REC-2, CRATE-1, TRUST-2, RT-3, DOC-1, SET-5, SEC-2, SEC-7 on the bundled app (`cargo tauri build --bundles app`), not only in dev mode.
 
 ---
 
 ## Template for a new feature
 
 ```markdown
-## <Feature name>
+## <AREA> — <Feature name>
 
 Setup: <what to open, which data to prepare, which mode (trusted or restricted)>.
 
