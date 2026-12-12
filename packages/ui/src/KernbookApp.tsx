@@ -28,6 +28,7 @@ import { RestrictedBanner } from "./components/RestrictedBanner";
 import { TransportProvider, useTransport } from "./context/transport-context";
 import { shortcutLabel, shortcutOf, type ShortcutId } from "./lib/shortcuts";
 import { pendingFixSteps, useAutoConfigure } from "./hooks/use-auto-configure";
+import { useWorkspaceWatch } from "./hooks/use-workspace-watch";
 import type {
   CachedCellOutput,
   Cell,
@@ -146,6 +147,27 @@ function KernbookShell() {
     () => transport.listWorkspaceFiles().then(setFiles, () => setFiles([])),
     [transport],
   );
+  // Refresh after a change made outside the app. Only the list is replaced: the open notebook and its
+  // unsaved edits are left alone, except that a file removed from disk is flagged unsaved so Save restores it.
+  const docRef = useRef(doc);
+  docRef.current = doc;
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  const syncFilesFromDisk = useCallback(() => {
+    transport.listWorkspaceFiles().then((next) => {
+      const open = docRef.current?.path;
+      const removed =
+        open &&
+        filesRef.current.some((f) => f.path === open) &&
+        !next.some((f) => f.path === open);
+      setFiles(next);
+      if (removed) {
+        setDirty(true);
+        toast.warning(`${basename(open)} was removed from disk. Save to restore it.`);
+      }
+    }, () => {});
+  }, [transport]);
+  useWorkspaceWatch(transport, syncFilesFromDisk);
   const refreshRecents = useCallback(
     () => transport.listRecentNotebooks().then(setRecents, () => setRecents([])),
     [transport],

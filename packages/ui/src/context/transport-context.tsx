@@ -96,6 +96,7 @@ export const mockTransport: KernbookTransport = {
     },
   ],
   listWorkspaceFiles: async () => [{ name: "http-latency.md", path: MOCK_DOC.path, kind: "md" }],
+  onWorkspaceFilesChanged: () => () => {},
   openNotebookDialog: async () => OPENED_DOC,
   loadNotebook: async () => OPENED_DOC,
   saveNotebook: async () => {},

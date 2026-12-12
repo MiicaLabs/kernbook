@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
@@ -25,6 +26,10 @@ export const tauriTransport: KernbookTransport = {
   discoverKernels: () => invoke<KernelDescriptor[]>("cmd_discover_kernels"),
   runDoctor: () => invoke<DoctorCheck[]>("cmd_run_doctor"),
   listWorkspaceFiles: () => invoke<WorkspaceFile[]>("cmd_list_workspace_files"),
+  onWorkspaceFilesChanged: (cb) => {
+    const unlisten = listen("workspace-files-changed", () => cb());
+    return () => void unlisten.then((off) => off());
+  },
   openNotebookDialog: async () => {
     const selected = await open({
       multiple: false,

@@ -51,6 +51,8 @@ Unless a scenario says otherwise, "the workspace" is `~/kb-e2e` with a notebook 
 | NB-12 Deleted file | Quit, delete the notebook that was open, relaunch. | The app starts on Welcome without an error. |
 | NB-13 Draft and folders | `⌘N`, then `Open folder` and pick another folder. | The draft is closed (after a discard prompt if edited); the sidebar lists only files from the new folder. |
 | NB-14 Clean frontmatter | Save a notebook with no crates and `head` the file. | The frontmatter has `kernelspec:` and no `kernbook:` key. |
+| NB-15 External changes | With `~/kb-e2e` open and `one.md` edited but unsaved, in a terminal run `echo '# x' > ~/kb-e2e/ext.md`, then `mv ~/kb-e2e/ext.md ~/kb-e2e/ext2.md`, then `rm ~/kb-e2e/ext2.md`. Also create `~/kb-e2e/.git/a.md`. | Within about a second each step shows in the sidebar (added, renamed, removed). `.git/a.md` changes nothing. `one.md` keeps its unsaved edits and "Unsaved" header. Switching to another window and back also refreshes the list. |
+| NB-16 Open file removed | With `one.md` open and edited, run `rm ~/kb-e2e/one.md`. | A warning toast says the file was removed from disk. The cells and edits stay, the header reads "Unsaved", and `⌘S` writes `one.md` again. |
 
 ## CELL — Code cells and kernels
 

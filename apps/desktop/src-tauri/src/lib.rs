@@ -1,5 +1,6 @@
 mod auth;
 mod commands;
+mod watcher;
 
 use commands::AppState;
 use kernbook_runtime::sql::SqlEngine;
@@ -54,6 +55,8 @@ pub fn run() {
                     .filter(|dir| dir.is_dir());
             let state = AppState {
                 db,
+                app: app.handle().clone(),
+                watcher: Mutex::new(None),
                 workspace_dir: Mutex::new(None),
                 sql: SqlEngine::default(),
                 active_session: tokio::sync::Mutex::new(None),
