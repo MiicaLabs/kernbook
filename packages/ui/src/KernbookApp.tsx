@@ -496,8 +496,9 @@ function KernbookShell() {
         data-tauri-drag-region
         className="h-11 shrink-0 bg-surface-panel border-b border-divider pl-22 pr-4 flex items-center justify-between gap-3 select-none"
       >
-        {/* 142px = the 230px sidebar minus the 88px left padding, so the toggle ends on the sidebar edge. */}
-        <div className="flex w-[142px] shrink-0 items-center justify-between">
+        {/* 142px = the 230px sidebar minus the 88px left padding, so the toggle ends on the sidebar edge;
+           with the sidebar hidden it sits next to the logo. */}
+        <div className={`flex shrink-0 items-center ${leftOpen ? "w-[142px] justify-between" : "gap-3"}`}>
           <Button
             variant="ghost"
             onClick={() => setRoute("welcome")}
