@@ -49,6 +49,7 @@ pub fn run() {
             commands::cmd_load_notebook,
             commands::cmd_save_notebook,
             commands::cmd_set_workspace_dir,
+            commands::cmd_open_workspace_folder,
             commands::cmd_list_recent_notebooks,
             commands::cmd_remove_recent_notebook,
             commands::cmd_clear_cell_output,

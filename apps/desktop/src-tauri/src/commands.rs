@@ -508,6 +508,30 @@ pub async fn cmd_set_workspace_dir(state: State<'_, AppState>, path: String) -> 
     Ok(())
 }
 
+/// Shows the workspace folder in Finder. Only lists it: nothing in the folder is run, so Restricted Mode allows it.
+#[tauri::command]
+pub async fn cmd_open_workspace_folder(state: State<'_, AppState>) -> Result<(), String> {
+    let dir = state.workspace().ok_or("No folder is open")?;
+    // Resolved again: the folder may have been moved or deleted since it was chosen.
+    let dir = tokio::fs::canonicalize(&dir)
+        .await
+        .map_err(|e| format!("Cannot open {}: {e}", dir.display()))?;
+    if !dir.is_dir() {
+        return Err(format!("{} is not a folder", dir.display()));
+    }
+    // No shell: the absolute path is one argument of `open`.
+    let status = tokio::process::Command::new("open")
+        .arg(&dir)
+        .status()
+        .await
+        .map_err(|e| format!("Could not run open: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("Finder could not open {}", dir.display()))
+    }
+}
+
 /// Notebooks opened or saved lately, latest first; files gone from the disk are left out.
 #[tauri::command]
 pub async fn cmd_list_recent_notebooks(
