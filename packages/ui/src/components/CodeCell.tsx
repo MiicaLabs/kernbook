@@ -235,9 +235,6 @@ export function CodeCell({
                   <DropdownMenuItem onClick={() => onChangeLanguage("python")}>
                     Python (ipykernel)
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => onChangeLanguage("sql")}>
-                    SQL
-                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
 

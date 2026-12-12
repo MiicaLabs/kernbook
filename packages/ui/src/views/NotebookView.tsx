@@ -46,9 +46,6 @@ function InsertRow({
         <button type="button" onClick={() => onInsert("rust")} className={button}>
           + Code
         </button>
-        <button type="button" onClick={() => onInsert("sql")} className={button}>
-          + SQL
-        </button>
       </div>
       <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 transition-opacity" />
     </div>
