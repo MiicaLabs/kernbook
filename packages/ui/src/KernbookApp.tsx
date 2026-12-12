@@ -488,6 +488,15 @@ function KernbookShell() {
       }),
     );
 
+  // Code cells are numbered like their editors, which skip the notes.
+  let codeCount = 0;
+  const outlineItems =
+    doc?.cells.flatMap((c) =>
+      c.kind === "code"
+        ? [{ id: c.id, label: `Cell ${++codeCount} • ${c.language.toUpperCase()}` }]
+        : markdownHeadings(c.source).map((h, n) => ({ ...h, id: `${c.id}:${n}` })),
+    ) ?? [];
+
   // Without an open notebook the notebook route falls back to the welcome screen.
   const view: ActiveRoute = route === "notebook" && !doc ? "welcome" : route;
   const autoSteps = pendingFixSteps(checks);
@@ -828,11 +837,7 @@ function KernbookShell() {
             variables={variables}
             variablesLoading={variablesLoading}
             onRefreshVariables={() => void refreshVariables()}
-            outlineItems={doc.cells.flatMap((c, idx) =>
-              c.kind === "code"
-                ? [{ id: c.id, label: `Cell ${idx + 1} • ${c.language.toUpperCase()}` }]
-                : markdownHeadings(c.source).map((h, n) => ({ ...h, id: `${c.id}:${n}` })),
-            )}
+            outlineItems={outlineItems}
           />
         )}
       </div>
