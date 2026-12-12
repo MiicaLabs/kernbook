@@ -60,12 +60,15 @@ Setup: a notebook with one Rust cell.
 | CELL-2 Counters | Run two cells. With Settings "Show Execution Counters" on, then off. | Counters `[1]`, `[2]` appear and disappear with the switch. |
 | CELL-3 Stdout / stderr | Run `println!("hi"); eprintln!("oops");`. | `hi` and `oops` both show, stderr distinguished from stdout. |
 | CELL-4 Error | Run `let x: i32 = "a";`. | An error output with the compiler message; the app stays usable and the next cell runs. |
+| CELL-4b Panic | Run `let v: Vec<i32> = vec![]; v[3]`, then add a cell after it and `Run All`. | The first cell is `Failed` with the panic message in red, the line of the cell is visible first, `Show full trace` reveals the EvCxR frames, and Run All stops before the second cell. |
 | CELL-5 State | Run `let a = 40;` then in another cell `a + 2`. | `42`: the kernel keeps state between cells. |
 | CELL-6 Run Python | Change a cell's language to Python with the language menu, run `print(1 + 1)`. | The `python3` kernel starts; `2` is printed. Only one kernel runs at a time: Rust is stopped when Python starts. |
 | CELL-7 Run All | `Run All` in the header with 3 cells. | They run top to bottom; the header button reads "Stop" while running. |
 | CELL-8 Run All stops | One cell in the middle errors. | Run All stops at the failing cell; the cells after it do not run. |
-| CELL-9 Interrupt | Run `std::thread::sleep(std::time::Duration::from_secs(60));`, press `⌘.`. | Toast "Interrupt signal sent to the kernel"; the cell ends within seconds, the kernel still works. |
+| CELL-9 Interrupt | Run `std::thread::sleep(std::time::Duration::from_secs(60));`, press `⌘.`. | Toast "Interrupt signal sent to the kernel"; the cell ends within seconds as `Interrupted` (amber, no Homebrew message) and the kernel still works. EvCxR restarts its worker, so variables from earlier cells are gone. |
+| CELL-9b Interrupt Python | Run `x = 7` in a Python cell, then `import time; time.sleep(60)` and press `⌘.`. Run `x`. | The sleeping cell ends as `Interrupted`; `x` still returns `7`. |
 | CELL-10 Stop button | Start a long cell, click `Stop` on it. | The run stops. |
+| CELL-10b Stop kernel | Start a long Rust cell, then `Stop` the kernel from Runtimes. | The cell ends without the "Subprocess terminated with signal 9… Homebrew" message. |
 | CELL-11 Delete cell | `Delete cell` on a cell. | It disappears and the notebook is "Unsaved". |
 | CELL-12 Insert cells | Use `+ Code`, `+ Notes`, `+ SQL` in the insert bar. | A cell of that kind is added at that position. |
 | CELL-13 Language menu | Change a cell between Rust, Python and SQL. | The editor's highlighting and placeholder follow the language. |
@@ -147,6 +150,7 @@ Setup: Inspector open (right panel), Rust kernel.
 | Id | Steps | Expected |
 |----|-------|----------|
 | RT-1 Discovery | Open Runtimes. | Rust (and Python if installed) kernelspecs are listed with their path and a language pill. With none, a hint shows `evcxr_jupyter --install`. |
+| RT-1b Homebrew Python | With JupyterLab installed by Homebrew and no `python3` kernelspec added by hand, click `Discover Kernels`. | `python3` is listed and a Python cell runs. Renaming `jupyter` out of the `PATH` leaves the Rust kernel listed and shows no error. |
 | RT-2 Start | `Start` on Rust. | "Starting…", then "Running"; the header shows "rust ready". |
 | RT-3 Restart | `Restart` on a running kernel. | "Working…", back to Running; variables from before are gone. |
 | RT-4 Stop | `Stop`. | "Stopped"; the header shows "No kernel". |
