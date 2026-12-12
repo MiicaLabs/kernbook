@@ -6,6 +6,7 @@ import type {
   OpenedNotebook,
   RecentNotebook,
   SecretMeta,
+  VariableInfo,
 } from "../ports";
 
 const MOCK_DOC: NotebookDocument = {
@@ -168,6 +169,26 @@ export const mockTransport: KernbookTransport = {
   interruptKernel: async () => {},
   startKernel: async (name) => void (mockKernel = name),
   restartKernel: async () => {},
+  listVariables: async () => {
+    const found: VariableInfo[] = [];
+    if (mockSql) {
+      found.push({
+        name: "orders",
+        var_type: "table",
+        value_preview: "3 cols · 3 rows",
+        source: "duckdb",
+      });
+    }
+    if (mockKernel) {
+      found.push({
+        name: "x",
+        var_type: mockKernel === "rust" ? "i32" : "int",
+        value_preview: mockKernel === "rust" ? "" : "42",
+        source: mockKernel === "rust" ? "rust" : "python",
+      });
+    }
+    return found;
+  },
   resetSql: async () => void (mockSql = false),
   stopKernel: async () => void (mockKernel = null),
   setWorkspaceTrust: async (trusted) => (mockTrusted = trusted),

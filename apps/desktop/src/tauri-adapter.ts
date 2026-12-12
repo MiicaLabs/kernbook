@@ -12,6 +12,7 @@ import type {
   RuntimeStatusSummary,
   SecretMeta,
   SetupEvent,
+  VariableInfo,
   WorkspaceFile,
 } from "@kernbook/ui/ports";
 
@@ -82,6 +83,7 @@ export const tauriTransport: KernbookTransport = {
   interruptKernel: () => invoke("cmd_interrupt_kernel"),
   startKernel: (name) => invoke("cmd_start_kernel", { name }),
   restartKernel: () => invoke("cmd_restart_kernel"),
+  listVariables: () => invoke<VariableInfo[]>("cmd_list_variables"),
   resetSql: () => invoke("cmd_reset_sql"),
   stopKernel: () => invoke("cmd_stop_kernel"),
   setWorkspaceTrust: (trusted) => invoke<boolean>("cmd_trust_workspace", { trusted }),

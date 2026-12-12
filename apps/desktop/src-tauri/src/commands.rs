@@ -1,7 +1,7 @@
 use kernbook_core::markdown::{parse_markdown_notebook, serialize_markdown_notebook};
 use kernbook_core::{
     Cell, CrateDependency, DoctorCheck, ExecutionEvent, KernelDescriptor, NotebookDocument,
-    SecretMeta,
+    SecretMeta, VariableInfo,
 };
 use kernbook_runtime::session::Session;
 use kernbook_runtime::setup::SetupEvent;
@@ -875,6 +875,33 @@ pub async fn cmd_restart_kernel(state: State<'_, AppState>) -> Result<(), String
     state.sql.reset().await;
     stop_active_session(&state).await;
     ready_session(&state, &name).await.map(|_| ())
+}
+
+/// The SQL tables and views, plus the variables of the running kernel when it is idle.
+/// A kernel that is starting or running a cell is skipped rather than waited for or interrupted.
+#[tauri::command]
+pub async fn cmd_list_variables(state: State<'_, AppState>) -> Result<Vec<VariableInfo>, String> {
+    if !state.trusted.load(Ordering::Relaxed) {
+        return Err("workspace is in Restricted Mode: trust it to inspect variables".into());
+    }
+    let mut variables = state.sql.list_variables().await.unwrap_or_else(|e| {
+        tracing::warn!("could not list SQL tables: {e}");
+        Vec::new()
+    });
+    let session = state
+        .active_session
+        .try_lock()
+        .ok()
+        .and_then(|slot| slot.clone());
+    if let Some(session) = session
+        && session.is_alive().await
+    {
+        match session.variables().await {
+            Ok(found) => variables.extend(found),
+            Err(e) => tracing::warn!("could not list kernel variables: {e}"),
+        }
+    }
+    Ok(variables)
 }
 
 /// Drops the SQL connection and its tables.

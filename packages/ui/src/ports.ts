@@ -180,6 +180,11 @@ export interface KernbookTransport {
   interruptKernel(): Promise<void>;
   startKernel(name: string): Promise<void>;
   restartKernel(): Promise<void>;
+  /**
+   * The SQL tables and views, then the variables of the running kernel. A kernel that is busy or starting is left out;
+   * rejects in Restricted Mode.
+   */
+  listVariables(): Promise<VariableInfo[]>;
   /** Drops the embedded SQL engine's connection and every table in it. */
   resetSql(): Promise<void>;
   stopKernel(): Promise<void>;
