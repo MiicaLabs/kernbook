@@ -26,6 +26,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { InspectorDrawer } from "./components/InspectorDrawer";
 import { RestrictedBanner } from "./components/RestrictedBanner";
 import { TransportProvider, useTransport } from "./context/transport-context";
+import { languageStatuses } from "./lib/language-status";
 import { shortcutLabel, shortcutOf, type ShortcutId } from "./lib/shortcuts";
 import { pendingFixSteps, useAutoConfigure } from "./hooks/use-auto-configure";
 import { useWorkspaceWatch } from "./hooks/use-workspace-watch";
@@ -35,6 +36,7 @@ import type {
   CrateDependency,
   DoctorCheck,
   KernbookTransport,
+  KernelDescriptor,
   NotebookDocument,
   OpenedNotebook,
   RecentNotebook,
@@ -56,6 +58,7 @@ import { Kbd } from "./primitives/kbd";
 import { Toaster } from "./primitives/sonner";
 import { DoctorView } from "./views/DoctorView";
 import { NotebookView, type NewCellKind } from "./views/NotebookView";
+import { OnboardingView, type WorkspaceChoice } from "./views/OnboardingView";
 import { RuntimesView } from "./views/RuntimesView";
 import { SecretsView } from "./views/SecretsView";
 import { SettingsView, type AppPreferences } from "./views/SettingsView";
@@ -67,7 +70,25 @@ export type ActiveRoute =
   | "secrets"
   | "doctor"
   | "settings"
+  | "onboarding"
   | "welcome";
+
+// shortcut: remembered per webview in localStorage; move it to the host's app_settings with the rest of the onboarding persistence.
+const ONBOARDED_KEY = "kernbook.onboarded";
+const isOnboarded = () => {
+  try {
+    return localStorage.getItem(ONBOARDED_KEY) === "1";
+  } catch {
+    return true;
+  }
+};
+const markOnboarded = () => {
+  try {
+    localStorage.setItem(ONBOARDED_KEY, "1");
+  } catch {
+    // Storage is unavailable: the setup is simply offered again next launch.
+  }
+};
 
 const basename = (path: string) => path.split("/").filter(Boolean).pop() ?? "";
 
@@ -113,6 +134,8 @@ function KernbookShell() {
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
   const [status, setStatus] = useState<RuntimeStatusSummary | null>(null);
   const [checks, setChecks] = useState<DoctorCheck[]>([]);
+  // Null until the first discovery answers.
+  const [kernels, setKernels] = useState<KernelDescriptor[] | null>(null);
   const [checking, setChecking] = useState(false);
   // Edits since the notebook was opened or saved.
   const [dirty, setDirty] = useState(false);
@@ -226,18 +249,33 @@ function KernbookShell() {
       .finally(() => setChecking(false));
   }, [transport]);
 
+  const refreshKernels = useCallback(
+    () => transport.discoverKernels().then(setKernels, () => setKernels([])),
+    [transport],
+  );
+
   // After Auto-Configure, re-run Doctor and the kernel status (Runtimes re-discovers kernels when opened).
   const afterSetup = useCallback(() => {
     refreshChecks();
+    void refreshKernels();
     void refreshStatus();
-  }, [refreshChecks, refreshStatus]);
+  }, [refreshChecks, refreshKernels, refreshStatus]);
   const setup = useAutoConfigure(afterSetup);
 
   useEffect(() => {
     void refreshFiles();
     void refreshStatus();
     refreshChecks();
-  }, [refreshFiles, refreshStatus, refreshChecks]);
+    void refreshKernels();
+  }, [refreshFiles, refreshStatus, refreshChecks, refreshKernels]);
+
+  // First launch: no remembered folder and no setup done yet. Decided once, when the status first arrives.
+  const firstLaunchChecked = useRef(false);
+  useEffect(() => {
+    if (!status || firstLaunchChecked.current) return;
+    firstLaunchChecked.current = true;
+    if (!status.workspace_dir && !isOnboarded()) setRoute((r) => (r === "welcome" ? "onboarding" : r));
+  }, [status]);
 
   // Welcome lists the recent notebooks, which change whenever one is opened or saved.
   useEffect(() => {
@@ -288,8 +326,33 @@ function KernbookShell() {
     path === doc?.path
       ? setRoute("notebook")
       : discardable(() => void guard(transport.loadNotebook(path).then(showOpened)));
-  const removeRecent = (path: string) =>
-    guard(transport.removeRecentNotebook(path).then(refreshRecents));
+  const removeRecentWorkspace = (paths: string[]) =>
+    guard(Promise.all(paths.map((p) => transport.removeRecentNotebook(p))).then(refreshRecents));
+  const openStarter = () =>
+    discardable(() => void guard(transport.createStarterWorkspace(false).then(showOpened)));
+  const continueOnboarding = (choice: WorkspaceChoice, trust: boolean) => {
+    if (choice === "open") {
+      return void guard(
+        transport.openFolderDialog().then((dir) => {
+          if (!dir) return;
+          markOnboarded();
+          setRoute("welcome");
+          return Promise.all([refreshFiles(), refreshStatus()]);
+        }),
+      );
+    }
+    discardable(
+      () =>
+        void guard(
+          transport.createStarterWorkspace(trust).then(async (opened) => {
+            markOnboarded();
+            showOpened(opened);
+            const after = await transport.getRuntimeStatus();
+            if (trust && !after.trusted) toast.info("That folder already existed, so it opened in Restricted Mode.");
+          }),
+        ),
+    );
+  };
   const openFolder = () =>
     guard(
       transport.openFolderDialog().then((dir) => {
@@ -835,22 +898,34 @@ function KernbookShell() {
               onToggleTrust={(next) => void handleToggleTrust(next)}
             />
           )}
+          {view === "onboarding" && (
+            <OnboardingView
+              statuses={languageStatuses({ kernels, checks, checking, configuring: setup.run.running })}
+              onCheck={() => {
+                refreshChecks();
+                void refreshKernels();
+              }}
+              onSetUp={(id) => (id === "rust" && autoSteps.length > 0 ? void setup.start(autoSteps) : setRoute("doctor"))}
+              onContinue={continueOnboarding}
+              paletteShortcut={shortcutLabel("palette")}
+            />
+          )}
           {view === "welcome" && (
             <WelcomeView
-              onNewNotebook={newNotebook}
-              onOpenNotebook={() => void openDialog()}
               recents={recents}
               onOpenRecent={openFile}
-              onRemoveRecent={(path) => void removeRecent(path)}
+              onRemoveWorkspace={(paths) => void removeRecentWorkspace(paths)}
+              onOpenFolder={() => void openFolder()}
+              onNewNotebook={newNotebook}
+              onOpenNotebook={() => void openDialog()}
+              onOpenStarter={openStarter}
+              needsAttention={checks.some((c) => c.severity !== "ok")}
               onOpenDoctor={() => setRoute("doctor")}
-              onAutoConfigure={
-                autoSteps.length > 0 && !setup.run.running
-                  ? () => {
-                      setRoute("doctor");
-                      void setup.start(autoSteps);
-                    }
-                  : undefined
-              }
+              shortcuts={{
+                palette: shortcutLabel("palette"),
+                newNotebook: shortcutLabel("newNotebook"),
+                openNotebook: shortcutLabel("openNotebook"),
+              }}
             />
           )}
         </main>

@@ -152,9 +152,23 @@ html.dark {
 }
 .kernel-breathe { animation: breatheDot 2.8s ease-in-out infinite; }
 
+@keyframes slideProgress {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+.setup-progress-bar { animation: slideProgress 1.4s ease-in-out infinite; }
+
+@keyframes noticeReveal {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.notice-reveal { animation: noticeReveal 180ms ease-out; }
+
 @media (prefers-reduced-motion: reduce) {
   .compiling-shimmer-bar,
-  .kernel-breathe { animation: none !important; }
+  .kernel-breathe,
+  .setup-progress-bar,
+  .notice-reveal { animation: none !important; }
 }
 
 /* The Reduce Motion setting; the media query above covers the OS-level preference. */
