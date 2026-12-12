@@ -36,14 +36,6 @@ export function DoctorView({
 
   const fixable = pendingFixSteps(checks);
 
-  const passed = checks.filter((c) => c.severity === "ok").length;
-  const hasErrors = checks.some((c) => c.severity === "error");
-  const pill = hasErrors
-    ? ["bg-error-container text-on-error-container", "bg-error"]
-    : passed < checks.length
-      ? ["bg-amber-container text-on-amber-container", "bg-amber"]
-      : ["bg-emerald-container text-on-emerald-container", "bg-emerald"];
-
   return (
     <div className="mx-auto flex flex-col gap-4" style={{ maxWidth: 920 }}>
       <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -51,14 +43,6 @@ export function DoctorView({
           <h1 className="text-[24px] leading-8 font-semibold tracking-[-0.4px] text-on-surface">
             Environment Doctor
           </h1>
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium tabular-nums ${pill[0]}`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${pill[1]}`} />
-            <span>
-              {passed} / {checks.length} Checks Passed
-            </span>
-          </span>
         </div>
 
         <div className="flex items-center gap-2">
