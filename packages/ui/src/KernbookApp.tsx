@@ -268,7 +268,10 @@ function KernbookShell() {
   const openFolder = () =>
     guard(
       transport.openFolderDialog().then((dir) => {
-        if (dir) return Promise.all([refreshFiles(), refreshStatus()]);
+        if (!dir) return;
+        // An unsaved draft belongs to the folder it was made in; it would otherwise show as a phantom file here.
+        if (doc && !doc.path) closeNotebook();
+        return Promise.all([refreshFiles(), refreshStatus()]);
       }),
     );
 
