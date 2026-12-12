@@ -486,7 +486,6 @@ function KernbookShell() {
   const autoSteps = pendingFixSteps(checks);
   const isNotebook = view === "notebook";
   const showInspector = isNotebook && rightOpen;
-  const crumb = isNotebook ? basename(doc?.path ?? "") || "untitled" : view === "welcome" ? "" : view;
   const workspaceName = basename(status?.workspace_dir ?? "") || "Workspace";
   const rustc = status?.rustc_version?.split(" ").slice(0, 2).join(" ") ?? "rustc not found";
 
@@ -495,19 +494,11 @@ function KernbookShell() {
       {/* 1. Unified 44px macOS Titlebar */}
       <header
         data-tauri-drag-region
-        className="h-11 shrink-0 bg-surface-panel border-b border-divider pl-20 pr-4 flex items-center justify-between gap-3 select-none"
+        className="h-11 shrink-0 bg-surface-panel border-b border-divider pl-22 pr-4 flex items-center justify-between gap-3 select-none"
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => setLeftOpen((v) => !v)}
-            aria-label="Toggle workspace sidebar"
-            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
-          >
-            <PanelLeft className="w-4 h-4" />
-          </Button>
-
+        {/* 142px = the 230px sidebar minus the 88px left padding, so the toggle ends on the sidebar edge;
+           with the sidebar hidden it sits next to the logo. */}
+        <div className={`flex shrink-0 items-center ${leftOpen ? "w-[142px] justify-between" : "gap-3"}`}>
           <Button
             variant="ghost"
             onClick={() => setRoute("welcome")}
@@ -519,32 +510,47 @@ function KernbookShell() {
             </span>
           </Button>
 
-          {crumb && (
-            <>
-              <span className="text-on-surface-muted text-xs">/</span>
-              <span className="text-xs font-medium text-on-surface truncate capitalize">{crumb}</span>
-            </>
-          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setLeftOpen((v) => !v)}
+            aria-label="Toggle workspace sidebar"
+            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
+          >
+            <PanelLeft className="w-4 h-4" />
+          </Button>
         </div>
 
-        <Button
-          variant="outline"
-          onClick={() => setPaletteOpen(true)}
-          className="h-7 w-full max-w-sm justify-between gap-2 rounded-full border-divider bg-surface px-3 text-xs font-normal text-on-surface-muted hover:border-outline hover:bg-surface"
-        >
-          <span className="flex items-center gap-2 truncate">
-            <Search className="w-3.5 h-3.5" />
-            <span>Search notebooks or commands...</span>
-          </span>
-          <Kbd>{shortcutLabel("palette")}</Kbd>
-        </Button>
+        {/* The empty middle stays a drag region; below lg the search moves to the right-hand icons. */}
+        <div data-tauri-drag-region className="flex min-w-0 flex-1 justify-center">
+          <Button
+            variant="outline"
+            onClick={() => setPaletteOpen(true)}
+            className="hidden h-7 w-full max-w-sm min-w-0 justify-between gap-2 rounded-full border-divider bg-surface px-3 text-xs font-normal text-on-surface-muted hover:border-outline hover:bg-surface lg:flex"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <Search className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Search notebooks or commands...</span>
+            </span>
+            <Kbd>{shortcutLabel("palette")}</Kbd>
+          </Button>
+        </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Search notebooks or commands"
+            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface lg:hidden"
+          >
+            <Search className="w-4 h-4" />
+          </Button>
           {isNotebook && (
             <>
           <Badge
             variant="outline"
-            className="h-auto gap-2 border-divider bg-surface-inset px-3 py-1 tabular-nums text-on-surface"
+            className="hidden h-auto gap-2 border-divider bg-surface-inset px-3 py-1 tabular-nums text-on-surface xl:flex"
           >
             <span
               className={`w-2 h-2 rounded-full ${
@@ -559,7 +565,7 @@ function KernbookShell() {
           {doc && (
             <>
               <Badge
-                className={`h-auto px-2.5 py-1 text-[11px] ${
+                className={`hidden h-auto px-2.5 py-1 text-[11px] xl:inline-flex ${
                   dirty || !doc.path
                     ? "bg-amber-container text-on-amber-container"
                     : "bg-emerald-container text-on-emerald-container"
@@ -572,16 +578,17 @@ function KernbookShell() {
                 disabled={!dirty && !!doc.path}
                 onClick={() => void save()}
                 title={`Save (${shortcutLabel("save")})`}
+                aria-label="Save"
                 className="h-auto rounded-full border-divider bg-surface-inset px-3 py-1 text-xs text-on-surface hover:border-outline hover:bg-surface-inset"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span>Save</span>
+                <span className="hidden lg:inline">Save</span>
               </Button>
               <Button
                 variant="ghost"
                 onClick={() => void save(true)}
                 title={`Save As… (${shortcutLabel("saveAs")})`}
-                className="h-auto rounded-full px-2.5 py-1 text-xs text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
+                className="hidden h-auto rounded-full px-2.5 py-1 text-xs text-on-surface-variant hover:bg-surface-hover hover:text-on-surface xl:inline-flex"
               >
                 Save As…
               </Button>
@@ -590,6 +597,7 @@ function KernbookShell() {
 
           <Button
             disabled={!trusted}
+            aria-label={runningAll ? "Stop" : "Run all cells"}
             onClick={runningAll ? interrupt : () => void runAll()}
             className="h-auto rounded-full bg-primary px-3 py-1 text-xs text-on-primary hover:bg-primary hover:opacity-90"
           >
@@ -600,7 +608,7 @@ function KernbookShell() {
             ) : (
               <Lock className="w-3.5 h-3.5" />
             )}
-            <span>{runningAll ? "Stop" : "Run All"}</span>
+            <span className="hidden lg:inline">{runningAll ? "Stop" : "Run All"}</span>
           </Button>
             </>
           )}

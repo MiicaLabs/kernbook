@@ -177,6 +177,9 @@ Setup: Inspector open (right panel), Rust kernel.
 | SET-5 Persist | Change all of them, relaunch. | They are restored at launch. |
 | SET-6 Shortcut | `⌘,`. | Opens Settings. |
 | SET-7 Trust switch | Workspace Trust switch. | See TRUST-4. |
+| SET-8 Dark editors | Open a notebook with a Rust, a Python and a SQL cell, in a trusted and a restricted workspace. `⇧⌘L`, then again. | Editor background, gutter, caret, selection and syntax colors follow the theme at once, without reload. Text stays readable in dark mode (comments, punctuation, keywords, strings). |
+| SET-9 Responsive titlebar | Open a notebook, then Welcome and Settings. Resize from 1440 wide down to the 900×640 minimum. | No overlap or clipping at any size. Below 1024 the search is an icon next to the right-hand buttons (the empty middle stays draggable) and `Save` / `Run All` lose their labels; below 1280 the kernel badge, Saved badge and `Save As…` hide. The logo, sidebar toggle, Run All, theme and inspector buttons stay visible and clickable. |
+| SET-10 Traffic lights | Open any view at 1440×900. | The red, yellow and green buttons sit on the same horizontal axis as the sidebar button, the logo and the right-hand controls; the window drags from the empty middle of the titlebar. |
 
 ## PAL — Command palette and shortcuts
 

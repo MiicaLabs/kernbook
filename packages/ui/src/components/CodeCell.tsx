@@ -16,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTransport } from "../context/transport-context";
+import { codeMirrorTheme } from "../lib/codemirror-theme";
 import { shortcutLabel } from "../lib/shortcuts";
 import type { CachedCellOutput, ExecutionEvent } from "../ports";
 import { Button } from "../primitives/button";
@@ -369,8 +370,11 @@ export function CodeCell({
           <CodeMirror
             value={cell.code}
             onChange={handleCodeChange}
+            // The default light theme paints a white editor; the Quiet Studio theme replaces it.
+            theme="none"
             extensions={[
               languageExtension,
+              codeMirrorTheme,
               // Highest precedence: the default Enter bindings would add a line before the cell runs.
               Prec.highest(
                 keymap.of(
@@ -390,7 +394,7 @@ export function CodeCell({
               foldGutter: false,
               highlightActiveLine: false,
             }}
-            className="font-mono text-[13px] leading-[1.6] [&_.cm-editor]:bg-transparent [&_.cm-editor.cm-focused]:outline-none [&_.cm-gutters]:bg-transparent [&_.cm-gutters]:border-0 [&_.cm-gutters]:text-on-surface-muted"
+            className="font-mono text-[13px] leading-[1.6] [&_.cm-editor.cm-focused]:outline-none"
           />
 
           {(running ? outputLines.length + stderrLines.length > 0 : hasRun) && (
