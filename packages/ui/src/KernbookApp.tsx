@@ -588,6 +588,8 @@ function KernbookShell() {
   const autoSteps = pendingFixSteps(checks);
   const isNotebook = view === "notebook";
   const showInspector = isNotebook && rightOpen;
+  // Nothing to browse or run yet: the file list and the status bar would only be noise.
+  const emptyShell = status !== null && !status.workspace_dir && !doc;
   const workspaceName = basename(status?.workspace_dir ?? "") || "Workspace";
   const rustc = status?.rustc_version?.split(" ").slice(0, 2).join(" ") ?? "rustc not found";
 
@@ -763,63 +765,65 @@ function KernbookShell() {
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {leftOpen && (
           <aside className="w-[230px] shrink-0 bg-surface-panel border-r border-divider flex flex-col justify-between select-none">
-            <div className="p-3 flex flex-col gap-4 min-h-0 overflow-y-auto">
-              <div className="flex items-center justify-between gap-2 px-1">
-                <span className="text-[14px] font-medium truncate">{workspaceName}</span>
-                <div className="flex items-center gap-0.5 shrink-0">
-                  {[
-                    { label: `New notebook (${shortcutLabel("newNotebook")})`, icon: FilePlus2, onClick: newNotebook },
-                    { label: "Open folder", icon: FolderOpen, onClick: openFolder },
-                    { label: `Open notebook (${shortcutLabel("openNotebook")})`, icon: FileUp, onClick: openDialog },
-                  ].map(({ label, icon: Icon, onClick }) => (
-                    <Button
-                      key={label}
-                      variant="ghost"
-                      size="icon-xs"
-                      onClick={() => void onClick()}
-                      aria-label={label}
-                      title={label}
-                      className="rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                    </Button>
-                  ))}
+            {!emptyShell && (
+              <div className="p-3 flex flex-col gap-4 min-h-0 overflow-y-auto">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <span className="text-[14px] font-medium truncate">{workspaceName}</span>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    {[
+                      { label: `New notebook (${shortcutLabel("newNotebook")})`, icon: FilePlus2, onClick: newNotebook },
+                      { label: "Open folder", icon: FolderOpen, onClick: openFolder },
+                      { label: `Open notebook (${shortcutLabel("openNotebook")})`, icon: FileUp, onClick: openDialog },
+                    ].map(({ label, icon: Icon, onClick }) => (
+                      <Button
+                        key={label}
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={() => void onClick()}
+                        aria-label={label}
+                        title={label}
+                        className="rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                      </Button>
+                    ))}
+                  </div>
                 </div>
-              </div>
 
-              <nav aria-label="Workspace files" className="flex flex-col gap-1">
-                {/* A draft or a file outside the folder is not in the list: show it once, on top. */}
-                {doc && !files.some((f) => f.path === doc.path) && (
-                  <NotebookRow
-                    name={basename(doc.path) || "Untitled"}
-                    active={view === "notebook"}
-                    open
-                    unsaved={dirty || !doc.path}
-                    onOpen={() => setRoute("notebook")}
-                    onClose={closeNotebook}
-                  />
-                )}
-                {files.length === 0 && !doc && (
-                  <p className="px-1 text-xs text-on-surface-muted">No notebooks in this folder.</p>
-                )}
-                {files.map((file) => {
-                  const open = doc?.path === file.path;
-                  return (
+                <nav aria-label="Workspace files" className="flex flex-col gap-1">
+                  {/* A draft or a file outside the folder is not in the list: show it once, on top. */}
+                  {doc && !files.some((f) => f.path === doc.path) && (
                     <NotebookRow
-                      key={file.path}
-                      name={file.name}
-                      active={open && view === "notebook"}
-                      open={open}
-                      unsaved={open && (dirty || !doc?.path)}
-                      onOpen={() => void openFile(file.path)}
+                      name={basename(doc.path) || "Untitled"}
+                      active={view === "notebook"}
+                      open
+                      unsaved={dirty || !doc.path}
+                      onOpen={() => setRoute("notebook")}
                       onClose={closeNotebook}
                     />
-                  );
-                })}
-              </nav>
-            </div>
+                  )}
+                  {files.length === 0 && !doc && (
+                    <p className="px-1 text-xs text-on-surface-muted">No notebooks in this folder.</p>
+                  )}
+                  {files.map((file) => {
+                    const open = doc?.path === file.path;
+                    return (
+                      <NotebookRow
+                        key={file.path}
+                        name={file.name}
+                        active={open && view === "notebook"}
+                        open={open}
+                        unsaved={open && (dirty || !doc?.path)}
+                        onOpen={() => void openFile(file.path)}
+                        onClose={closeNotebook}
+                      />
+                    );
+                  })}
+                </nav>
+              </div>
+            )}
 
-            <div className="p-3 border-t border-divider flex flex-col gap-1">
+            <div className="mt-auto p-3 border-t border-divider flex flex-col gap-1">
               <SidebarBtn
                 active={view === "runtimes"}
                 onClick={() => setRoute("runtimes")}
@@ -959,17 +963,19 @@ function KernbookShell() {
       </div>
 
       {/* 3. Slim 28px Status Bar */}
-      <footer className="h-7 shrink-0 bg-surface-panel border-t border-divider px-4 flex items-center justify-between text-[11px] select-none">
-        <span className="font-mono text-on-surface-variant">
-          {status?.active_kernel ? `Kernel: ${status.active_kernel}` : "No active kernel"}
-        </span>
-        {isNotebook && (
-          <div className="flex items-center gap-4">
-            <span className="font-mono text-on-surface-muted">UTF-8</span>
-            <span className="text-on-surface-muted">Markdown (.md)</span>
-          </div>
-        )}
-      </footer>
+      {!emptyShell && (
+        <footer className="h-7 shrink-0 bg-surface-panel border-t border-divider px-4 flex items-center justify-between text-[11px] select-none">
+          <span className="font-mono text-on-surface-variant">
+            {status?.active_kernel ? `Kernel: ${status.active_kernel}` : "No active kernel"}
+          </span>
+          {isNotebook && (
+            <div className="flex items-center gap-4">
+              <span className="font-mono text-on-surface-muted">UTF-8</span>
+              <span className="text-on-surface-muted">Markdown (.md)</span>
+            </div>
+          )}
+        </footer>
+      )}
 
       <ConfirmDialog
         open={pendingDiscard !== null}
