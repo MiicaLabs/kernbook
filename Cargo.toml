@@ -34,6 +34,7 @@ zeromq = "0.7"
 bytes = "1"
 hmac = "0.12"
 sha2 = "0.10"
+zeroize = { version = "1", features = ["serde"] }
 time = { version = "0.3", features = ["formatting"] }
 
 [workspace.lints.clippy]

@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use tauri::State;
 use tauri::ipc::Channel;
 use tokio::sync::Notify;
+use zeroize::Zeroizing;
 
 pub struct AppState {
     pub db: DbWriter,
@@ -304,14 +305,17 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
     let secrets = kernel_secrets(state).await;
     let env: Vec<_> = secrets
         .iter()
-        .map(|s| (s.key.clone(), s.value.clone()))
+        .map(|s| (s.key.as_str(), s.value.as_str()))
         .collect();
-    let session = Arc::new(
-        Session::start(name, &spec, &env)
-            .await
-            .map_err(|e| e.to_string())?,
-    );
-    let used: Vec<_> = secrets.into_iter().map(|s| (s.scope, s.key)).collect();
+    let started = Session::start(name, &spec, &env).await;
+    // The values are wiped as soon as the kernel process has been spawned.
+    drop(env);
+    let used: Vec<_> = secrets
+        .iter()
+        .map(|s| (s.scope.clone(), s.key.clone()))
+        .collect();
+    drop(secrets);
+    let session = Arc::new(started.map_err(|e| e.to_string())?);
     state
         .kernel_has_secrets
         .store(!used.is_empty(), Ordering::Relaxed);
@@ -673,12 +677,13 @@ pub async fn cmd_save_secret(
 }
 
 /// Returns a secret's value once the owner has authenticated with Touch ID or the session password.
+/// The value is wiped from memory once it has been serialized for the webview.
 #[tauri::command]
 pub async fn cmd_reveal_secret(
     state: State<'_, AppState>,
     scope: String,
     key: String,
-) -> Result<String, String> {
+) -> Result<Zeroizing<String>, String> {
     let storage_scope = secret_scope(&scope, state.workspace_secret_scope().as_deref())?;
     tokio::task::spawn_blocking(move || {
         crate::auth::authenticate("Authenticate to reveal a secret in kernbook")?;

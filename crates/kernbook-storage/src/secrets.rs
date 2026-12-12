@@ -4,6 +4,7 @@ use rusqlite::params;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::Path;
+use zeroize::Zeroizing;
 
 const SERVICE_PREFIX: &str = "dev.kernbook.secrets";
 
@@ -30,10 +31,14 @@ pub fn delete_secret(scope: &str, key: &str) -> Result<(), String> {
     entry.delete_credential().map_err(|e| e.to_string())
 }
 
-pub fn get_secret_for_runtime(scope: &str, key: &str) -> Result<String, String> {
+/// The value is wiped from memory when the result is dropped.
+pub fn get_secret_for_runtime(scope: &str, key: &str) -> Result<Zeroizing<String>, String> {
     let service = format!("{SERVICE_PREFIX}.{scope}");
     let entry = Entry::new(&service, key).map_err(|e| e.to_string())?;
-    entry.get_password().map_err(|e| e.to_string())
+    entry
+        .get_password()
+        .map(Zeroizing::new)
+        .map_err(|e| e.to_string())
 }
 
 /// The non-sensitive index entry of a stored secret.
@@ -50,7 +55,7 @@ pub struct SecretRow {
 pub struct KernelSecret {
     pub scope: String,
     pub key: String,
-    pub value: String,
+    pub value: Zeroizing<String>,
 }
 
 /// The secrets to export as environment variables of a kernel, among the `rows` visible to the
@@ -61,7 +66,7 @@ pub fn kernel_secrets(
     trusted: bool,
     workspace: Option<&str>,
     rows: &[SecretRow],
-    fetch: impl Fn(&str, &str) -> Result<String, String>,
+    fetch: impl Fn(&str, &str) -> Result<Zeroizing<String>, String>,
 ) -> Vec<KernelSecret> {
     if !trusted {
         return Vec::new();
@@ -146,12 +151,15 @@ mod tests {
         }
     }
 
-    fn fake_keychain(scope: &str, key: &str) -> Result<String, String> {
-        Ok(format!("{scope}:{key}"))
+    fn fake_keychain(scope: &str, key: &str) -> Result<Zeroizing<String>, String> {
+        Ok(Zeroizing::new(format!("{scope}:{key}")))
     }
 
     fn pairs(secrets: Vec<KernelSecret>) -> Vec<(String, String)> {
-        secrets.into_iter().map(|s| (s.key, s.value)).collect()
+        secrets
+            .into_iter()
+            .map(|s| (s.key, s.value.to_string()))
+            .collect()
     }
 
     fn open(dir: &tempfile::TempDir) -> Result<DbWriter, String> {
