@@ -119,9 +119,8 @@ pub struct Session {
 }
 
 impl Session {
-    /// Launches the kernelspec in `spec_dir`, with `env` added to the kernel's environment, and waits until it answers `kernel_info_request`.
-    pub async fn start(name: &str, spec_dir: &Path, env: &[(&str, &str)]) -> Result<Self> {
-        let spec: Value = serde_json::from_slice(&std::fs::read(spec_dir.join("kernel.json"))?)?;
+    /// Launches the kernelspec `spec` (the content of a `kernel.json`), with `env` added to the kernel's environment, and waits until it answers `kernel_info_request`.
+    pub async fn start(name: &str, spec: Value, env: &[(&str, &str)]) -> Result<Self> {
         let argv: Vec<String> = spec["argv"]
             .as_array()
             .map(|a| {
@@ -439,8 +438,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs a Python Jupyter kernel"]
     async fn lists_the_python_kernel_variables_without_counting_as_a_run() {
-        let spec = crate::kernels::spec_dir(&crate::kernels::search_dirs(), "python3").unwrap();
-        let session = Session::start("python3", &spec, &[]).await.unwrap();
+        let spec = crate::kernels::KernelSearch::new().spec("python3").unwrap();
+        let session = Session::start("python3", spec, &[]).await.unwrap();
         let mut events = Vec::new();
         session
             .execute(
@@ -480,8 +479,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs a Rust Jupyter kernel"]
     async fn lists_the_rust_kernel_variables_without_their_values() {
-        let spec = crate::kernels::spec_dir(&crate::kernels::search_dirs(), "rust").unwrap();
-        let session = Session::start("rust", &spec, &[]).await.unwrap();
+        let spec = crate::kernels::KernelSearch::new().spec("rust").unwrap();
+        let session = Session::start("rust", spec, &[]).await.unwrap();
         assert!(session.variables().await.unwrap().is_empty());
         session
             .execute(
@@ -509,8 +508,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs a Rust Jupyter kernel"]
     async fn runs_and_interrupts_cells_on_the_rust_kernel() {
-        let spec = crate::kernels::spec_dir(&crate::kernels::search_dirs(), "rust").unwrap();
-        let session = Session::start("rust", &spec, &[]).await.unwrap();
+        let spec = crate::kernels::KernelSearch::new().spec("rust").unwrap();
+        let session = Session::start("rust", spec, &[]).await.unwrap();
         let mut events = Vec::new();
         session.execute("1 + 1", |e| events.push(e)).await.unwrap();
         assert!(events.iter().any(|e| matches!(
