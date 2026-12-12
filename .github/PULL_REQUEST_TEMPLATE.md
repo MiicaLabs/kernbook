@@ -1,6 +1,12 @@
 ## Summary
 
-<!-- What changed and why. Link the issue if there is one. -->
+<!-- Factual summary: what changed and why, the scope, and the known limits. -->
+
+## Linked issues
+
+<!-- One keyword per line: `Fixes #<id>` closes the issue at merge, `Refs #<id>` only links it. -->
+
+Fixes #
 
 ## Checks
 
