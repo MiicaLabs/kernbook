@@ -240,6 +240,9 @@ export function CodeCell({
                   <DropdownMenuItem onClick={() => onChangeLanguage("python")}>
                     Python (ipykernel)
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onChangeLanguage("sql")}>
+                    SQL • DuckDB (Embedded)
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
 

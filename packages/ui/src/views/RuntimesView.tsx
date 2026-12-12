@@ -13,6 +13,7 @@ export function RuntimesView({ onKernelChange }: { onKernelChange: () => void })
   const transport = useTransport();
   const [kernels, setKernels] = useState<KernelDescriptor[]>([]);
   const [active, setActive] = useState<string | null>(null);
+  const [sqlReady, setSqlReady] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -22,6 +23,7 @@ export function RuntimesView({ onKernelChange }: { onKernelChange: () => void })
     ]);
     setKernels(found);
     setActive(status.active_kernel);
+    setSqlReady(status.sql_ready);
   }, [transport]);
 
   useEffect(() => {
@@ -68,6 +70,41 @@ export function RuntimesView({ onKernelChange }: { onKernelChange: () => void })
           then press Discover Kernels.
         </section>
       )}
+
+      <article className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-1.5 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-sky-container text-on-sky-container">
+              sql
+            </span>
+            <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
+              SQL • DuckDB (Embedded)
+            </h2>
+            {sqlReady ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-container text-on-emerald-container font-mono text-[11px]">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald kernel-breathe" />
+                <span>Running</span>
+              </span>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-full bg-surface-inset border border-divider font-mono text-[11px] text-on-surface-variant">
+                Idle
+              </span>
+            )}
+          </div>
+          <p className="text-[13px] text-on-surface-variant">
+            In-process, in-memory. Starts on the first SQL cell; tables live until Reset.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!sqlReady || pending === "sql"}
+          onClick={() => void act("sql", () => transport.resetSql())}
+          className="h-7 rounded-full bg-surface-inset border-divider text-[11px] shrink-0"
+        >
+          {pending === "sql" ? "Working…" : "Reset"}
+        </Button>
+      </article>
 
       {kernels.map((kernel) => {
         const running = active === kernel.name;
