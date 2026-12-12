@@ -100,6 +100,15 @@ export interface RuntimeStatusSummary {
   sql_ready: boolean;
 }
 
+/** A kernel variable, or a table or view of the SQL engine. */
+export interface VariableInfo {
+  name: string;
+  var_type: string;
+  /** Empty when the engine cannot show a value without evaluating it (Rust). */
+  value_preview: string;
+  source: "duckdb" | "python" | "rust";
+}
+
 export type SecretScope = "Workspace" | "Global";
 
 export interface SecretMeta {
