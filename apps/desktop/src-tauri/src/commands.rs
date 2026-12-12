@@ -75,6 +75,13 @@ impl AppState {
         if changed {
             self.watch(&dir);
         }
+        if let Err(e) = self
+            .db
+            .add_recent_workspace(&dir.to_string_lossy(), unix_now())
+            .await
+        {
+            tracing::warn!("could not record the recent workspace: {e}");
+        }
         *self.workspace_dir.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir);
         self.trusted.store(trusted, Ordering::Relaxed);
     }
@@ -176,6 +183,17 @@ pub struct OpenedNotebook {
 }
 
 #[derive(Debug, Serialize)]
+pub struct RecentWorkspaceEntry {
+    /// The canonical path, which `cmd_open_workspace` accepts back.
+    pub path: String,
+    pub name: String,
+    /// The folder with the home directory shown as `~`.
+    pub dir: String,
+    pub last_opened_at: i64,
+    pub trusted: bool,
+}
+
+#[derive(Debug, Serialize)]
 pub struct RecentNotebookEntry {
     pub path: String,
     pub name: String,
@@ -242,21 +260,24 @@ fn hydrate(doc: &NotebookDocument, rows: Vec<CachedOutput>) -> Vec<CachedCellOut
         .collect()
 }
 
-fn recent_entry(recent: RecentNotebook, home: &str) -> RecentNotebookEntry {
-    let path = Path::new(&recent.path);
-    let folder = path.parent().unwrap_or(path);
-    let dir = match folder.strip_prefix(home) {
+/// `folder` for display: the home directory is shown as `~`.
+fn tilde(folder: &Path, home: &str) -> String {
+    match folder.strip_prefix(home) {
         Ok(rest) if !home.is_empty() => match rest.to_string_lossy() {
             rest if rest.is_empty() => "~".to_string(),
             rest => format!("~/{rest}"),
         },
         _ => folder.to_string_lossy().into_owned(),
-    };
+    }
+}
+
+fn recent_entry(recent: RecentNotebook, home: &str) -> RecentNotebookEntry {
+    let path = Path::new(&recent.path);
     RecentNotebookEntry {
         name: path
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-        dir,
+        dir: tilde(path.parent().unwrap_or(path), home),
         path: recent.path,
         last_opened_at: recent.last_opened_at,
     }
@@ -601,6 +622,63 @@ pub async fn cmd_set_workspace_dir(state: State<'_, AppState>, path: String) -> 
     state.remember(Some(&dir), None).await;
     state.set_workspace(dir).await;
     Ok(())
+}
+
+/// Folders opened lately, latest first, with their current trust; folders gone from the disk are left out.
+#[tauri::command]
+pub async fn cmd_list_recent_workspaces(
+    state: State<'_, AppState>,
+) -> Result<Vec<RecentWorkspaceEntry>, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    Ok(state
+        .db
+        .list_recent_workspaces()
+        .await?
+        .into_iter()
+        .map(|w| {
+            let folder = Path::new(&w.path);
+            RecentWorkspaceEntry {
+                name: folder
+                    .file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+                dir: tilde(folder, &home),
+                path: w.path,
+                last_opened_at: w.last_opened_at,
+                trusted: w.trusted,
+            }
+        })
+        .collect())
+}
+
+/// Reopens a folder from the recent list. Any other path is refused: the webview cannot point the host at
+/// an arbitrary folder, and trust is read back from the store, never granted here.
+#[tauri::command]
+pub async fn cmd_open_workspace(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    let dir = std::fs::canonicalize(&path).map_err(|_| format!("{path} is no longer there"))?;
+    if !dir.is_dir() || !state.db.is_recent_workspace(&dir.to_string_lossy()).await? {
+        return Err(format!("{path} is not a recent workspace"));
+    }
+    state.remember(Some(&dir), None).await;
+    state.set_workspace(dir).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cmd_remove_recent_workspace(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<(), String> {
+    state.db.remove_recent_workspace(&path).await
+}
+
+#[tauri::command]
+pub async fn cmd_get_onboarding_completed(state: State<'_, AppState>) -> Result<bool, String> {
+    state.db.onboarding_completed().await
+}
+
+#[tauri::command]
+pub async fn cmd_set_onboarding_completed(state: State<'_, AppState>) -> Result<(), String> {
+    state.db.set_onboarding_completed().await
 }
 
 /// Shows the workspace folder in Finder. Only lists it: nothing in the folder is run, so Restricted Mode allows it.
