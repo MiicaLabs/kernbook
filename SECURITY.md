@@ -15,6 +15,9 @@ kernbook runs code that lives in notebooks, so its defaults are conservative.
 - **Workspace Trust.** Every folder opens in Restricted Mode: cells do not run until you trust the
   folder. Trust is stored per folder (canonical path) in the local SQLite database and can be
   revoked. Without a saved folder the app opens on Welcome and never on `$HOME`.
+  A folder is never trusted by default: trust is only written by an explicit user action. Trusting
+  a broad folder (`$HOME`, its Downloads, Desktop or Documents, `/tmp`, `/Users`, `/`) is refused
+  by the host until the UI sends a second confirmation, shown as a warning dialog.
 - **Trusted code is your code.** Once a folder is trusted, cells run as child processes with your
   user's privileges, with no further sandbox. Only trust folders you would run scripts from.
 - **Secrets.** Secrets are stored in the macOS Keychain. They are never written to `.md` notebooks
@@ -37,6 +40,9 @@ kernbook runs code that lives in notebooks, so its defaults are conservative.
   Values read from the Keychain are wiped from kernbook's memory once the kernel is spawned or the
   value is sent to the UI. The copies the OS and the standard library keep for the child process
   environment, and the kernel's own memory, are out of reach.
+- **Secret names and deletions.** A secret name must match `^[A-Za-z_][A-Za-z0-9_]*$` (checked in the
+  UI and again by the host), because it becomes an environment variable. Deleting a secret or a cell
+  with content asks for confirmation first.
 - **Auto-Configure.** The Doctor's Auto-Configure only runs a fixed allowlist of steps
   (Xcode Command Line Tools, `rust-src`, EvCxR install and registration). The UI sends step ids,
   not commands, and unknown ids are rejected. There is no arbitrary shell execution.
