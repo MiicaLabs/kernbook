@@ -101,6 +101,9 @@ pub struct DoctorCheck {
     pub badge: String,
     pub severity: CheckSeverity,
     pub remediation_cmd: Option<String>,
+    /// Auto-Configure step ids (see `kernbook_runtime::setup`) that repair this check, in run order.
+    #[serde(default)]
+    pub fix_steps: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

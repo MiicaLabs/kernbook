@@ -1,6 +1,11 @@
 use kernbook_core::KernelDescriptor;
 use std::path::{Path, PathBuf};
 
+/// Where Jupyter kernelspecs live on macOS.
+pub fn default_dir() -> Option<PathBuf> {
+    Some(Path::new(&std::env::var_os("HOME")?).join("Library/Jupyter/kernels"))
+}
+
 /// Lists the Jupyter kernelspecs found under `<dir>/<name>/kernel.json`.
 pub fn discover_kernels(dir: &Path) -> Vec<KernelDescriptor> {
     let Ok(entries) = std::fs::read_dir(dir) else {
