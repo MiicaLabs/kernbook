@@ -1,5 +1,7 @@
 use kernbook_core::markdown::{parse_markdown_notebook, serialize_markdown_notebook};
-use kernbook_core::{DoctorCheck, ExecutionEvent, KernelDescriptor, NotebookDocument, SecretMeta};
+use kernbook_core::{
+    CrateDependency, DoctorCheck, ExecutionEvent, KernelDescriptor, NotebookDocument, SecretMeta,
+};
 use kernbook_runtime::session::Session;
 use kernbook_runtime::setup::SetupEvent;
 use kernbook_storage::db::DbWriter;
@@ -21,6 +23,10 @@ pub struct AppState {
     pub trusted: AtomicBool,
     /// Cancel handle of the Auto-Configure run in progress; `Some` while one runs.
     pub setup_cancel: Mutex<Option<Arc<Notify>>>,
+    /// Crates of the open notebook, loaded into a Rust kernel before it runs a cell.
+    pub crates: Mutex<Vec<CrateDependency>>,
+    /// `:dep` lines the running kernel has accepted; empty while no kernel runs.
+    pub loaded_deps: Mutex<Vec<String>>,
 }
 
 impl AppState {
@@ -111,8 +117,62 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
             .await
             .map_err(|e| e.to_string())?,
     );
+    state
+        .loaded_deps
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
     *slot = Some(session.clone());
     Ok(session)
+}
+
+/// Like `ensure_session`, then loads the notebook's crates into a Rust kernel.
+async fn ready_session(state: &AppState, name: &str) -> Result<Arc<Session>, String> {
+    let session = ensure_session(state, name).await?;
+    load_deps(state, &session).await?;
+    Ok(session)
+}
+
+/// Sends `:dep` for each notebook crate the kernel has not loaded yet; the first failure stops the run.
+async fn load_deps(state: &AppState, session: &Session) -> Result<(), String> {
+    // A Rust kernel only, and never in Restricted Mode: `:dep` builds and runs crate code.
+    if session.name != "rust" || !state.trusted.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    let crates = state
+        .crates
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    for dep in crates {
+        let line = dep.dep_line()?;
+        if state
+            .loaded_deps
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&line)
+        {
+            continue;
+        }
+        let mut failure = None;
+        session
+            .execute(&line, |event| {
+                if let ExecutionEvent::Error { ename, evalue, .. } = event {
+                    failure = Some(format!("{ename}: {evalue}"));
+                }
+            })
+            .await
+            .map_err(|e| e.to_string())?;
+        if let Some(reason) = failure {
+            return Err(format!("could not add crate {}: {reason}", dep.name));
+        }
+        state
+            .loaded_deps
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(line);
+    }
+    Ok(())
 }
 
 /// Stops the running kernel, if any.
@@ -464,7 +524,7 @@ pub async fn cmd_execute_cell(
     if !state.trusted.load(Ordering::Relaxed) {
         return Err("workspace is in Restricted Mode: trust it to run code".into());
     }
-    let session = ensure_session(&state, &kernel_name).await?;
+    let session = ready_session(&state, &kernel_name).await?;
     session
         .execute(&code, |event| {
             // A closed channel means the webview went away; the kernel run still finishes.
@@ -477,7 +537,35 @@ pub async fn cmd_execute_cell(
 /// Starts the `name` kernel, replacing any other running kernel.
 #[tauri::command]
 pub async fn cmd_start_kernel(state: State<'_, AppState>, name: String) -> Result<(), String> {
-    ensure_session(&state, &name).await.map(|_| ())
+    ready_session(&state, &name).await.map(|_| ())
+}
+
+/// Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel.
+/// Returns whether the kernel holds crates that are no longer wanted: EvCxR cannot unload them, so it must restart.
+/// On failure the previous crates stay in force.
+#[tauri::command]
+pub async fn cmd_sync_crates(
+    state: State<'_, AppState>,
+    crates: Vec<CrateDependency>,
+) -> Result<bool, String> {
+    let wanted = crates
+        .iter()
+        .map(CrateDependency::dep_line)
+        .collect::<Result<Vec<_>, _>>()?;
+    let previous = std::mem::replace(
+        &mut *state.crates.lock().unwrap_or_else(|e| e.into_inner()),
+        crates,
+    );
+    let live = state.active_session.lock().await.clone();
+    if let Some(session) = live
+        && session.is_alive().await
+        && let Err(e) = load_deps(&state, &session).await
+    {
+        *state.crates.lock().unwrap_or_else(|e| e.into_inner()) = previous;
+        return Err(e);
+    }
+    let loaded = state.loaded_deps.lock().unwrap_or_else(|e| e.into_inner());
+    Ok(loaded.iter().any(|line| !wanted.contains(line)))
 }
 
 #[tauri::command]
@@ -490,7 +578,7 @@ pub async fn cmd_restart_kernel(state: State<'_, AppState>) -> Result<(), String
         .map(|s| s.name.clone())
         .ok_or("no kernel is running")?;
     stop_active_session(&state).await;
-    ensure_session(&state, &name).await.map(|_| ())
+    ready_session(&state, &name).await.map(|_| ())
 }
 
 #[tauri::command]

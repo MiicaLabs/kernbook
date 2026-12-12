@@ -31,6 +31,8 @@ pub fn run() {
                 active_session: tokio::sync::Mutex::new(None),
                 trusted: AtomicBool::new(true),
                 setup_cancel: Mutex::new(None),
+                crates: Mutex::new(Vec::new()),
+                loaded_deps: Mutex::new(Vec::new()),
             });
             Ok(())
         })
@@ -52,6 +54,7 @@ pub fn run() {
             commands::cmd_export_doctor_report,
             commands::cmd_execute_cell,
             commands::cmd_start_kernel,
+            commands::cmd_sync_crates,
             commands::cmd_restart_kernel,
             commands::cmd_stop_kernel,
             commands::cmd_interrupt_kernel,
