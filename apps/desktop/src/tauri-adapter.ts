@@ -50,6 +50,7 @@ export const tauriTransport: KernbookTransport = {
     await invoke("cmd_set_workspace_dir", { path });
     return path;
   },
+  openWorkspaceInFinder: () => invoke("cmd_open_workspace_folder"),
   listRecentNotebooks: () => invoke<RecentNotebook[]>("cmd_list_recent_notebooks"),
   removeRecentNotebook: (path) => invoke("cmd_remove_recent_notebook", { path }),
   getRuntimeStatus: () => invoke<RuntimeStatusSummary>("cmd_get_runtime_status"),

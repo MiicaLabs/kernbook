@@ -62,12 +62,19 @@ pnpm typecheck
 |------|--------|
 | ⌘N | New notebook |
 | ⌘O | Open notebook |
-| ⌘S / ⌘⇧S | Save / Save As |
-| ⌘K | Command palette |
-| ⌘, | Settings |
-| ⌘⇧L | Toggle light / dark |
+| ⌘S | Save |
+| ⇧⌘S | Save As |
+| ⌘P | Command palette (commands and notebooks) |
+| ⌘K | Open Secrets |
+| ⌘, | Open Settings |
+| ⇧⌘L | Toggle light / dark |
 | ⌘. | Interrupt execution |
-| ⇧↵ or ⌘↵ | Run the current cell (inside a cell) |
+| ⇧↵ or ⌘↵ | Run the current code cell (inside its editor) |
+| ⇧↵ or Esc | Leave the edit mode of a note |
+| Esc | Close the palette or a dialog |
+| ⌘Q or ⌘W | Quit: always asks first, and offers to save unsaved edits |
+
+Only a plain ⌘ chord (with ⇧ where listed) triggers a shortcut; ⌃ and ⌥ combinations are left to the system. The sidebar and the Inspector have no shortcut. Quitting through the Dock menu is not covered by the confirmation.
 
 ## Status and roadmap
 

@@ -148,6 +148,8 @@ export interface KernbookTransport {
   closeNotebook(): Promise<void>;
   /** Lets the user pick the folder listed in the sidebar; returns it, or null when cancelled. */
   openFolderDialog(): Promise<string | null>;
+  /** Shows the open workspace folder in the system file manager; rejects when no folder is open. */
+  openWorkspaceInFinder(): Promise<void>;
   /** Notebooks opened or saved lately, latest first; files gone from the disk are left out. */
   listRecentNotebooks(): Promise<RecentNotebook[]>;
   removeRecentNotebook(path: string): Promise<void>;

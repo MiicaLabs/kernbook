@@ -4,6 +4,14 @@
 
 Always `<type>/<description-kebab-case>`, e.g. `feat/output-cache-and-recents`. Never put a batch or phase number in it (`p1`, `p2`, `p3`, `p3a`…): describe the change itself.
 
+## UI components: shadcn/ui first
+
+Before creating or changing a UI component in `packages/ui`, read the `shadcn` skill, check `packages/ui/src/primitives` for what is already installed, and search the shadcn registry (`pnpm dlx shadcn@latest search`, `docs <component>`).
+
+- Never rebuild by hand a primitive shadcn/ui already provides (button, dialog, command palette, dropdown menu, select, tabs, badge, tooltip, switch, table, toast…). Compose the shadcn component.
+- A shadcn component missing from the repo is added with `pnpm ui:add <component>`, then reviewed so it keeps the Quiet Studio tokens (`--qs-*`).
+- A hand-written component is for what shadcn has no equivalent of: the CodeMirror editor, `BrandMonogram`, the notebook layout.
+
 ## Before any push
 
 Read `.github/workflows/*` again and run the local equivalent of every job. The CI is the reference, not this list:

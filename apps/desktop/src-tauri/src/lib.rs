@@ -9,6 +9,33 @@ use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use tauri::Manager;
 
+/// Swaps the native Quit item for one that closes the main window, so ⌘Q reaches the close handler
+/// of the frontend, which always asks before quitting.
+#[cfg(target_os = "macos")]
+fn replace_quit_item(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+
+    let menu = Menu::default(app.handle())?;
+    // The first submenu is the application menu; its last item is Quit.
+    if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next()
+        && let Some(quit) = app_menu.items()?.pop()
+    {
+        app_menu.remove(&quit)?;
+        let title = format!("Quit {}", app.package_info().name);
+        app_menu.append(&MenuItem::with_id(app, "quit", title, true, Some("Cmd+Q"))?)?;
+    }
+    app.set_menu(menu)?;
+    app.on_menu_event(|app, event| {
+        if event.id() == "quit"
+            && let Some(window) = app.get_webview_window("main")
+            && let Err(e) = window.close()
+        {
+            tracing::warn!("could not close the main window: {e}");
+        }
+    });
+    Ok(())
+}
+
 #[allow(clippy::expect_used)] // startup failure has no caller to report to
 pub fn run() {
     tracing_subscriber::fmt::init();
@@ -40,6 +67,8 @@ pub fn run() {
                 tauri::async_runtime::block_on(state.set_workspace(dir));
             }
             app.manage(state);
+            #[cfg(target_os = "macos")]
+            replace_quit_item(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -49,6 +78,7 @@ pub fn run() {
             commands::cmd_load_notebook,
             commands::cmd_save_notebook,
             commands::cmd_set_workspace_dir,
+            commands::cmd_open_workspace_folder,
             commands::cmd_list_recent_notebooks,
             commands::cmd_remove_recent_notebook,
             commands::cmd_clear_cell_output,
