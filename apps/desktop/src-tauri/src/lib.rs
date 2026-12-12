@@ -61,6 +61,8 @@ pub fn run() {
             commands::cmd_stop_kernel,
             commands::cmd_interrupt_kernel,
             commands::cmd_trust_workspace,
+            commands::cmd_get_preferences,
+            commands::cmd_set_preferences,
             commands::cmd_auto_configure,
             commands::cmd_cancel_auto_configure,
         ])

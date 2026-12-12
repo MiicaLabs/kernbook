@@ -4,7 +4,7 @@ use kernbook_core::{
 };
 use kernbook_runtime::session::Session;
 use kernbook_runtime::setup::SetupEvent;
-use kernbook_storage::db::DbWriter;
+use kernbook_storage::db::{DbWriter, Preferences};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -619,6 +619,19 @@ pub async fn cmd_interrupt_kernel(state: State<'_, AppState>) -> Result<(), Stri
         .clone()
         .ok_or("no kernel is running")?;
     session.interrupt().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn cmd_get_preferences(state: State<'_, AppState>) -> Result<Preferences, String> {
+    state.db.get_preferences().await
+}
+
+#[tauri::command]
+pub async fn cmd_set_preferences(
+    state: State<'_, AppState>,
+    prefs: Preferences,
+) -> Result<(), String> {
+    state.db.set_preferences(prefs).await
 }
 
 /// Trusts or distrusts the current workspace folder, and remembers the choice for next time.
