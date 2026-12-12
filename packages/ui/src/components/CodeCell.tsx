@@ -15,8 +15,10 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTransport } from "../context/transport-context";
+import { shortcutLabel } from "../lib/shortcuts";
 import type { CachedCellOutput, ExecutionEvent } from "../ports";
 import { Button } from "../primitives/button";
+import { Kbd } from "../primitives/kbd";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -316,7 +318,7 @@ export function CodeCell({
                 >
                   <Square className="w-3 h-3" />
                   <span>Stop</span>
-                  <kbd className="font-mono text-[10px] text-on-surface-muted">⌘.</kbd>
+                  <Kbd>{shortcutLabel("interrupt")}</Kbd>
                 </Button>
               ) : (
                 <>

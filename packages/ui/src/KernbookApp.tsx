@@ -25,6 +25,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { InspectorDrawer } from "./components/InspectorDrawer";
 import { RestrictedBanner } from "./components/RestrictedBanner";
 import { TransportProvider, useTransport } from "./context/transport-context";
+import { shortcutLabel, shortcutOf, type ShortcutId } from "./lib/shortcuts";
 import { pendingFixSteps, useAutoConfigure } from "./hooks/use-auto-configure";
 import type {
   CachedCellOutput,
@@ -48,6 +49,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./primitives/dialog";
+import { Kbd } from "./primitives/kbd";
 import { Toaster } from "./primitives/sonner";
 import { DoctorView } from "./views/DoctorView";
 import { NotebookView, type NewCellKind } from "./views/NotebookView";
@@ -357,30 +359,35 @@ function KernbookShell() {
     setRunningAll(false);
   };
 
-  // The shortcut handler outlives renders, so it calls the latest newNotebook and openDialog through refs.
-  const newNotebookRef = useRef(newNotebook);
-  newNotebookRef.current = newNotebook;
-  const openDialogRef = useRef(openDialog);
-  openDialogRef.current = openDialog;
+  // The key handler is registered once and reads the latest actions through a ref.
+  const shortcutActions: Record<ShortcutId, () => void> = {
+    palette: () => setPaletteOpen((v) => !v),
+    secrets: () => setRoute("secrets"),
+    settings: () => setRoute("settings"),
+    theme: toggleDark,
+    save: () => void save(),
+    saveAs: () => void save(true),
+    newNotebook,
+    openNotebook: openDialog,
+    interrupt,
+  };
+  const shortcutActionsRef = useRef(shortcutActions);
+  shortcutActionsRef.current = shortcutActions;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.metaKey) return;
-      const key = e.key.toLowerCase();
-      if (key === "k") setPaletteOpen((v) => !v);
-      else if (e.key === ",") setRoute("settings");
-      else if (key === "l" && e.shiftKey) toggleDark();
-      else if (key === "s") void save(e.shiftKey);
-      else if (key === "n") newNotebookRef.current();
-      else if (key === "o") openDialogRef.current();
-      else if (e.key === ".") interrupt();
-      else return;
+      const id = shortcutOf(e);
+      if (!id) return;
       e.preventDefault();
+      if (e.repeat) return;
+      // Every shortcut but the palette's own closes an open palette first.
+      if (id !== "palette") setPaletteOpen(false);
+      shortcutActionsRef.current[id]();
     };
-    // Capture phase: the editor must never swallow ⌘S.
+    // Capture phase: the editor must never swallow a shortcut.
     window.addEventListener("keydown", onKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
-  }, [interrupt, save, toggleDark]);
+  }, []);
 
   // Closing the window with unsaved edits asks first; the host only closes after `quitApp`.
   const [quitAsk, setQuitAsk] = useState(false);
@@ -538,7 +545,7 @@ function KernbookShell() {
             <Search className="w-3.5 h-3.5" />
             <span>Search notebooks or commands...</span>
           </span>
-          <kbd className="font-mono text-[11px]">⌘K</kbd>
+          <Kbd>{shortcutLabel("palette")}</Kbd>
         </button>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -568,7 +575,7 @@ function KernbookShell() {
                 type="button"
                 disabled={!dirty && !!doc.path}
                 onClick={() => void save()}
-                title="Save (⌘S)"
+                title={`Save (${shortcutLabel("save")})`}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-inset border border-divider text-xs font-medium text-on-surface hover:border-outline disabled:opacity-50 transition-colors"
               >
                 <Save className="w-3.5 h-3.5" />
@@ -577,7 +584,7 @@ function KernbookShell() {
               <button
                 type="button"
                 onClick={() => void save(true)}
-                title="Save As… (⌘⇧S)"
+                title={`Save As… (${shortcutLabel("saveAs")})`}
                 className="px-2.5 py-1 rounded-full text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors"
               >
                 Save As…
@@ -637,9 +644,9 @@ function KernbookShell() {
                 <span className="text-[14px] font-medium truncate">{workspaceName}</span>
                 <div className="flex items-center gap-0.5 shrink-0">
                   {[
-                    { label: "New notebook (⌘N)", icon: FilePlus2, onClick: newNotebook },
+                    { label: `New notebook (${shortcutLabel("newNotebook")})`, icon: FilePlus2, onClick: newNotebook },
                     { label: "Open folder", icon: FolderOpen, onClick: openFolder },
-                    { label: "Open notebook (⌘O)", icon: FileUp, onClick: openDialog },
+                    { label: `Open notebook (${shortcutLabel("openNotebook")})`, icon: FileUp, onClick: openDialog },
                   ].map(({ label, icon: Icon, onClick }) => (
                     <button
                       key={label}
@@ -699,7 +706,7 @@ function KernbookShell() {
                 onClick={() => setRoute("secrets")}
                 icon={<KeyRound className="w-3.5 h-3.5" />}
                 label="Secrets"
-                trailing={<span className="text-[11px] opacity-75">Keychain</span>}
+                trailing={<Kbd>{shortcutLabel("secrets")}</Kbd>}
               />
               <SidebarBtn
                 active={view === "doctor"}
@@ -712,7 +719,7 @@ function KernbookShell() {
                 onClick={() => setRoute("settings")}
                 icon={<Settings className="w-3.5 h-3.5" />}
                 label="Settings"
-                trailing={<kbd className="font-mono text-[11px] opacity-75">⌘,</kbd>}
+                trailing={<Kbd>{shortcutLabel("settings")}</Kbd>}
               />
             </div>
           </aside>

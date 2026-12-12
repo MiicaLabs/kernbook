@@ -24,6 +24,7 @@ import {
   CommandShortcut,
 } from "../primitives/command";
 import type { ActiveRoute } from "../KernbookApp";
+import { shortcutLabel } from "../lib/shortcuts";
 import type { WorkspaceFile } from "../ports";
 
 export function CommandPalette({
@@ -75,7 +76,7 @@ export function CommandPalette({
             <CommandItem onSelect={() => runAndClose(onInterrupt)}>
               <Square className="w-4 h-4 mr-2" />
               <span>Interrupt Execution</span>
-              <CommandShortcut>⌘.</CommandShortcut>
+              <CommandShortcut>{shortcutLabel("interrupt")}</CommandShortcut>
             </CommandItem>
           </CommandGroup>
 
@@ -83,17 +84,17 @@ export function CommandPalette({
             <CommandItem onSelect={() => runAndClose(onNewNotebook)}>
               <FilePlus2 className="w-4 h-4 mr-2" />
               <span>New Notebook</span>
-              <CommandShortcut>⌘N</CommandShortcut>
+              <CommandShortcut>{shortcutLabel("newNotebook")}</CommandShortcut>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(onSave)}>
               <Save className="w-4 h-4 mr-2" />
               <span>Save Notebook</span>
-              <CommandShortcut>⌘S</CommandShortcut>
+              <CommandShortcut>{shortcutLabel("save")}</CommandShortcut>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(onSaveAs)}>
               <Save className="w-4 h-4 mr-2" />
               <span>Save Notebook As…</span>
-              <CommandShortcut>⌘⇧S</CommandShortcut>
+              <CommandShortcut>{shortcutLabel("saveAs")}</CommandShortcut>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(() => onNavigate("notebook"))}>
               <PackagePlus className="w-4 h-4 mr-2" />
@@ -106,7 +107,7 @@ export function CommandPalette({
             <CommandItem onSelect={() => runAndClose(onToggleTheme)}>
               <Contrast className="w-4 h-4 mr-2" />
               <span>Switch Theme: Light / Dark</span>
-              <CommandShortcut>⌘⇧L</CommandShortcut>
+              <CommandShortcut>{shortcutLabel("theme")}</CommandShortcut>
             </CommandItem>
           </CommandGroup>
 
@@ -131,6 +132,7 @@ export function CommandPalette({
             <CommandItem onSelect={() => runAndClose(() => onNavigate("secrets"))}>
               <KeyRound className="w-4 h-4 mr-2" />
               <span>Open Secrets (Keychain)</span>
+              <CommandShortcut>{shortcutLabel("secrets")}</CommandShortcut>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(() => onNavigate("doctor"))}>
               <ShieldCheck className="w-4 h-4 mr-2" />
@@ -139,7 +141,7 @@ export function CommandPalette({
             <CommandItem onSelect={() => runAndClose(() => onNavigate("settings"))}>
               <Settings className="w-4 h-4 mr-2" />
               <span>Open Settings</span>
-              <CommandShortcut>⌘,</CommandShortcut>
+              <CommandShortcut>{shortcutLabel("settings")}</CommandShortcut>
             </CommandItem>
           </CommandGroup>
         </CommandList>
