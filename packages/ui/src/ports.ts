@@ -73,6 +73,14 @@ export interface SecretMeta {
   last_used: string;
 }
 
+/** Preferences the host saves and restores between launches. */
+export interface AppPreferences {
+  dark: boolean;
+  reduceMotion: boolean;
+  fullWidth: boolean;
+  showCounters: boolean;
+}
+
 /**
  * Injected by the host app (Tauri desktop, Web preview, or Storybook).
  * Keeps @kernbook/ui completely free of @tauri-apps/api.
@@ -106,6 +114,9 @@ export interface KernbookTransport {
 
   /** Returns the written path, or null when the user cancels the save dialog. */
   exportRedactedDoctorReport(): Promise<string | null>;
+
+  getPreferences(): Promise<AppPreferences>;
+  setPreferences(prefs: AppPreferences): Promise<void>;
 
   // Execution
   executeCell(

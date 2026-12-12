@@ -104,12 +104,21 @@ function KernbookShell() {
     reduceMotion: false,
     fullWidth: false,
     showCounters: true,
-    prewarmCrates: true,
-    craneliftNightly: false,
-    cleanGitDiffs: true,
-    keymap: "macos",
-    defaultFormat: "md",
   });
+  // The shortcut handler outlives renders, so it reads the latest preferences through a ref.
+  const prefsRef = useRef(prefs);
+  const updatePrefs = useCallback(
+    (patch: Partial<AppPreferences>) => {
+      const next = { ...prefsRef.current, ...patch };
+      prefsRef.current = next;
+      setPrefs(next);
+      transport
+        .setPreferences(next)
+        .catch((err) => toast.error(`Could not save preferences: ${String(err)}`));
+    },
+    [transport],
+  );
+  const toggleDark = useCallback(() => updatePrefs({ dark: !prefsRef.current.dark }), [updatePrefs]);
 
   const refreshFiles = useCallback(
     () => transport.listWorkspaceFiles().then(setFiles, () => setFiles([])),
@@ -148,8 +157,19 @@ function KernbookShell() {
   }, [transport]);
 
   useEffect(() => {
+    transport.getPreferences().then(
+      (saved) => {
+        prefsRef.current = saved;
+        setPrefs(saved);
+      },
+      () => {},
+    );
+  }, [transport]);
+
+  useEffect(() => {
     document.documentElement.classList.toggle("dark", prefs.dark);
-  }, [prefs.dark]);
+    document.documentElement.classList.toggle("reduce-motion", prefs.reduceMotion);
+  }, [prefs.dark, prefs.reduceMotion]);
 
   const showOpened = (opened: NotebookDocument) => {
     syncCrates(opened.crates).catch((err) => toast.error(String(err)));
@@ -273,7 +293,7 @@ function KernbookShell() {
       const key = e.key.toLowerCase();
       if (key === "k") setPaletteOpen((v) => !v);
       else if (e.key === ",") setRoute("settings");
-      else if (key === "l" && e.shiftKey) setPrefs((p) => ({ ...p, dark: !p.dark }));
+      else if (key === "l" && e.shiftKey) toggleDark();
       else if (key === "s") void save(e.shiftKey);
       else if (key === "n") newNotebookRef.current();
       else if (e.key === ".") interrupt();
@@ -283,7 +303,7 @@ function KernbookShell() {
     // Capture phase: the editor must never swallow ⌘S.
     window.addEventListener("keydown", onKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
-  }, [interrupt, save]);
+  }, [interrupt, save, toggleDark]);
 
   // Closing the window with unsaved edits asks first; the host only closes after `quitApp`.
   const [quitAsk, setQuitAsk] = useState(false);
@@ -484,7 +504,7 @@ function KernbookShell() {
 
           <button
             type="button"
-            onClick={() => setPrefs((p) => ({ ...p, dark: !p.dark }))}
+            onClick={toggleDark}
             aria-label="Toggle Light and Dark mode"
             className="w-7 h-7 rounded-[6px] inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors"
           >
@@ -659,7 +679,7 @@ function KernbookShell() {
           {view === "settings" && (
             <SettingsView
               prefs={prefs}
-              onUpdate={(patch) => setPrefs((p) => ({ ...p, ...patch }))}
+              onUpdate={updatePrefs}
               trusted={trusted}
               onToggleTrust={(next) => void handleToggleTrust(next)}
             />
@@ -707,9 +727,7 @@ function KernbookShell() {
         </span>
         <div className="flex items-center gap-4">
           <span className="font-mono text-on-surface-muted">UTF-8</span>
-          <span className="text-on-surface-muted">
-            {prefs.defaultFormat === "md" ? "Markdown (.md)" : "Jupyter (.ipynb)"}
-          </span>
+          <span className="text-on-surface-muted">Markdown (.md)</span>
         </div>
       </footer>
 
@@ -773,7 +791,7 @@ function KernbookShell() {
         onNewNotebook={newNotebook}
         onSave={() => (doc ? void save() : toast.info("Open a notebook first"))}
         onSaveAs={() => (doc ? void save(true) : toast.info("Open a notebook first"))}
-        onToggleTheme={() => setPrefs((p) => ({ ...p, dark: !p.dark }))}
+        onToggleTheme={toggleDark}
         onRunAll={() => (view === "notebook" ? void runAll() : toast.info("Open a notebook first"))}
         onInterrupt={interrupt}
       />

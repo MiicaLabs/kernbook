@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
-import type { KernbookTransport, NotebookDocument, SecretMeta } from "../ports";
+import type { AppPreferences, KernbookTransport, NotebookDocument, SecretMeta } from "../ports";
 
 const MOCK_DOC: NotebookDocument = {
   path: "/Users/demo/notebooks/http-latency.md",
@@ -16,6 +16,12 @@ const mockSecrets = new Map<string, { meta: SecretMeta; value: string }>();
 
 let mockKernel: string | null = null;
 let mockTrusted = false;
+let mockPrefs: AppPreferences = {
+  dark: false,
+  reduceMotion: false,
+  fullWidth: false,
+  showCounters: true,
+};
 
 export const mockTransport: KernbookTransport = {
   discoverKernels: async () => [
@@ -101,6 +107,8 @@ export const mockTransport: KernbookTransport = {
   revealSecret: async (scope, key) => mockSecrets.get(`${scope}/${key}`)?.value ?? "",
   deleteSecret: async (scope, key) => void mockSecrets.delete(`${scope}/${key}`),
   exportRedactedDoctorReport: async () => null,
+  getPreferences: async () => mockPrefs,
+  setPreferences: async (prefs) => void (mockPrefs = prefs),
   executeCell: async (_kernelName, _code, onEvent) => {
     onEvent({ type: "status", status: "busy" });
     await new Promise((r) => setTimeout(r, 250));

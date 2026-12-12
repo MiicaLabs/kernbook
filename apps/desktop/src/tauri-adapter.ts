@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
+  AppPreferences,
   DoctorCheck,
   ExecutionEvent,
   KernbookTransport,
@@ -60,6 +61,8 @@ export const tauriTransport: KernbookTransport = {
     });
     return destPath ? invoke<string>("cmd_export_doctor_report", { destPath }) : null;
   },
+  getPreferences: () => invoke<AppPreferences>("cmd_get_preferences"),
+  setPreferences: (prefs) => invoke("cmd_set_preferences", { prefs }),
   executeCell: async (kernelName, code, onEvent) => {
     const channel = new Channel<ExecutionEvent>();
     channel.onmessage = onEvent;

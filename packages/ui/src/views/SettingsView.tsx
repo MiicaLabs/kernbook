@@ -1,17 +1,8 @@
 import { useState } from "react";
 import { Switch } from "../primitives/switch";
+import type { AppPreferences } from "../ports";
 
-export interface AppPreferences {
-  dark: boolean;
-  reduceMotion: boolean;
-  fullWidth: boolean;
-  showCounters: boolean;
-  prewarmCrates: boolean;
-  craneliftNightly: boolean;
-  cleanGitDiffs: boolean;
-  keymap: "macos" | "vim" | "emacs";
-  defaultFormat: "md" | "ipynb";
-}
+export type { AppPreferences };
 
 export function SettingsView({
   prefs,
@@ -28,9 +19,7 @@ export function SettingsView({
 
   const categories = [
     { id: "general", label: "General & Appearance" },
-    { id: "editor", label: "Editor & Keymaps" },
-    { id: "rust-cargo", label: "Rust & Cargo" },
-    { id: "notebooks-git", label: "Notebooks & Git" },
+    { id: "editor", label: "Editor" },
     { id: "trust", label: "Workspace Trust" },
   ];
 
@@ -97,83 +86,13 @@ export function SettingsView({
           className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-3"
         >
           <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
-            Editor &amp; Typography
+            Editor
           </h2>
 
-          <SettingRow label="Keymap">
-            <div className="inline-flex p-0.5 rounded-full bg-surface-inset border border-divider gap-0.5">
-              {(["macos", "vim", "emacs"] as const).map((km) => (
-                <SegmentBtn
-                  key={km}
-                  active={prefs.keymap === km}
-                  onClick={() => onUpdate({ keymap: km })}
-                >
-                  {km === "macos" ? "Default macOS" : km === "vim" ? "Vim" : "Emacs"}
-                </SegmentBtn>
-              ))}
-            </div>
-          </SettingRow>
-
-          <SettingRow label="Show Execution Counters [1]" divider>
+          <SettingRow label="Show Execution Counters [1]">
             <Switch
               checked={prefs.showCounters}
               onCheckedChange={(showCounters) => onUpdate({ showCounters })}
-            />
-          </SettingRow>
-        </section>
-
-        <section
-          id="rust-cargo"
-          className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-3"
-        >
-          <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
-            Rust &amp; Cargo
-          </h2>
-
-          <SettingRow label="Pre-warm Crates on Add">
-            <Switch
-              checked={prefs.prewarmCrates}
-              onCheckedChange={(prewarmCrates) => onUpdate({ prewarmCrates })}
-            />
-          </SettingRow>
-
-          <SettingRow label="Use Nightly + Cranelift Codegen" divider>
-            <Switch
-              checked={prefs.craneliftNightly}
-              onCheckedChange={(craneliftNightly) => onUpdate({ craneliftNightly })}
-            />
-          </SettingRow>
-        </section>
-
-        <section
-          id="notebooks-git"
-          className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-3"
-        >
-          <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
-            Notebooks &amp; Git
-          </h2>
-
-          <SettingRow label="Default format">
-            <div className="inline-flex p-0.5 rounded-full bg-surface-inset border border-divider gap-0.5">
-              <SegmentBtn
-                active={prefs.defaultFormat === "md"}
-                onClick={() => onUpdate({ defaultFormat: "md" })}
-              >
-                Markdown (.md)
-              </SegmentBtn>
-              <SegmentBtn
-                active={prefs.defaultFormat === "ipynb"}
-                onClick={() => onUpdate({ defaultFormat: "ipynb" })}
-              >
-                Jupyter (.ipynb)
-              </SegmentBtn>
-            </div>
-          </SettingRow>
-
-          <SettingRow label="Keep outputs out of .md (cache in SQLite) — Clean Git Diffs" divider>
-            <Switch
-              checked={prefs.cleanGitDiffs}
-              onCheckedChange={(cleanGitDiffs) => onUpdate({ cleanGitDiffs })}
             />
           </SettingRow>
         </section>

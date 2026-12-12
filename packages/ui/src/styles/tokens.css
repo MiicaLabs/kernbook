@@ -151,6 +151,16 @@ html.dark {
   .kernel-breathe { animation: none !important; }
 }
 
+/* The Reduce Motion setting; the media query above covers the OS-level preference. */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
 body {
   background: var(--qs-surface);
   color: var(--qs-on-surface);
