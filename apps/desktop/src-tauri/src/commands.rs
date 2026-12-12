@@ -1,6 +1,7 @@
 use kernbook_core::markdown::{parse_markdown_notebook, serialize_markdown_notebook};
 use kernbook_core::{DoctorCheck, ExecutionEvent, KernelDescriptor, NotebookDocument, SecretMeta};
 use kernbook_runtime::session::Session;
+use kernbook_runtime::setup::SetupEvent;
 use kernbook_storage::db::DbWriter;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -8,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::State;
 use tauri::ipc::Channel;
+use tokio::sync::Notify;
 
 pub struct AppState {
     pub db: DbWriter,
@@ -17,6 +19,8 @@ pub struct AppState {
     pub active_session: tokio::sync::Mutex<Option<Arc<Session>>>,
     /// Whether cells may run; mirrors the UI's Restricted Mode.
     pub trusted: AtomicBool,
+    /// Cancel handle of the Auto-Configure run in progress; `Some` while one runs.
+    pub setup_cancel: Mutex<Option<Arc<Notify>>>,
 }
 
 impl AppState {
@@ -63,10 +67,6 @@ fn is_markdown(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "md")
 }
 
-fn kernels_dir() -> Option<PathBuf> {
-    Some(Path::new(&std::env::var_os("HOME")?).join("Library/Jupyter/kernels"))
-}
-
 /// Returns the running session for `name`; starts it, stopping any other kernel, when needed.
 async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, String> {
     let mut slot = state.active_session.lock().await;
@@ -79,7 +79,7 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
     if let Some(old) = slot.take() {
         old.stop().await;
     }
-    let spec = kernels_dir()
+    let spec = kernbook_runtime::kernels::default_dir()
         .and_then(|dir| kernbook_runtime::kernels::spec_dir(&dir, name))
         .ok_or_else(|| format!("kernel '{name}' is not installed in ~/Library/Jupyter/kernels"))?;
     let session = Arc::new(
@@ -106,7 +106,7 @@ pub async fn cmd_run_doctor() -> Vec<DoctorCheck> {
 
 #[tauri::command]
 pub fn cmd_discover_kernels() -> Vec<KernelDescriptor> {
-    kernels_dir()
+    kernbook_runtime::kernels::default_dir()
         .map(|dir| kernbook_runtime::kernels::discover_kernels(&dir))
         .unwrap_or_default()
 }
@@ -368,6 +368,38 @@ pub async fn cmd_export_doctor_report(dest_path: String) -> Result<String, Strin
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
     Ok(dest_path)
+}
+
+/// Runs the whitelisted setup `steps` and streams their output over `on_event`. One run at a time.
+#[tauri::command]
+pub async fn cmd_auto_configure(
+    state: State<'_, AppState>,
+    steps: Vec<String>,
+    on_event: Channel<SetupEvent>,
+) -> Result<(), String> {
+    let cancel = Arc::new(Notify::new());
+    {
+        let mut slot = state.setup_cancel.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.is_some() {
+            return Err("auto-configure is already running".into());
+        }
+        *slot = Some(cancel.clone());
+    }
+    let result = kernbook_runtime::setup::run_steps(&steps, &cancel, |event| {
+        // A closed channel means the webview went away; the run still finishes.
+        on_event.send(event).unwrap_or_default();
+    })
+    .await;
+    *state.setup_cancel.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    result.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn cmd_cancel_auto_configure(state: State<'_, AppState>) {
+    let slot = state.setup_cancel.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(cancel) = slot.as_ref() {
+        cancel.notify_one();
+    }
 }
 
 /// Runs `code` on the `kernel_name` kernel, starting it on first use, and streams its events over `on_event`.

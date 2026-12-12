@@ -23,6 +23,7 @@ pub fn run() {
                 workspace_dir: Mutex::new(workspace_dir),
                 active_session: tokio::sync::Mutex::new(None),
                 trusted: AtomicBool::new(true),
+                setup_cancel: Mutex::new(None),
             });
             Ok(())
         })
@@ -46,6 +47,8 @@ pub fn run() {
             commands::cmd_stop_kernel,
             commands::cmd_interrupt_kernel,
             commands::cmd_trust_workspace,
+            commands::cmd_auto_configure,
+            commands::cmd_cancel_auto_configure,
         ])
         .build(tauri::generate_context!())
         .expect("error while building kernbook")
