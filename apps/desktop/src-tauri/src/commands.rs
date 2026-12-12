@@ -120,9 +120,8 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
     if let Some(old) = slot.take() {
         old.stop().await;
     }
-    let spec = kernbook_runtime::kernels::default_dir()
-        .and_then(|dir| kernbook_runtime::kernels::spec_dir(&dir, name))
-        .ok_or_else(|| format!("kernel '{name}' is not installed in ~/Library/Jupyter/kernels"))?;
+    let spec = kernbook_runtime::kernels::spec_dir(&kernbook_runtime::kernels::search_dirs(), name)
+        .ok_or_else(|| format!("kernel '{name}' is not installed in any Jupyter kernels folder"))?;
     let session = Arc::new(
         Session::start(name, &spec)
             .await
@@ -201,9 +200,7 @@ pub async fn cmd_run_doctor() -> Vec<DoctorCheck> {
 
 #[tauri::command]
 pub fn cmd_discover_kernels() -> Vec<KernelDescriptor> {
-    kernbook_runtime::kernels::default_dir()
-        .map(|dir| kernbook_runtime::kernels::discover_kernels(&dir))
-        .unwrap_or_default()
+    kernbook_runtime::kernels::discover_kernels(&kernbook_runtime::kernels::search_dirs())
 }
 
 #[tauri::command]

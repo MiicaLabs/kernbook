@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use kernbook_core::{CheckSeverity, DoctorCheck};
 use tokio::process::Command;
 
-use crate::kernels::{default_dir, discover_kernels};
+use crate::kernels::{discover_kernels, search_dirs};
 use crate::setup::{find_tool, is_executable};
 
 pub async fn run_environment_checks() -> Vec<DoctorCheck> {
@@ -57,7 +57,7 @@ pub async fn run_environment_checks() -> Vec<DoctorCheck> {
 
     // 3. evcxr_jupyter: it has no `--version`, so look at the registered kernelspec and the binary.
     checks.push(evcxr_check(
-        default_dir().and_then(|dir| registered_binary(&dir)),
+        registered_binary(&search_dirs()),
         find_tool("evcxr_jupyter"),
     ));
 
@@ -85,8 +85,8 @@ pub async fn run_environment_checks() -> Vec<DoctorCheck> {
 }
 
 /// Binary named by the Rust kernelspec's `argv[0]`, when the kernelspec exists and the binary runs.
-fn registered_binary(kernels_dir: &Path) -> Option<PathBuf> {
-    let kernel = discover_kernels(kernels_dir)
+fn registered_binary(kernel_dirs: &[PathBuf]) -> Option<PathBuf> {
+    let kernel = discover_kernels(kernel_dirs)
         .into_iter()
         .find(|k| k.language == "rust")?;
     let spec: serde_json::Value = serde_json::from_slice(
@@ -174,10 +174,10 @@ mod tests {
             std::fs::write(spec.join("kernel.json"), json).unwrap_or_default();
         };
         write("/bin/sh");
-        let working = registered_binary(&dir);
+        let working = registered_binary(std::slice::from_ref(&dir));
         write("/nonexistent/evcxr_jupyter");
-        let broken = registered_binary(&dir);
-        let empty = registered_binary(&dir.join("none"));
+        let broken = registered_binary(std::slice::from_ref(&dir));
+        let empty = registered_binary(&[dir.join("none")]);
         std::fs::remove_dir_all(&dir).unwrap_or_default();
         assert_eq!(working, Some(PathBuf::from("/bin/sh")));
         assert!(broken.is_none());

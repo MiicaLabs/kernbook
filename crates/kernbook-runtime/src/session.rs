@@ -391,8 +391,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs a Rust Jupyter kernel"]
     async fn runs_and_interrupts_cells_on_the_rust_kernel() {
-        let dir = Path::new(&std::env::var("HOME").unwrap()).join("Library/Jupyter/kernels");
-        let spec = crate::kernels::spec_dir(&dir, "rust").unwrap();
+        let spec = crate::kernels::spec_dir(&crate::kernels::search_dirs(), "rust").unwrap();
         let session = Session::start("rust", &spec).await.unwrap();
         let mut events = Vec::new();
         session.execute("1 + 1", |e| events.push(e)).await.unwrap();
