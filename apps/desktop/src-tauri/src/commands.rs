@@ -36,9 +36,9 @@ pub struct AppState {
     pub loaded_deps: Mutex<Vec<String>>,
     /// The running kernel was started with secrets in its environment.
     pub kernel_has_secrets: AtomicBool,
-    /// A secret changed since the running kernel took its environment: the kernel still holds the old value,
-    /// which no cache filter can know, so its runs are not cached until it restarts.
-    pub secrets_stale: AtomicBool,
+    /// The values injected into the running kernel's environment, kept (wiped on drop) to filter its outputs
+    /// even after a secret is edited, deleted or becomes unreadable. Empty while no kernel runs.
+    pub kernel_secret_values: Mutex<Vec<Zeroizing<String>>>,
 }
 
 impl AppState {
@@ -238,11 +238,9 @@ fn recent_entry(recent: RecentNotebook, home: &str) -> RecentNotebookEntry {
 }
 
 /// Drops the cached outputs a changed or deleted secret may have leaked into: every notebook for a
-/// `Global` secret, those under the open folder for a `Workspace` one. A running kernel keeps the old value.
+/// `Global` secret, those under the open folder for a `Workspace` one. A running kernel keeps the old value,
+/// which `kernel_secret_values` still filters.
 async fn purge_after_secret_change(state: &AppState, scope: &str) -> Result<(), String> {
-    if state.kernel_has_secrets.load(Ordering::Relaxed) {
-        state.secrets_stale.store(true, Ordering::Relaxed);
-    }
     let prefix = match (scope, state.workspace()) {
         ("Global", _) => None,
         (_, Some(dir)) => Some(format!("{}/", dir.display())),
@@ -304,6 +302,35 @@ async fn kernel_secrets(state: &AppState) -> Vec<KernelSecret> {
     .unwrap_or_default()
 }
 
+/// What a run's output must not carry: the values the running kernel started with plus every secret now
+/// stored. None when one of the stored ones cannot be read, so that nothing is cached on a partial list.
+async fn output_secret_values(state: &AppState) -> Option<Vec<Zeroizing<String>>> {
+    let trusted = state.trusted.load(Ordering::Relaxed);
+    let workspace = state.workspace_secret_scope();
+    let rows = state
+        .db
+        .secret_rows(workspace.as_deref())
+        .await
+        .inspect_err(|e| tracing::warn!("could not list secrets: {e}"))
+        .ok()?;
+    let mut values = tokio::task::spawn_blocking(move || {
+        secrets::active_secret_values(trusted, &rows, secrets::get_secret_for_runtime)
+    })
+    .await
+    .ok()?
+    .inspect_err(|e| tracing::warn!("{e}"))
+    .ok()?;
+    values.extend(
+        state
+            .kernel_secret_values
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .cloned(),
+    );
+    Some(values)
+}
+
 /// Returns the running session for `name`; starts it, stopping any other kernel, when needed.
 async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, String> {
     let mut slot = state.active_session.lock().await;
@@ -317,7 +344,11 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
         old.stop().await;
     }
     state.kernel_has_secrets.store(false, Ordering::Relaxed);
-    state.secrets_stale.store(false, Ordering::Relaxed);
+    state
+        .kernel_secret_values
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
     let spec = kernbook_runtime::kernels::spec_dir(&kernbook_runtime::kernels::search_dirs(), name)
         .ok_or_else(|| format!("kernel '{name}' is not installed in any Jupyter kernels folder"))?;
     let secrets = kernel_secrets(state).await;
@@ -332,11 +363,16 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
         .iter()
         .map(|s| (s.scope.clone(), s.key.clone()))
         .collect();
+    let injected: Vec<_> = secrets.iter().map(|s| s.value.clone()).collect();
     drop(secrets);
     let session = Arc::new(started.map_err(|e| e.to_string())?);
     state
         .kernel_has_secrets
         .store(!used.is_empty(), Ordering::Relaxed);
+    *state
+        .kernel_secret_values
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = injected;
     if let Err(e) = state.db.mark_secrets_used(used, unix_now()).await {
         tracing::warn!("could not record the secrets' last use: {e}");
     }
@@ -402,6 +438,11 @@ async fn load_deps(state: &AppState, session: &Session) -> Result<(), String> {
 pub async fn stop_active_session(state: &AppState) {
     let old = state.active_session.lock().await.take();
     state.kernel_has_secrets.store(false, Ordering::Relaxed);
+    state
+        .kernel_secret_values
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
     if let Some(session) = old {
         session.stop().await;
     }
@@ -865,23 +906,16 @@ pub async fn cmd_execute_cell(
     if let (Some(key), Some(index)) = (notebook_path.as_deref().and_then(canonical), cell_index) {
         match cache_row(index, &code, &events) {
             Ok(row) => {
-                let secrets = kernel_secrets(&state).await;
-                let values: Vec<&str> = secrets.iter().map(|s| s.value.as_str()).collect();
-                // No cache when a kernel holds secrets that cannot be read back or changed since it started.
-                let unsure = state.secrets_stale.load(Ordering::Relaxed)
-                    || (state.kernel_has_secrets.load(Ordering::Relaxed) && values.is_empty());
-                let stored = if unsure {
-                    state
-                        .db
-                        .clear_cell_output(&key, row.cell_index)
-                        .await
-                        .map(|()| false)
-                } else {
-                    state
-                        .db
-                        .put_cell_output_unless_secret(&key, row, &values)
-                        .await
-                };
+                // None (a secret could not be read) leaves the run uncached.
+                let secrets = output_secret_values(&state).await;
+                let values: Option<Vec<&str>> = secrets
+                    .as_ref()
+                    .map(|s| s.iter().map(|v| v.as_str()).collect());
+                let stored = state
+                    .db
+                    .put_cell_output_unless_secret(&key, row, values.as_deref())
+                    .await;
+                drop(values);
                 drop(secrets);
                 if let Err(e) = stored {
                     tracing::warn!("could not cache the cell output: {e}");

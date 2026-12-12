@@ -125,14 +125,16 @@ impl DbWriter {
     }
 
     /// Like `put_cell_output`, but a run that leaks one of `secrets` is not cached, and the cell's previous run goes too.
+    /// `None` means the secrets could not all be read: nothing can be ruled out, so the run is not cached either.
     /// Returns whether the run was kept.
     pub async fn put_cell_output_unless_secret(
         &self,
         notebook: &str,
         output: CachedOutput,
-        secrets: &[&str],
+        secrets: Option<&[&str]>,
     ) -> Result<bool, String> {
-        if leaks_secret(&output.events_json, secrets.iter().copied()) {
+        let leaks = secrets.is_none_or(|s| leaks_secret(&output.events_json, s.iter().copied()));
+        if leaks {
             self.clear_cell_output(notebook, output.cell_index).await?;
             return Ok(false);
         }
@@ -369,7 +371,11 @@ mod tests {
         let leaking = r#"[{"type":"stream","stream":"stdout","text":"Ok(\"s3cr3t-value\")"}]"#;
         db.put_cell_output("/w/n.md", output(0, "a", "[]")).await?;
         let kept = db
-            .put_cell_output_unless_secret("/w/n.md", output(0, "a", leaking), &["s3cr3t-value"])
+            .put_cell_output_unless_secret(
+                "/w/n.md",
+                output(0, "a", leaking),
+                Some(&["s3cr3t-value"]),
+            )
             .await?;
         assert!(!kept);
         // The earlier run is dropped too, and the database file holds the value nowhere.
@@ -379,10 +385,50 @@ mod tests {
 
         // A clean run is cached; once the secret changes, the purge leaves nothing to read back.
         assert!(
-            db.put_cell_output_unless_secret("/w/n.md", output(0, "a", "[]"), &["s3cr3t-value"])
-                .await?
+            db.put_cell_output_unless_secret(
+                "/w/n.md",
+                output(0, "a", "[]"),
+                Some(&["s3cr3t-value"])
+            )
+            .await?
         );
         db.clear_outputs_under(Some("/w/")).await?;
+        assert!(db.notebook_outputs("/w/n.md").await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn unreadable_secrets_or_encoded_copies_keep_a_run_out_of_the_cache() -> Result<(), String>
+    {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let db = open(&dir)?;
+        let clean = r#"[{"type":"stream","stream":"stdout","text":"hello"}]"#;
+        // Some secret could not be read: even a harmless run is not stored, and the old one goes.
+        db.put_cell_output("/w/n.md", output(0, "a", "[]")).await?;
+        assert!(
+            !db.put_cell_output_unless_secret("/w/n.md", output(0, "a", clean), None)
+                .await?
+        );
+        assert!(db.notebook_outputs("/w/n.md").await?.is_empty());
+
+        for (text, i) in [
+            "czNjcjN0LXZhbHVlLzk=",
+            "czNjcjN0LXZhbHVlLzk",
+            "s3cr3t-value%2F9",
+        ]
+        .into_iter()
+        .zip(0_i64..)
+        {
+            let run = format!(r#"[{{"type":"stream","stream":"stdout","text":"{text}"}}]"#);
+            let stored = db
+                .put_cell_output_unless_secret(
+                    "/w/n.md",
+                    output(i, "a", &run),
+                    Some(&["s3cr3t-value/9"]),
+                )
+                .await?;
+            assert!(!stored, "{text}");
+        }
         assert!(db.notebook_outputs("/w/n.md").await?.is_empty());
         Ok(())
     }

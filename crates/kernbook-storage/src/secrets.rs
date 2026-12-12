@@ -96,6 +96,25 @@ pub fn kernel_secrets(
     by_name.into_values().collect()
 }
 
+/// The value of every one of `rows` (the secrets visible to the open folder), to look for in a run's
+/// output. All or nothing: if the Keychain cannot return one of them, or `trusted` is false, it is an
+/// error, since a partial list would let that secret's value into the cache.
+pub fn active_secret_values(
+    trusted: bool,
+    rows: &[SecretRow],
+    fetch: impl Fn(&str, &str) -> Result<Zeroizing<String>, String>,
+) -> Result<Vec<Zeroizing<String>>, String> {
+    if !trusted {
+        return Err("workspace is in Restricted Mode".into());
+    }
+    rows.iter()
+        .map(|row| {
+            fetch(&row.scope, &row.key)
+                .map_err(|e| format!("could not read the secret {}: {e}", row.key))
+        })
+        .collect()
+}
+
 impl DbWriter {
     /// The secrets visible to a folder: every `Global` one, and those of `workspace` (its `workspace_scope`).
     pub async fn secret_rows(&self, workspace: Option<&str>) -> Result<Vec<SecretRow>, String> {
@@ -218,6 +237,26 @@ mod tests {
             }
         });
         assert_eq!(pairs(got), [("OK".into(), "Global:OK".into())]);
+    }
+
+    #[test]
+    fn one_unreadable_secret_fails_the_whole_list() {
+        let rows = [row(GLOBAL, "OK"), row(GLOBAL, "GONE"), row("w", "BAD=NAME")];
+        let fetch = |s: &str, k: &str| {
+            if k == "GONE" {
+                Err("not found".into())
+            } else {
+                fake_keychain(s, k)
+            }
+        };
+        assert!(active_secret_values(true, &rows, fetch).is_err());
+        // Even an entry kernel_secrets would skip counts: its value could still reach an output.
+        let readable = [row(GLOBAL, "OK"), row("w", "BAD=NAME")];
+        assert_eq!(
+            active_secret_values(true, &readable, fetch).map(|v| v.len()),
+            Ok(2)
+        );
+        assert!(active_secret_values(false, &rows[..1], fake_keychain).is_err());
     }
 
     #[tokio::test]
