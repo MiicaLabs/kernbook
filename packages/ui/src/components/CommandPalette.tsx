@@ -72,7 +72,7 @@ export function CommandPalette({
           </CommandItem>
         </CommandGroup>
 
-        <CommandGroup heading="Workspace & Rust">
+        <CommandGroup heading="Workspace">
           <CommandItem onSelect={() => runAndClose(onNewNotebook)}>
             <FilePlus2 className="w-4 h-4 mr-2" />
             <span>New Notebook</span>

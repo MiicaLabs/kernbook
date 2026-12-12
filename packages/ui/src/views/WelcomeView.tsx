@@ -23,15 +23,15 @@ export function WelcomeView({
             Start thinking in code.
           </h1>
           <p className="text-[14px] text-on-surface-variant">
-            Plain Markdown files on your Mac. Instant Rust, Python, and SQL.
+            Plain Markdown notebooks on your Mac. Run Rust and Python, with more languages to come.
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full mt-2">
           <StarterCard
             icon={<FilePlus2 className="w-5 h-5 text-primary" />}
-            title="New Rust Notebook"
-            subtitle="EvCxR ready • Shared Cargo cache"
+            title="New Notebook"
+            subtitle="Rust or Python cells • Plain .md"
             onClick={onNewNotebook}
           />
           <StarterCard
@@ -43,7 +43,7 @@ export function WelcomeView({
         </div>
 
         <div className="mt-2 px-4 py-2 rounded-full bg-surface-inset border border-divider text-xs text-on-surface-variant flex items-center gap-2">
-          <span>Verify your macOS Rust &amp; ZeroMQ runtimes anytime.</span>
+          <span>Check your kernels and runtimes anytime.</span>
           <button
             type="button"
             onClick={onOpenDoctor}
