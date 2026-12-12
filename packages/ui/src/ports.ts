@@ -197,6 +197,11 @@ export interface KernbookTransport {
   /** Trusts or distrusts the current workspace folder for good; rejects when no folder is open. */
   setWorkspaceTrust(trusted: boolean, confirmBroad?: boolean): Promise<boolean>;
   /**
+   * Opens `welcome.md` in `~/Documents/Kernbook`, creating it when missing. With `trust`, the folder is trusted
+   * only if this call created it; a folder that already existed stays in Restricted Mode.
+   */
+  createStarterWorkspace(trust: boolean): Promise<OpenedNotebook>;
+  /**
    * Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel;
    * rejects with the kernel's error. Resolves to true when the kernel still holds removed crates and must restart.
    */

@@ -195,6 +195,14 @@ export const mockTransport: KernbookTransport = {
   resetSql: async () => void (mockSql = false),
   stopKernel: async () => void (mockKernel = null),
   setWorkspaceTrust: async (trusted) => (mockTrusted = trusted),
+  createStarterWorkspace: async (trust) => {
+    mockTrusted = trust;
+    return {
+      ...OPENED_DOC,
+      path: "/Users/demo/Documents/Kernbook/welcome.md",
+      cells: [{ kind: "markdown", id: "w1", source: "# Welcome to kernbook" }],
+    };
+  },
   syncCrates: async () => false,
   setCloseHandler: () => {},
   quitApp: async () => {},
