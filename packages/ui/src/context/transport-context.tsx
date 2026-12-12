@@ -1,0 +1,141 @@
+import { createContext, useContext, type ReactNode } from "react";
+import type { KernbookTransport, NotebookDocument, SecretMeta } from "../ports";
+
+const MOCK_DOC: NotebookDocument = {
+  path: "/Users/demo/notebooks/http-latency.md",
+  default_kernel: "rust",
+  crates: [{ name: "serde", version: "1.0", features: ["derive"] }],
+  cells: [
+    { kind: "markdown", id: "m1", source: "# HTTP Latency Benchmark" },
+    { kind: "code", id: "c1", language: "rust", source: "let x = 21 * 2;\nx", execution_count: null },
+  ],
+};
+
+// Browser preview only: secrets live in memory and vanish on reload.
+const mockSecrets = new Map<string, { meta: SecretMeta; value: string }>();
+
+let mockKernel: string | null = null;
+
+export const mockTransport: KernbookTransport = {
+  discoverKernels: async () => [
+    {
+      name: "rust",
+      display_name: "Rust",
+      language: "rust",
+      spec_dir: "/Users/macbook/Library/Jupyter/kernels/rust",
+    },
+    {
+      name: "python3",
+      display_name: "Python 3",
+      language: "python",
+      spec_dir: "/opt/homebrew/Cellar/jupyterlab/libexec/share/jupyter/kernels/python3",
+    },
+  ],
+  runDoctor: async () => [
+    {
+      id: "rustc",
+      title: "rustc 1.98.0",
+      detail: "/Users/macbook/.rustup/toolchains/stable-aarch64-apple-darwin",
+      badge: "Verified",
+      severity: "ok",
+    },
+    {
+      id: "rust-src",
+      title: "rust-src component",
+      detail: "Required for EvCxR & completions",
+      badge: "Installed",
+      severity: "ok",
+    },
+    {
+      id: "evcxr",
+      title: "evcxr_jupyter v0.23.0",
+      detail: "ZeroMQ handshake 34 ms",
+      badge: "Ready",
+      severity: "ok",
+    },
+    {
+      id: "xcode-clt",
+      title: "Xcode Command Line Tools",
+      detail: "Apple clang linker ready",
+      badge: "Verified",
+      severity: "ok",
+    },
+    {
+      id: "uv-venv",
+      title: "Python uv virtual environment",
+      detail: "No local .venv found in rust-experiments",
+      badge: "Optional Warning",
+      severity: "warning",
+      remediation_cmd: "uv venv",
+    },
+  ],
+  listWorkspaceFiles: async () => [{ name: "http-latency.md", path: MOCK_DOC.path, kind: "md" }],
+  openNotebookDialog: async () => MOCK_DOC,
+  loadNotebook: async () => MOCK_DOC,
+  saveNotebook: async () => {},
+  saveNotebookAs: async (doc) => doc.path || "/Users/demo/notebooks/untitled.md",
+  openFolderDialog: async () => null,
+  getRuntimeStatus: async () => ({
+    workspace_dir: "/Users/demo/notebooks",
+    rustc_version: "rustc (mock)",
+    active_kernel: mockKernel,
+    kernel_ready: mockKernel !== null,
+    cargo_cache_bytes: 0,
+  }),
+  cleanCargoCache: async () => 0,
+  listSecrets: async () => [...mockSecrets.values()].map((s) => s.meta),
+  saveSecret: async (scope, key, value) => {
+    const meta: SecretMeta = {
+      key: key.trim().toUpperCase(),
+      scope,
+      masked_hint: `••••••••••••${value.slice(-4)}`,
+      last_used: "Saved (mock)",
+    };
+    mockSecrets.set(`${scope}/${meta.key}`, { meta, value });
+    return meta;
+  },
+  revealSecret: async (scope, key) => mockSecrets.get(`${scope}/${key}`)?.value ?? "",
+  deleteSecret: async (scope, key) => void mockSecrets.delete(`${scope}/${key}`),
+  exportRedactedDoctorReport: async () => null,
+  executeCell: async (_kernelName, _code, onEvent) => {
+    onEvent({ type: "status", status: "busy" });
+    await new Promise((r) => setTimeout(r, 250));
+    onEvent({
+      type: "stream",
+      stream: "stdout",
+      text: "sampled 5 edge requests\n",
+    });
+    onEvent({
+      type: "execute_result",
+      execution_count: 1,
+      data: { "text/plain": "p50=13.5ms  avg=14.20ms" },
+    });
+    onEvent({ type: "status", status: "idle" });
+    onEvent({ type: "completed", duration_ms: 142 });
+  },
+  interruptKernel: async () => {},
+  startKernel: async (name) => void (mockKernel = name),
+  restartKernel: async () => {},
+  stopKernel: async () => void (mockKernel = null),
+  setWorkspaceTrust: async (trusted) => trusted,
+};
+
+const TransportContext = createContext<KernbookTransport>(mockTransport);
+
+export function TransportProvider({
+  transport,
+  children,
+}: {
+  transport: KernbookTransport;
+  children: ReactNode;
+}) {
+  return (
+    <TransportContext.Provider value={transport}>
+      {children}
+    </TransportContext.Provider>
+  );
+}
+
+export function useTransport(): KernbookTransport {
+  return useContext(TransportContext);
+}

@@ -1,0 +1,106 @@
+export type ExecutionEvent =
+  | { type: "status"; status: "starting" | "busy" | "idle" }
+  | { type: "stream"; stream: "stdout" | "stderr"; text: string }
+  | { type: "execute_result"; execution_count: number; data: Record<string, unknown> }
+  | { type: "display_data"; data: Record<string, unknown> }
+  | { type: "error"; ename: string; evalue: string; traceback: string[] }
+  | { type: "completed"; duration_ms: number };
+
+export interface KernelDescriptor {
+  name: string;
+  display_name: string;
+  language: string;
+  spec_dir: string;
+}
+
+export interface DoctorCheck {
+  id: string;
+  title: string;
+  detail: string;
+  badge: string;
+  severity: "ok" | "warning" | "error";
+  remediation_cmd?: string | null;
+}
+
+export type Cell =
+  | { kind: "markdown"; id: string; source: string }
+  | { kind: "code"; id: string; language: string; source: string; execution_count: number | null };
+
+export interface CrateDependency {
+  name: string;
+  version: string;
+  features: string[];
+}
+
+export interface NotebookDocument {
+  path: string;
+  default_kernel: string;
+  crates: CrateDependency[];
+  cells: Cell[];
+}
+
+export interface WorkspaceFile {
+  name: string;
+  path: string;
+  kind: "md" | "ipynb";
+}
+
+export interface RuntimeStatusSummary {
+  workspace_dir: string;
+  rustc_version: string | null;
+  active_kernel: string | null;
+  kernel_ready: boolean;
+  cargo_cache_bytes: number;
+}
+
+export type SecretScope = "Workspace" | "Global";
+
+export interface SecretMeta {
+  key: string;
+  scope: SecretScope;
+  masked_hint: string;
+  last_used: string;
+}
+
+/**
+ * Injected by the host app (Tauri desktop, Web preview, or Storybook).
+ * Keeps @kernbook/ui completely free of @tauri-apps/api.
+ */
+export interface KernbookTransport {
+  discoverKernels(): Promise<KernelDescriptor[]>;
+  runDoctor(): Promise<DoctorCheck[]>;
+
+  // Files & runtime status
+  listWorkspaceFiles(): Promise<WorkspaceFile[]>;
+  openNotebookDialog(): Promise<NotebookDocument | null>;
+  loadNotebook(path: string): Promise<NotebookDocument>;
+  saveNotebook(doc: NotebookDocument): Promise<void>;
+  /** Asks for a destination and saves `doc` there; returns the path, or null when the user cancels. */
+  saveNotebookAs(doc: NotebookDocument): Promise<string | null>;
+  /** Lets the user pick the folder listed in the sidebar; returns it, or null when cancelled. */
+  openFolderDialog(): Promise<string | null>;
+  getRuntimeStatus(): Promise<RuntimeStatusSummary>;
+  /** Returns the bytes freed. */
+  cleanCargoCache(): Promise<number>;
+
+  // Secrets (values live in the OS keychain, never in the notebook or the database)
+  listSecrets(): Promise<SecretMeta[]>;
+  saveSecret(scope: SecretScope, key: string, value: string): Promise<SecretMeta>;
+  revealSecret(scope: SecretScope, key: string): Promise<string>;
+  deleteSecret(scope: SecretScope, key: string): Promise<void>;
+
+  /** Returns the written path, or null when the user cancels the save dialog. */
+  exportRedactedDoctorReport(): Promise<string | null>;
+
+  // Execution
+  executeCell(
+    kernelName: string,
+    code: string,
+    onEvent: (event: ExecutionEvent) => void,
+  ): Promise<void>;
+  interruptKernel(): Promise<void>;
+  startKernel(name: string): Promise<void>;
+  restartKernel(): Promise<void>;
+  stopKernel(): Promise<void>;
+  setWorkspaceTrust(trusted: boolean): Promise<boolean>;
+}

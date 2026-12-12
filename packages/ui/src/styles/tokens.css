@@ -1,0 +1,158 @@
+@theme {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Quiet Studio semantic colors */
+  --color-surface: var(--qs-surface);
+  --color-surface-panel: var(--qs-surface-panel);
+  --color-surface-card: var(--qs-surface-card);
+  --color-surface-inset: var(--qs-surface-inset);
+  --color-surface-hover: var(--qs-surface-hover);
+  --color-divider: var(--qs-divider);
+  --color-outline: var(--qs-outline);
+  --color-on-surface: var(--qs-on-surface);
+  --color-on-surface-variant: var(--qs-on-surface-variant);
+  --color-on-surface-muted: var(--qs-on-surface-muted);
+  --color-primary: var(--qs-primary);
+  --color-on-primary: var(--qs-on-primary);
+  --color-primary-container: var(--qs-primary-container);
+  --color-on-primary-container: var(--qs-on-primary-container);
+  --color-emerald: var(--qs-emerald);
+  --color-emerald-container: var(--qs-emerald-container);
+  --color-on-emerald-container: var(--qs-on-emerald-container);
+  --color-amber: var(--qs-amber);
+  --color-amber-container: var(--qs-amber-container);
+  --color-on-amber-container: var(--qs-on-amber-container);
+  --color-terracotta: var(--qs-terracotta);
+  --color-terracotta-container: var(--qs-terracotta-container);
+  --color-on-terracotta-container: var(--qs-on-terracotta-container);
+  --color-sky: var(--qs-sky);
+  --color-sky-container: var(--qs-sky-container);
+  --color-on-sky-container: var(--qs-on-sky-container);
+  --color-error: var(--qs-error);
+  --color-error-container: var(--qs-error-container);
+  --color-on-error-container: var(--qs-on-error-container);
+
+  /* shadcn/ui semantic bridge */
+  --color-background: var(--qs-surface);
+  --color-foreground: var(--qs-on-surface);
+  --color-card: var(--qs-surface-card);
+  --color-card-foreground: var(--qs-on-surface);
+  --color-popover: var(--qs-surface-panel);
+  --color-popover-foreground: var(--qs-on-surface);
+  --color-primary-foreground: var(--qs-on-primary);
+  --color-secondary: var(--qs-surface-inset);
+  --color-secondary-foreground: var(--qs-on-surface);
+  --color-muted: var(--qs-surface-inset);
+  --color-muted-foreground: var(--qs-on-surface-muted);
+  --color-accent: var(--qs-surface-hover);
+  --color-accent-foreground: var(--qs-on-surface);
+  --color-destructive: var(--qs-error);
+  --color-border: var(--qs-divider);
+  --color-input: var(--qs-divider);
+  --color-ring: var(--qs-primary);
+  --radius-lg: 14px;
+  --radius-md: 10px;
+  --radius-sm: 6px;
+}
+
+:root {
+  --qs-surface: #F7F8FA;
+  --qs-surface-panel: #FFFFFF;
+  --qs-surface-card: #FFFFFF;
+  --qs-surface-inset: #F2F4F8;
+  --qs-surface-hover: #EEF1F6;
+  --qs-divider: #E3E7EE;
+  --qs-outline: #CBD2DF;
+  --qs-on-surface: #181C24;
+  --qs-on-surface-variant: #565E6E;
+  --qs-on-surface-muted: #646C7E;
+  --qs-primary: #1A73E8;
+  --qs-on-primary: #FFFFFF;
+  --qs-primary-container: #E8F0FE;
+  --qs-on-primary-container: #174EA6;
+  --qs-emerald: #0F9D68;
+  --qs-emerald-container: #E6F7F0;
+  --qs-on-emerald-container: #0A6E48;
+  --qs-amber: #B45309;
+  --qs-amber-container: #FEF3C7;
+  --qs-on-amber-container: #92400E;
+  --qs-terracotta: #C25135;
+  --qs-terracotta-container: #FCEAE5;
+  --qs-on-terracotta-container: #9E3B22;
+  --qs-sky: #1D6FD8;
+  --qs-sky-container: #E8F2FE;
+  --qs-on-sky-container: #1557B0;
+  --qs-error: #DC4C4C;
+  --qs-error-container: #FDECEC;
+  --qs-on-error-container: #B32626;
+  --qs-scrim: rgba(24, 28, 36, 0.22);
+  --qs-card-shadow: 0 1px 2px rgba(24, 28, 36, 0.04);
+  --qs-active-ring: 0 0 0 1.5px rgba(26, 115, 232, 0.5), 0 4px 20px -4px rgba(26, 115, 232, 0.14);
+}
+
+html.dark {
+  --qs-surface: #0E1014;
+  --qs-surface-panel: #15181E;
+  --qs-surface-card: #1A1E26;
+  --qs-surface-inset: #11141A;
+  --qs-surface-hover: #202530;
+  --qs-divider: #252A34;
+  --qs-outline: #424750;
+  --qs-on-surface: #E1E2EB;
+  --qs-on-surface-variant: #A7ABB6;
+  --qs-on-surface-muted: #8D919B;
+  --qs-primary: #8AB4F8;
+  --qs-on-primary: #001B3C;
+  --qs-primary-container: #114784;
+  --qs-on-primary-container: #D5E3FF;
+  --qs-emerald: #34D399;
+  --qs-emerald-container: #003825;
+  --qs-on-emerald-container: #68FCBF;
+  --qs-amber: #FBBF24;
+  --qs-amber-container: #1E1B14;
+  --qs-on-amber-container: #FFDF9F;
+  --qs-terracotta: #E07A5F;
+  --qs-terracotta-container: #5D1805;
+  --qs-on-terracotta-container: #FFDBD2;
+  --qs-sky: #60A5FA;
+  --qs-sky-container: #00315D;
+  --qs-on-sky-container: #D4E3FF;
+  --qs-error: #F87171;
+  --qs-error-container: #670211;
+  --qs-on-error-container: #FFDAD8;
+  --qs-scrim: rgba(0, 0, 0, 0.55);
+  --qs-card-shadow: none;
+  --qs-active-ring: 0 0 36px -8px rgba(138, 180, 248, 0.14), 0 0 0 1px rgba(138, 180, 248, 0.45);
+}
+
+.active-cell-glow { box-shadow: var(--qs-active-ring); }
+.cell-elevation { box-shadow: var(--qs-card-shadow); }
+
+@keyframes shimmerProgress {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.compiling-shimmer-bar {
+  height: 2px;
+  background: linear-gradient(90deg, rgba(26, 115, 232, 0.15) 0%, var(--qs-primary) 35%, var(--qs-amber) 65%, rgba(245, 158, 11, 0.15) 100%);
+  background-size: 200% 100%;
+  animation: shimmerProgress 2.2s ease-in-out infinite;
+}
+
+@keyframes breatheDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.92); }
+}
+.kernel-breathe { animation: breatheDot 2.8s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .compiling-shimmer-bar,
+  .kernel-breathe { animation: none !important; }
+}
+
+body {
+  background: var(--qs-surface);
+  color: var(--qs-on-surface);
+  font-family: var(--font-sans);
+}
