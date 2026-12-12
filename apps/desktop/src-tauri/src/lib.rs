@@ -62,7 +62,7 @@ pub fn run() {
                 crates: Mutex::new(Vec::new()),
                 loaded_deps: Mutex::new(Vec::new()),
                 kernel_has_secrets: AtomicBool::new(false),
-                secrets_stale: AtomicBool::new(false),
+                kernel_secret_values: Mutex::new(Vec::new()),
             };
             if let Some(dir) = workspace_dir {
                 tauri::async_runtime::block_on(state.set_workspace(dir));

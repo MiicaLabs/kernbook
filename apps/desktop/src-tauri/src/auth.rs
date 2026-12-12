@@ -113,6 +113,26 @@ mod tests {
         assert!(read.get());
     }
 
+    #[test]
+    fn every_non_success_reply_keeps_the_value_unread() {
+        let read = std::cell::Cell::new(0);
+        let fetch = || {
+            read.set(read.get() + 1);
+            Ok("v".to_string())
+        };
+        for (ok, error) in [
+            (false, None),
+            (false, Some((-1, "x".into()))),
+            (false, Some((-2, "x".into()))),
+            (false, Some((0, String::new()))),
+        ] {
+            assert!(reveal_after(|| reply_outcome(ok, error), fetch).is_err());
+        }
+        assert_eq!(read.get(), 0);
+        // A failing read after a successful check is still an error, never an empty value.
+        assert!(reveal_after(|| Ok(()), || Err::<String, _>("locked".into())).is_err());
+    }
+
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn without_macos_there_is_no_way_to_authenticate() {
