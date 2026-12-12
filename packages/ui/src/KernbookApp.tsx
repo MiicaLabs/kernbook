@@ -484,7 +484,9 @@ function KernbookShell() {
   // Without an open notebook the notebook route falls back to the welcome screen.
   const view: ActiveRoute = route === "notebook" && !doc ? "welcome" : route;
   const autoSteps = pendingFixSteps(checks);
-  const showInspector = view === "notebook" && rightOpen;
+  const isNotebook = view === "notebook";
+  const showInspector = isNotebook && rightOpen;
+  const crumb = isNotebook ? basename(doc?.path ?? "") || "untitled" : view === "welcome" ? "" : view;
   const workspaceName = basename(status?.workspace_dir ?? "") || "Workspace";
   const rustc = status?.rustc_version?.split(" ").slice(0, 2).join(" ") ?? "rustc not found";
 
@@ -517,24 +519,11 @@ function KernbookShell() {
             </span>
           </Button>
 
-          <span className="text-on-surface-muted text-xs">/</span>
-          {doc && view !== "notebook" ? (
+          {crumb && (
             <>
-              <Button
-                variant="ghost"
-                onClick={() => setRoute("notebook")}
-                className="h-auto min-w-0 justify-start p-0 text-xs font-medium text-on-surface-variant hover:bg-transparent hover:text-on-surface"
-                title="Back to the notebook"
-              >
-                <span className="truncate">{basename(doc.path) || "untitled"}</span>
-              </Button>
               <span className="text-on-surface-muted text-xs">/</span>
-              <span className="text-xs font-medium text-on-surface capitalize">{view}</span>
+              <span className="text-xs font-medium text-on-surface truncate capitalize">{crumb}</span>
             </>
-          ) : (
-            <span className="text-xs font-medium text-on-surface truncate capitalize">
-              {view === "notebook" && doc ? basename(doc.path) || "untitled" : view}
-            </span>
           )}
         </div>
 
@@ -551,6 +540,8 @@ function KernbookShell() {
         </Button>
 
         <div className="flex items-center gap-2 shrink-0">
+          {isNotebook && (
+            <>
           <Badge
             variant="outline"
             className="h-auto gap-2 border-divider bg-surface-inset px-3 py-1 tabular-nums text-on-surface"
@@ -598,7 +589,7 @@ function KernbookShell() {
           )}
 
           <Button
-            disabled={!trusted || view !== "notebook"}
+            disabled={!trusted}
             onClick={runningAll ? interrupt : () => void runAll()}
             className="h-auto rounded-full bg-primary px-3 py-1 text-xs text-on-primary hover:bg-primary hover:opacity-90"
           >
@@ -611,6 +602,8 @@ function KernbookShell() {
             )}
             <span>{runningAll ? "Stop" : "Run All"}</span>
           </Button>
+            </>
+          )}
 
           <Button
             variant="ghost"
@@ -622,6 +615,7 @@ function KernbookShell() {
             {prefs.dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </Button>
 
+          {isNotebook && (
           <Button
             variant="ghost"
             size="icon-sm"
@@ -631,6 +625,7 @@ function KernbookShell() {
           >
             <PanelRight className="w-4 h-4" />
           </Button>
+          )}
         </div>
       </header>
 
@@ -832,10 +827,12 @@ function KernbookShell() {
         <span className="font-mono text-on-surface-variant">
           {status?.active_kernel ? `Kernel: ${status.active_kernel}` : "No active kernel"}
         </span>
-        <div className="flex items-center gap-4">
-          <span className="font-mono text-on-surface-muted">UTF-8</span>
-          <span className="text-on-surface-muted">Markdown (.md)</span>
-        </div>
+        {isNotebook && (
+          <div className="flex items-center gap-4">
+            <span className="font-mono text-on-surface-muted">UTF-8</span>
+            <span className="text-on-surface-muted">Markdown (.md)</span>
+          </div>
+        )}
       </footer>
 
       <Dialog open={pendingDiscard !== null} onOpenChange={(open) => !open && setPendingDiscard(null)}>
