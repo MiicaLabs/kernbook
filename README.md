@@ -74,6 +74,8 @@ pnpm typecheck
 | Esc | Close the palette or a dialog |
 | ⌘Q or ⌘W | Quit: always asks first, and offers to save unsaved edits |
 
+⌘. interrupts the running cell without stopping the kernel. A Python kernel keeps its variables. The Rust (EvCxR) worker restarts after an interrupt, so Rust variables from earlier cells are lost; the cell output says so.
+
 Only a plain ⌘ chord (with ⇧ where listed) triggers a shortcut; ⌃ and ⌥ combinations are left to the system. The sidebar and the Inspector have no shortcut. Quitting through the Dock menu is not covered by the confirmation.
 
 ## Status and roadmap
@@ -90,7 +92,7 @@ Only a plain ⌘ chord (with ⇧ where listed) triggers a shortcut; ⌃ and ⌥ 
 - Workspace Trust is kept per folder in SQLite. Every folder starts in Restricted Mode (cells do not run) until you trust it. Without a saved folder the app opens on Welcome, never on `$HOME`.
 - Settings: theme, Reduce Motion, canvas width, execution counters and Workspace Trust. They are saved and restored at launch.
 - Doctor checks the environment, Auto-Configure repairs it, and secrets live in the Keychain.
-- The Inspector Variables tab lists the DuckDB tables and views (`N cols · M rows`, or `N cols · view`: a view is never queried), the Python variables (name, type, a `repr` cut at 120 characters; modules and imported functions or classes are left out) and the Rust variables (name and type only: a value is never evaluated). It refreshes after each successful run, after Reset SQL, Restart, Stop or a folder change, and with `Refresh`. A kernel that is running a cell is skipped, never interrupted, and listing does not count as a run.
+- The Inspector Variables tab lists the DuckDB tables and views (`N cols · M rows`, or `N cols · view`: a view is never queried), the Python variables (name, type, a `repr` cut at 120 characters, with any active secret value replaced by `[REDACTED]`; modules and imported functions or classes are left out) and the Rust variables (name and type only: a value is never evaluated). It refreshes after each successful run, after Reset SQL, Restart, Stop or a folder change, and with `Refresh`. A kernel that is running a cell is skipped, never interrupted, and listing does not count as a run.
 - A kernel started in a trusted workspace receives the Global secrets and those of its own folder as environment variables (a Workspace secret overrides a Global one of the same name; another folder's secrets are never listed or injected); Restricted Mode injects none, and revoking trust stops the kernel. Each secret shows when it was last injected. After a secret changes, restart the running kernel to apply it. Reveal asks for Touch ID or your Mac password and hides the value after 15 s.
 
 ### Roadmap

@@ -6,7 +6,7 @@ use kernbook_core::{
 use kernbook_runtime::session::Session;
 use kernbook_runtime::setup::SetupEvent;
 use kernbook_runtime::sql::SqlEngine;
-use kernbook_storage::cache::{CachedOutput, RecentNotebook, source_hash};
+use kernbook_storage::cache::{CachedOutput, REDACTED, RecentNotebook, redact, source_hash};
 use kernbook_storage::db::{DbWriter, Preferences};
 use kernbook_storage::secrets::{self, KernelSecret};
 use serde::Serialize;
@@ -1016,7 +1016,24 @@ pub async fn cmd_list_variables(state: State<'_, AppState>) -> Result<Vec<Variab
             Err(e) => tracing::warn!("could not list kernel variables: {e}"),
         }
     }
+    if variables.iter().any(|v| !v.value_preview.is_empty()) {
+        redact_previews(
+            &mut variables,
+            output_secret_values(&state).await.as_deref(),
+        );
+    }
     Ok(variables)
+}
+
+/// Keeps secret values out of the Variables panel. With `None` (a stored secret could not be read) every
+/// preview is hidden, as nothing can be checked.
+fn redact_previews(variables: &mut [VariableInfo], secrets: Option<&[Zeroizing<String>]>) {
+    for variable in variables.iter_mut().filter(|v| !v.value_preview.is_empty()) {
+        variable.value_preview = match secrets {
+            Some(values) => redact(&variable.value_preview, values.iter().map(|s| s.as_str())),
+            None => REDACTED.to_owned(),
+        };
+    }
 }
 
 /// Drops the SQL connection and its tables.
@@ -1136,6 +1153,36 @@ mod tests {
         ] {
             assert!(!is_broad_folder(Path::new(fine), Some(home)), "{fine}");
         }
+    }
+
+    #[test]
+    fn variable_previews_never_carry_an_active_secret() {
+        let var = |preview: &str| VariableInfo {
+            name: "v".into(),
+            var_type: "str".into(),
+            value_preview: preview.into(),
+            source: kernbook_core::VariableSource::Python,
+        };
+        let secret = vec![Zeroizing::new("pyval12345".to_owned())];
+        let mut vars = vec![
+            var("'pyval12345'"),
+            var("'cHl2YWwxMjM0NQ=='"),
+            var("'harmless'"),
+            var(""),
+        ];
+        redact_previews(&mut vars, Some(&secret));
+        assert_eq!(vars[0].value_preview, "'[REDACTED]'");
+        // Only whole Base64 quartets are matched, so a padded tail may remain; the body must not.
+        assert!(
+            vars[1].value_preview.contains(REDACTED) && !vars[1].value_preview.contains("cHl2YWwx")
+        );
+        assert_eq!(vars[2].value_preview, "'harmless'");
+        assert_eq!(vars[3].value_preview, "");
+
+        // A stored secret that cannot be read: nothing is shown, and empty previews stay empty.
+        redact_previews(&mut vars, None);
+        let previews: Vec<_> = vars.iter().map(|v| v.value_preview.as_str()).collect();
+        assert_eq!(previews, ["[REDACTED]", "[REDACTED]", "[REDACTED]", ""]);
     }
 
     #[test]

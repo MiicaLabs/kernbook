@@ -50,6 +50,24 @@ pub fn leaks_secret<'a>(events_json: &str, secrets: impl IntoIterator<Item = &'a
         })
 }
 
+/// What replaces a secret value in text shown to the user.
+pub const REDACTED: &str = "[REDACTED]";
+
+/// `text` with each of `secrets`, and each encoded form of it (see `variants`), replaced by `REDACTED`.
+/// Secrets shorter than `MIN_SECRET_LEN` are left alone, as in `leaks_secret`.
+pub fn redact<'a>(text: &str, secrets: impl IntoIterator<Item = &'a str>) -> String {
+    let mut needles: Vec<_> = secrets
+        .into_iter()
+        .filter(|secret| secret.len() >= MIN_SECRET_LEN)
+        .flat_map(variants)
+        .collect();
+    // Longest first, so a form that contains a shorter one is replaced whole.
+    needles.sort_by_key(|needle| std::cmp::Reverse(needle.len()));
+    needles.iter().fold(text.to_owned(), |text, needle| {
+        text.replace(needle.as_str(), REDACTED)
+    })
+}
+
 /// FNV-1a over `source`: tells whether a cell's code changed since its output was cached.
 /// Trailing whitespace is ignored, as saving and reopening a notebook can change it.
 pub fn source_hash(source: &str) -> String {
@@ -362,6 +380,24 @@ mod tests {
             assert!(leaks_secret(&run(text), [secret]), "{text}");
         }
         assert!(!leaks_secret(&run("nothing to see"), [secret]));
+    }
+
+    #[test]
+    fn redact_hides_a_secret_and_its_encoded_copies() {
+        let secret = "s3cr3t-value/9";
+        assert_eq!(
+            redact("'s3cr3t-value/9'", [secret]),
+            format!("'{REDACTED}'")
+        );
+        // `variants` matches whole Base64 quartets, so a padded tail can remain; the body must not.
+        let hidden = redact("b64 czNjcjN0LXZhbHVlLzk= end", [secret]);
+        assert!(
+            hidden.contains(REDACTED) && !hidden.contains("czNjcjN0"),
+            "{hidden}"
+        );
+        assert_eq!(redact("nothing to see", [secret]), "nothing to see");
+        // Too short to be told from ordinary text.
+        assert_eq!(redact("ab ab", ["ab"]), "ab ab");
     }
 
     #[tokio::test]
