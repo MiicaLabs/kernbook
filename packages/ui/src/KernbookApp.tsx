@@ -389,12 +389,12 @@ function KernbookShell() {
     return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
   }, []);
 
-  // Closing the window with unsaved edits asks first; the host only closes after `quitApp`.
+  // Closing the window or quitting (⌘Q) always asks first; the host only closes after `quitApp`.
   const [quitAsk, setQuitAsk] = useState(false);
   useEffect(() => {
-    transport.setCloseHandler(() => (dirty ? setQuitAsk(true) : void transport.quitApp()));
+    transport.setCloseHandler(() => setQuitAsk(true));
     return () => transport.setCloseHandler(null);
-  }, [transport, dirty]);
+  }, [transport]);
 
   const handleToggleTrust = async (next: boolean) => {
     try {
@@ -858,9 +858,11 @@ function KernbookShell() {
       <Dialog open={quitAsk} onOpenChange={setQuitAsk}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Save before quitting?</DialogTitle>
+            <DialogTitle>{dirty ? "Save before quitting?" : "Quit kernbook?"}</DialogTitle>
             <DialogDescription>
-              {basename(doc?.path ?? "") || "Untitled"} has edits that were not saved.
+              {dirty
+                ? `${basename(doc?.path ?? "") || "Untitled"} has edits that were not saved.`
+                : "Running kernels are stopped."}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -868,18 +870,20 @@ function KernbookShell() {
               Cancel
             </Button>
             <Button variant="outline" onClick={() => void transport.quitApp()}>
-              Quit without saving
+              {dirty ? "Quit without saving" : "Quit"}
             </Button>
-            <Button
-              onClick={() =>
-                void save().then((saved) => {
-                  if (saved) return transport.quitApp();
-                  setQuitAsk(false);
-                })
-              }
-            >
-              Save and quit
-            </Button>
+            {dirty && (
+              <Button
+                onClick={() =>
+                  void save().then((saved) => {
+                    if (saved) return transport.quitApp();
+                    setQuitAsk(false);
+                  })
+                }
+              >
+                Save and quit
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
