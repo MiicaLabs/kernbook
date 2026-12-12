@@ -30,6 +30,7 @@ function formatBytes(n: number) {
 
 export function InspectorDrawer({
   trusted,
+  showCrates,
   crates,
   onAddCrate,
   onRemoveCrate,
@@ -41,6 +42,8 @@ export function InspectorDrawer({
   outlineItems,
 }: {
   trusted: boolean;
+  /** Crates only apply to Rust cells, so the panel is hidden for a notebook without any. */
+  showCrates: boolean;
   crates: CrateEntry[];
   /** `name` or `name@version`. */
   onAddCrate: (spec: string) => void;
@@ -65,11 +68,19 @@ export function InspectorDrawer({
     <aside className="w-[270px] shrink-0 bg-surface-panel border-l border-divider flex flex-col justify-between">
       <ScrollArea className="flex-1">
         <div className="p-3">
-          <Tabs defaultValue="crates" className="flex flex-col w-full">
-            <TabsList className="w-full grid grid-cols-3 bg-surface-inset border border-divider p-1 rounded-[10px]">
-              <TabsTrigger value="crates" className="text-xs rounded-[6px]">
-                Crates
-              </TabsTrigger>
+          <Tabs
+            key={String(showCrates)}
+            defaultValue={showCrates ? "crates" : "variables"}
+            className="flex flex-col w-full"
+          >
+            <TabsList
+              className={`w-full grid ${showCrates ? "grid-cols-3" : "grid-cols-2"} bg-surface-inset border border-divider p-1 rounded-[10px]`}
+            >
+              {showCrates && (
+                <TabsTrigger value="crates" className="text-xs rounded-[6px]">
+                  Crates
+                </TabsTrigger>
+              )}
               <TabsTrigger value="variables" className="text-xs rounded-[6px]">
                 Variables
               </TabsTrigger>
@@ -78,7 +89,7 @@ export function InspectorDrawer({
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="crates" className="mt-3 flex flex-col gap-3">
+            {showCrates && <TabsContent value="crates" className="mt-3 flex flex-col gap-3">
               <form
                 onSubmit={handleSubmit}
                 className="flex items-center gap-2 px-3 py-1 rounded-full bg-surface-inset border border-divider focus-within:border-primary/60"
@@ -142,7 +153,7 @@ export function InspectorDrawer({
                   </Card>
                 ))}
               </div>
-            </TabsContent>
+            </TabsContent>}
 
             <TabsContent value="variables" className="mt-3 flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">

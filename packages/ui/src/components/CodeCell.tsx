@@ -63,6 +63,7 @@ export function CodeCell({
   cached,
   cell,
   focused,
+  autoFocus = false,
   trusted,
   showCounter = true,
   onFocus,
@@ -82,6 +83,8 @@ export function CodeCell({
   cached?: CachedCellOutput;
   cell: CellModel;
   focused: boolean;
+  /** Puts the caret in the editor when the cell mounts, for a cell just inserted. */
+  autoFocus?: boolean;
   trusted: boolean;
   showCounter?: boolean;
   onFocus: () => void;
@@ -374,6 +377,7 @@ export function CodeCell({
 
           <CodeMirror
             value={cell.code}
+            autoFocus={autoFocus}
             onChange={handleCodeChange}
             // The default light theme paints a white editor; the Quiet Studio theme replaces it.
             theme="none"

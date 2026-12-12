@@ -49,6 +49,8 @@ Unless a scenario says otherwise, "the workspace" is `~/kb-e2e` with a notebook 
 | NB-10 Reopen at launch | Quit with a saved notebook open, relaunch. | The same folder and notebook reopen. |
 | NB-11 Close notebook | Close the open notebook from its sidebar row, quit, relaunch. | It does not reopen at launch (Welcome shows instead). |
 | NB-12 Deleted file | Quit, delete the notebook that was open, relaunch. | The app starts on Welcome without an error. |
+| NB-13 Draft and folders | `⌘N`, then `Open folder` and pick another folder. | The draft is closed (after a discard prompt if edited); the sidebar lists only files from the new folder. |
+| NB-14 Clean frontmatter | Save a notebook with no crates and `head` the file. | The frontmatter has `kernelspec:` and no `kernbook:` key. |
 
 ## CELL — Code cells and kernels
 
@@ -57,6 +59,7 @@ Setup: a notebook with one Rust cell.
 | Id | Steps | Expected |
 |----|-------|----------|
 | CELL-1 Run Rust | Run `1 + 1` with the play button, `⇧↵` or `⌘↵`. | The kernel starts on first use; "Running… 0.x s" shows, then the result `2`. The Runtimes view lists Rust as Running. |
+
 | CELL-2 Counters | Run two cells. With Settings "Show Execution Counters" on, then off. | Counters `[1]`, `[2]` appear and disappear with the switch. |
 | CELL-3 Stdout / stderr | Run `println!("hi"); eprintln!("oops");`. | `hi` and `oops` both show, stderr distinguished from stdout. |
 | CELL-4 Error | Run `let x: i32 = "a";`. | An error output with the compiler message; the app stays usable and the next cell runs. |
@@ -74,6 +77,8 @@ Setup: a notebook with one Rust cell.
 | CELL-13 Language menu | Change a cell between Rust, Python and SQL. | The editor's highlighting and placeholder follow the language. |
 | CELL-14 No kernel | Rename the `rust` kernelspec folder away and run a Rust cell. | A clear error "kernel 'rust' is not installed…", no crash. Restore the folder afterwards. |
 | CELL-15 Quit stops kernels | Run a cell, quit the app, then `pgrep -fl evcxr`. | No kernel process is left behind. |
+| CELL-16 Insert focus | Click `+ Code`, then `+ SQL`, and type without clicking. | The new cell's editor has the caret and receives the text; no extra cell appears. |
+| CELL-17 Outline numbers | Open a notebook with a note between two code cells; open the Inspector Outline. | Code entries read `Cell 1`, `Cell 2`, matching the editors' `[1]`, `[2]`; notes only contribute their headings. |
 
 ## SQL — Embedded DuckDB
 
@@ -132,6 +137,8 @@ Setup: Inspector open (right panel), Rust kernel.
 | CRATE-4 Remove | Remove a loaded crate with its `Remove` button. | A warning asks to restart the kernel (EvCxR cannot unload). After `Restart` in Runtimes the crate is not loaded. |
 | CRATE-5 Restricted | Revoke trust. | The input reads "Add Crate (Paused)" and nothing is built. |
 | CRATE-6 Reopen | Reopen the notebook and run a cell using the crate. | The crate is loaded before the cell runs. |
+| CRATE-7 Duplicate | Add `serde`, then `serde` again. | The second add shows "serde is already added", not an "Added crate" toast; the list is unchanged. |
+| CRATE-8 Contextual panel | Open a notebook with only Python or SQL cells and no crates; then add a Rust cell. | The Inspector shows only Variables and Outline; the Crates tab appears once a Rust cell exists. |
 
 ## TRUST — Workspace Trust
 
@@ -157,12 +164,13 @@ Setup: Inspector open (right panel), Rust kernel.
 | RT-5 One kernel | Start Python while Rust runs. | Rust stops; only one is Running. |
 | RT-6 Cargo cache | In the Inspector, note "Shared Cargo Cache • N", click `Clean`. | The size drops to ~0 and a toast reports the bytes freed. Cells still run (they rebuild). |
 | RT-7 Header status | Compare the header with `rustc --version`. | The version matches. |
+| RT-8 Auto discovery | Quit, relaunch, open Runtimes without pressing anything. | Installed kernels are listed at once; `Discover Kernels` only refreshes. The subtitle names no single folder. |
 
 ## DOC — Doctor and Auto-Configure
 
 | Id | Steps | Expected |
 |----|-------|----------|
-| DOC-1 Checks | Open Doctor. | A "N / M Checks Passed" summary and one row per check with a status badge. |
+| DOC-1 Checks | Open Doctor. | One row per check with a status badge, and no "N / M Checks Passed" summary badge. |
 | DOC-2 Re-run | `Re-run Checks`. | "Checking…", then the same or updated results. |
 | DOC-3 Copy remediation | On a failing check, click its remediation command. | Toast "Copied: <command>" and the command is on the clipboard. |
 | DOC-4 Export | `Export Redacted Report`, pick a path. | Toast "Report written to …". The file has no `$HOME` path (shown as `~`) and no secret value (`grep hello-123`). |

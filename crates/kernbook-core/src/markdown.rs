@@ -6,7 +6,7 @@ use uuid::Uuid;
 struct Frontmatter {
     #[serde(default)]
     kernelspec: Option<KernelspecMeta>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     kernbook: Option<KernbookMeta>,
 }
 
@@ -184,5 +184,13 @@ mod tests {
         let kinds: Vec<_> = shape(&again).into_iter().map(|(k, _)| k).collect();
         assert_eq!(kinds, ["markdown", "rust", "markdown", "sql"]);
         assert_eq!(shape(&doc), shape(&again));
+    }
+
+    #[test]
+    fn omits_kernbook_key_without_crates() {
+        let doc = parse_markdown_notebook("a.md", "# Title\n\n```python\nprint(1)\n```\n");
+        let out = serialize_markdown_notebook(&doc);
+        assert!(!out.contains("kernbook:"), "{out}");
+        assert_eq!(parse_markdown_notebook("a.md", &out).cells.len(), 2);
     }
 }

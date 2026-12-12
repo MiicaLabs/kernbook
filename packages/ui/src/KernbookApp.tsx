@@ -271,7 +271,10 @@ function KernbookShell() {
   const openFolder = () =>
     guard(
       transport.openFolderDialog().then((dir) => {
-        if (dir) return Promise.all([refreshFiles(), refreshStatus()]);
+        if (!dir) return;
+        // An unsaved draft belongs to the folder it was made in; it would otherwise show as a phantom file here.
+        if (doc && !doc.path) closeNotebook();
+        return Promise.all([refreshFiles(), refreshStatus()]);
       }),
     );
 
@@ -467,6 +470,10 @@ function KernbookShell() {
     const name = (at < 0 ? spec : spec.slice(0, at)).trim();
     const version = (at < 0 ? "" : spec.slice(at + 1)).trim() || "*";
     const kept = doc.crates.find((c) => c.name === name);
+    if (kept?.version === version) {
+      toast.info(`${name} is already added`);
+      return;
+    }
     changeCrates(
       [...doc.crates.filter((c) => c.name !== name), { name, version, features: kept?.features ?? [] }],
       `Added crate ${name} (${version})`,
@@ -487,6 +494,15 @@ function KernbookShell() {
         return refreshStatus();
       }),
     );
+
+  // Code cells are numbered like their editors, which skip the notes.
+  let codeCount = 0;
+  const outlineItems =
+    doc?.cells.flatMap((c) =>
+      c.kind === "code"
+        ? [{ id: c.id, label: `Cell ${++codeCount} • ${c.language.toUpperCase()}` }]
+        : markdownHeadings(c.source).map((h, n) => ({ ...h, id: `${c.id}:${n}` })),
+    ) ?? [];
 
   // Without an open notebook the notebook route falls back to the welcome screen.
   const view: ActiveRoute = route === "notebook" && !doc ? "welcome" : route;
@@ -820,6 +836,9 @@ function KernbookShell() {
         {showInspector && doc && (
           <InspectorDrawer
             trusted={trusted}
+            showCrates={
+              doc.crates.length > 0 || doc.cells.some((c) => c.kind === "code" && c.language === "rust")
+            }
             crates={doc.crates}
             onAddCrate={handleAddCrate}
             onRemoveCrate={handleRemoveCrate}
@@ -828,11 +847,7 @@ function KernbookShell() {
             variables={variables}
             variablesLoading={variablesLoading}
             onRefreshVariables={() => void refreshVariables()}
-            outlineItems={doc.cells.flatMap((c, idx) =>
-              c.kind === "code"
-                ? [{ id: c.id, label: `Cell ${idx + 1} • ${c.language.toUpperCase()}` }]
-                : markdownHeadings(c.source).map((h, n) => ({ ...h, id: `${c.id}:${n}` })),
-            )}
+            outlineItems={outlineItems}
           />
         )}
       </div>
