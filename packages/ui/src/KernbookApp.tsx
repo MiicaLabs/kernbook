@@ -495,7 +495,7 @@ function KernbookShell() {
       {/* 1. Unified 44px macOS Titlebar */}
       <header
         data-tauri-drag-region
-        className="h-11 shrink-0 bg-surface-panel border-b border-divider pl-20 pr-4 flex items-center justify-between gap-3 select-none"
+        className="h-11 shrink-0 bg-surface-panel border-b border-divider pl-22 pr-4 flex items-center justify-between gap-3 select-none"
       >
         <div className="flex items-center gap-3 min-w-0 shrink">
           <Button
@@ -527,23 +527,31 @@ function KernbookShell() {
           )}
         </div>
 
-        {/* Below lg the search shrinks to an icon so it never covers the logo or the right-hand controls. */}
-        <div className="flex min-w-0 flex-1 justify-center">
+        {/* The empty middle stays a drag region; below lg the search moves to the right-hand icons. */}
+        <div data-tauri-drag-region className="flex min-w-0 flex-1 justify-center">
           <Button
             variant="outline"
             onClick={() => setPaletteOpen(true)}
-            aria-label="Search notebooks or commands"
-            className="h-7 w-7 min-w-0 justify-center rounded-full border-divider bg-surface p-0 text-xs font-normal text-on-surface-muted hover:border-outline hover:bg-surface lg:w-full lg:max-w-sm lg:justify-between lg:gap-2 lg:px-3"
+            className="hidden h-7 w-full max-w-sm min-w-0 justify-between gap-2 rounded-full border-divider bg-surface px-3 text-xs font-normal text-on-surface-muted hover:border-outline hover:bg-surface lg:flex"
           >
             <span className="flex min-w-0 items-center gap-2">
               <Search className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden truncate lg:inline">Search notebooks or commands...</span>
+              <span className="truncate">Search notebooks or commands...</span>
             </span>
-            <Kbd className="hidden lg:inline-flex">{shortcutLabel("palette")}</Kbd>
+            <Kbd>{shortcutLabel("palette")}</Kbd>
           </Button>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Search notebooks or commands"
+            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface lg:hidden"
+          >
+            <Search className="w-4 h-4" />
+          </Button>
           {isNotebook && (
             <>
           <Badge
