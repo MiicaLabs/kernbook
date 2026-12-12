@@ -1,0 +1,535 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Cpu,
+  FileText,
+  FileUp,
+  FolderOpen,
+  KeyRound,
+  Lock,
+  Moon,
+  PanelLeft,
+  PanelRight,
+  Play,
+  Search,
+  Settings,
+  ShieldCheck,
+  Square,
+  Sun,
+} from "lucide-react";
+import { toast } from "sonner";
+import { BrandMonogram } from "./components/BrandMonogram";
+import { CommandPalette } from "./components/CommandPalette";
+import type { CellLanguage } from "./components/CodeCell";
+import { InspectorDrawer } from "./components/InspectorDrawer";
+import { RestrictedBanner } from "./components/RestrictedBanner";
+import { TransportProvider, useTransport } from "./context/transport-context";
+import type {
+  Cell,
+  KernbookTransport,
+  NotebookDocument,
+  RuntimeStatusSummary,
+  WorkspaceFile,
+} from "./ports";
+import { Toaster } from "./primitives/sonner";
+import { DoctorView } from "./views/DoctorView";
+import { NotebookView } from "./views/NotebookView";
+import { RuntimesView } from "./views/RuntimesView";
+import { SecretsView } from "./views/SecretsView";
+import { SettingsView, type AppPreferences } from "./views/SettingsView";
+import { WelcomeView } from "./views/WelcomeView";
+
+export type ActiveRoute =
+  | "notebook"
+  | "runtimes"
+  | "secrets"
+  | "doctor"
+  | "settings"
+  | "welcome";
+
+const basename = (path: string) => path.split("/").filter(Boolean).pop() ?? "";
+
+function newCell(language: CellLanguage): Cell {
+  return {
+    kind: "code",
+    id: crypto.randomUUID(),
+    language,
+    source: language === "sql" ? "SELECT 42 AS answer;" : "let x = 21 * 2;\nx",
+    execution_count: null,
+  };
+}
+
+export function KernbookApp({ transport }: { transport: KernbookTransport }) {
+  return (
+    <TransportProvider transport={transport}>
+      <KernbookShell />
+      <Toaster position="bottom-right" />
+    </TransportProvider>
+  );
+}
+
+function KernbookShell() {
+  const transport = useTransport();
+  const [route, setRoute] = useState<ActiveRoute>("welcome");
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [trusted, setTrusted] = useState(true);
+  const [doc, setDoc] = useState<NotebookDocument | null>(null);
+  const [files, setFiles] = useState<WorkspaceFile[]>([]);
+  const [status, setStatus] = useState<RuntimeStatusSummary | null>(null);
+  const [prefs, setPrefs] = useState<AppPreferences>({
+    dark: false,
+    reduceMotion: false,
+    fullWidth: false,
+    showCounters: true,
+    prewarmCrates: true,
+    craneliftNightly: false,
+    cleanGitDiffs: true,
+    keymap: "macos",
+    defaultFormat: "md",
+  });
+
+  const refreshFiles = useCallback(
+    () => transport.listWorkspaceFiles().then(setFiles, () => setFiles([])),
+    [transport],
+  );
+  const refreshStatus = useCallback(
+    () => transport.getRuntimeStatus().then(setStatus, () => setStatus(null)),
+    [transport],
+  );
+
+  useEffect(() => {
+    void refreshFiles();
+    void refreshStatus();
+  }, [refreshFiles, refreshStatus]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", prefs.dark);
+  }, [prefs.dark]);
+
+  const showOpened = (opened: NotebookDocument) => {
+    setDoc(opened);
+    setRoute("notebook");
+    void refreshFiles();
+    void refreshStatus();
+  };
+
+  const guard = (task: Promise<unknown>) => task.catch((err) => toast.error(String(err)));
+
+  const openDialog = () =>
+    guard(transport.openNotebookDialog().then((opened) => opened && showOpened(opened)));
+  const openFile = (path: string) => guard(transport.loadNotebook(path).then(showOpened));
+  const openFolder = () =>
+    guard(
+      transport.openFolderDialog().then((dir) => {
+        if (dir) return Promise.all([refreshFiles(), refreshStatus()]);
+      }),
+    );
+
+  const newNotebook = () => {
+    setDoc({
+      path: "",
+      default_kernel: "rust",
+      crates: [],
+      cells: [{ kind: "markdown", id: crypto.randomUUID(), source: "# Untitled" }, newCell("rust")],
+    });
+    setRoute("notebook");
+  };
+
+  // A notebook without a file asks for a destination first (Save As).
+  const save = useCallback(() => {
+    if (!doc) return;
+    const saved = doc.path
+      ? transport.saveNotebook(doc).then(() => doc.path)
+      : transport.saveNotebookAs(doc);
+    saved
+      .then((path) => {
+        if (!path) return;
+        setDoc((d) => d && { ...d, path });
+        toast.success(`Saved ${basename(path)}`);
+        return Promise.all([refreshFiles(), refreshStatus()]);
+      })
+      .catch((err) => toast.error(String(err)));
+  }, [doc, transport, refreshFiles, refreshStatus]);
+
+  // Run All walks the code cells in order through the runners the cells registered.
+  const runners = useRef(new Map<string, () => Promise<boolean>>());
+  const cancelRun = useRef(false);
+  const [runningAll, setRunningAll] = useState(false);
+
+  const registerRun = useCallback(
+    (id: string, run: (() => Promise<boolean>) | null) => {
+      if (run) runners.current.set(id, run);
+      else runners.current.delete(id);
+    },
+    [],
+  );
+
+  const interrupt = useCallback(() => {
+    cancelRun.current = true;
+    transport.interruptKernel().then(
+      () => toast.info("Interrupt signal sent to the kernel"),
+      (err) => toast.error(String(err)),
+    );
+  }, [transport]);
+
+  const runAll = async () => {
+    if (!doc || runningAll) return;
+    cancelRun.current = false;
+    setRunningAll(true);
+    for (const cell of doc.cells) {
+      if (cancelRun.current) break;
+      if (cell.kind !== "code") continue;
+      // Stops at the first cell that fails or has no runner.
+      if (!(await runners.current.get(cell.id)?.())) break;
+    }
+    setRunningAll(false);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.metaKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "k") setPaletteOpen((v) => !v);
+      else if (e.key === ",") setRoute("settings");
+      else if (key === "l" && e.shiftKey) setPrefs((p) => ({ ...p, dark: !p.dark }));
+      else if (key === "s") save();
+      else if (e.key === ".") interrupt();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [interrupt, save]);
+
+  const handleToggleTrust = async (next: boolean) => {
+    const ok = await transport.setWorkspaceTrust(next);
+    setTrusted(ok);
+    toast(ok ? "Workspace trusted — code execution enabled" : "Switched to Restricted Mode");
+  };
+
+  const updateCells = (change: (cells: Cell[]) => Cell[]) =>
+    setDoc((d) => (d ? { ...d, cells: change(d.cells) } : d));
+
+  const handleUpdateCell = (id: string, patch: { source?: string; language?: string }) =>
+    updateCells((cells) =>
+      cells.map((c) => (c.id === id && c.kind === "code" ? { ...c, ...patch } : c)),
+    );
+
+  const handleInsertCell = (afterIndex: number, language: CellLanguage) =>
+    updateCells((cells) => [
+      ...cells.slice(0, afterIndex + 1),
+      newCell(language),
+      ...cells.slice(afterIndex + 1),
+    ]);
+
+  const handleDeleteCell = (id: string) => updateCells((cells) => cells.filter((c) => c.id !== id));
+
+  const handleAddCrate = (spec: string) => {
+    const [name, version = "*"] = spec.split("@");
+    setDoc((d) => d && { ...d, crates: [...d.crates, { name, version, features: [] }] });
+    toast.success(`Added crate ${name} (${version})`);
+  };
+
+  const handleCleanCache = () =>
+    guard(
+      transport.cleanCargoCache().then((freed) => {
+        toast.success(`Cargo cache cleaned (${freed} bytes freed)`);
+        return refreshStatus();
+      }),
+    );
+
+  // Without an open notebook the notebook route falls back to the welcome screen.
+  const view: ActiveRoute = route === "notebook" && !doc ? "welcome" : route;
+  const showInspector = view === "notebook" && rightOpen;
+  const workspaceName = basename(status?.workspace_dir ?? "") || "Workspace";
+  const rustc = status?.rustc_version?.split(" ").slice(0, 2).join(" ") ?? "rustc not found";
+
+  return (
+    <div className="h-screen w-screen flex flex-col bg-surface text-on-surface font-sans antialiased overflow-hidden">
+      {/* 1. Unified 44px macOS Titlebar */}
+      <header
+        data-tauri-drag-region
+        className="h-11 shrink-0 bg-surface-panel border-b border-divider pl-20 pr-4 flex items-center justify-between gap-3 select-none"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => setLeftOpen((v) => !v)}
+            aria-label="Toggle workspace sidebar"
+            className="w-7 h-7 rounded-[6px] inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors"
+          >
+            <PanelLeft className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setRoute("welcome")}
+            className="flex items-center gap-1.5 shrink-0"
+          >
+            <BrandMonogram size={20} />
+            <span className="text-[14px] font-medium tracking-tight text-on-surface">
+              kernbook
+            </span>
+          </button>
+
+          <span className="text-on-surface-muted text-xs">/</span>
+          <span className="text-xs font-medium text-on-surface truncate capitalize">
+            {view === "notebook" && doc ? basename(doc.path) || "untitled" : view}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          className="w-full max-w-sm h-7 px-3 rounded-full bg-surface border border-divider hover:border-outline flex items-center justify-between gap-2 text-on-surface-muted text-xs transition-colors"
+        >
+          <span className="flex items-center gap-2 truncate">
+            <Search className="w-3.5 h-3.5" />
+            <span>Search notebooks or commands...</span>
+          </span>
+          <kbd className="font-mono text-[11px]">⌘K</kbd>
+        </button>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-inset border border-divider text-xs font-medium tabular-nums">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                status?.kernel_ready ? "bg-emerald kernel-breathe" : "bg-on-surface-muted"
+              }`}
+            />
+            <span>
+              {rustc} • {status?.active_kernel ? `${status.active_kernel} ready` : "No kernel"}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            disabled={!trusted || view !== "notebook"}
+            onClick={runningAll ? interrupt : () => void runAll()}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary text-on-primary text-xs font-medium hover:opacity-90 disabled:opacity-50 transition-opacity"
+          >
+            {runningAll ? (
+              <Square className="w-3.5 h-3.5" />
+            ) : trusted ? (
+              <Play className="w-3.5 h-3.5" />
+            ) : (
+              <Lock className="w-3.5 h-3.5" />
+            )}
+            <span>{runningAll ? "Stop" : "Run All"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPrefs((p) => ({ ...p, dark: !p.dark }))}
+            aria-label="Toggle Light and Dark mode"
+            className="w-7 h-7 rounded-[6px] inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors"
+          >
+            {prefs.dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setRightOpen((v) => !v)}
+            aria-label="Toggle right inspector"
+            className="w-7 h-7 rounded-[6px] inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors"
+          >
+            <PanelRight className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      {!trusted && (
+        <RestrictedBanner
+          onInspect={() => setRoute("notebook")}
+          onTrust={() => void handleToggleTrust(true)}
+        />
+      )}
+
+      {/* 2. Studio 3-Column Body */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {leftOpen && (
+          <aside className="w-[230px] shrink-0 bg-surface-panel border-r border-divider flex flex-col justify-between select-none">
+            <div className="p-3 flex flex-col gap-4 min-h-0 overflow-y-auto">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className="text-[14px] font-medium truncate">{workspaceName}</span>
+                <div className="flex items-center gap-0.5 shrink-0">
+                  {[
+                    { label: "Open folder", icon: FolderOpen, onClick: openFolder },
+                    { label: "Open notebook", icon: FileUp, onClick: openDialog },
+                  ].map(({ label, icon: Icon, onClick }) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => void onClick()}
+                      aria-label={label}
+                      title={label}
+                      className="w-6 h-6 rounded-[6px] inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors"
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <nav aria-label="Workspace files" className="flex flex-col gap-1">
+                {files.length === 0 && (
+                  <p className="px-1 text-xs text-on-surface-muted">No notebooks in this folder.</p>
+                )}
+                {files.map((file) => (
+                  <button
+                    key={file.path}
+                    type="button"
+                    onClick={() => void openFile(file.path)}
+                    className={`flex items-center gap-2 px-2.5 py-1.5 rounded-full text-xs font-medium text-left transition-colors ${
+                      view === "notebook" && doc?.path === file.path
+                        ? "bg-primary-container text-on-primary-container"
+                        : "text-on-surface-variant hover:text-on-surface hover:bg-surface-hover"
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{file.name}</span>
+                  </button>
+                ))}
+              </nav>
+            </div>
+
+            <div className="p-3 border-t border-divider flex flex-col gap-1">
+              <SidebarBtn
+                active={view === "runtimes"}
+                onClick={() => setRoute("runtimes")}
+                icon={<Cpu className="w-3.5 h-3.5" />}
+                label="Runtimes"
+              />
+              <SidebarBtn
+                active={view === "secrets"}
+                onClick={() => setRoute("secrets")}
+                icon={<KeyRound className="w-3.5 h-3.5" />}
+                label="Secrets"
+                trailing={<span className="text-[11px] opacity-75">Keychain</span>}
+              />
+              <SidebarBtn
+                active={view === "doctor"}
+                onClick={() => setRoute("doctor")}
+                icon={<ShieldCheck className="w-3.5 h-3.5" />}
+                label="Doctor"
+              />
+              <SidebarBtn
+                active={view === "settings"}
+                onClick={() => setRoute("settings")}
+                icon={<Settings className="w-3.5 h-3.5" />}
+                label="Settings"
+                trailing={<kbd className="font-mono text-[11px] opacity-75">⌘,</kbd>}
+              />
+            </div>
+          </aside>
+        )}
+
+        <main className="flex-1 bg-surface overflow-y-auto px-6 py-5">
+          {view === "notebook" && doc && (
+            <NotebookView
+              trusted={trusted}
+              doc={doc}
+              showCounters={prefs.showCounters}
+              fullWidth={prefs.fullWidth}
+              onUpdateCell={handleUpdateCell}
+              onInsertCell={handleInsertCell}
+              onDeleteCell={handleDeleteCell}
+              onRunEnd={() => void refreshStatus()}
+              registerRun={registerRun}
+            />
+          )}
+          {view === "runtimes" && <RuntimesView onKernelChange={() => void refreshStatus()} />}
+          {view === "secrets" && <SecretsView />}
+          {view === "doctor" && <DoctorView />}
+          {view === "settings" && (
+            <SettingsView
+              prefs={prefs}
+              onUpdate={(patch) => setPrefs((p) => ({ ...p, ...patch }))}
+              trusted={trusted}
+              onToggleTrust={(next) => void handleToggleTrust(next)}
+            />
+          )}
+          {view === "welcome" && (
+            <WelcomeView
+              onNewNotebook={newNotebook}
+              onOpenNotebook={() => void openDialog()}
+              onOpenDoctor={() => setRoute("doctor")}
+            />
+          )}
+        </main>
+
+        {showInspector && doc && (
+          <InspectorDrawer
+            trusted={trusted}
+            crates={doc.crates}
+            onAddCrate={handleAddCrate}
+            onCleanCache={() => void handleCleanCache()}
+            cacheBytes={status?.cargo_cache_bytes ?? 0}
+            outlineItems={doc.cells.map((c, idx) => ({
+              id: c.id,
+              label:
+                c.kind === "code"
+                  ? `Cell ${idx + 1} • ${c.language.toUpperCase()}`
+                  : c.source.split("\n")[0].replace(/^#+\s*/, "") || "Markdown",
+            }))}
+          />
+        )}
+      </div>
+
+      {/* 3. Slim 28px Status Bar */}
+      <footer className="h-7 shrink-0 bg-surface-panel border-t border-divider px-4 flex items-center justify-between text-[11px] select-none">
+        <span className="font-mono text-on-surface-variant">
+          {status?.active_kernel ? `Kernel: ${status.active_kernel}` : "No active kernel"}
+        </span>
+        <div className="flex items-center gap-4">
+          <span className="font-mono text-on-surface-muted">UTF-8</span>
+          <span className="text-on-surface-muted">
+            {prefs.defaultFormat === "md" ? "Markdown (.md)" : "Jupyter (.ipynb)"}
+          </span>
+        </div>
+      </footer>
+
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        onNavigate={setRoute}
+        onToggleTheme={() => setPrefs((p) => ({ ...p, dark: !p.dark }))}
+        onRunAll={() => (view === "notebook" ? void runAll() : toast.info("Open a notebook first"))}
+        onInterrupt={interrupt}
+      />
+    </div>
+  );
+}
+
+function SidebarBtn({
+  active,
+  onClick,
+  icon,
+  label,
+  trailing,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  label: string;
+  trailing?: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex items-center justify-between px-2.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
+        active
+          ? "bg-primary-container text-on-primary-container"
+          : "text-on-surface-variant hover:text-on-surface hover:bg-surface-hover"
+      }`}
+    >
+      <span className="flex items-center gap-2">
+        {icon}
+        <span>{label}</span>
+      </span>
+      {trailing}
+    </button>
+  );
+}
