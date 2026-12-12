@@ -61,6 +61,7 @@ pnpm typecheck
 | Keys | Action |
 |------|--------|
 | ⌘N | New notebook |
+| ⌘O | Open notebook |
 | ⌘S / ⌘⇧S | Save / Save As |
 | ⌘K | Command palette |
 | ⌘, | Settings |

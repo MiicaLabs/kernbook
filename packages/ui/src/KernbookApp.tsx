@@ -283,9 +283,11 @@ function KernbookShell() {
     setRunningAll(false);
   };
 
-  // The shortcut handler outlives renders, so it calls the latest newNotebook through a ref.
+  // The shortcut handler outlives renders, so it calls the latest newNotebook and openDialog through refs.
   const newNotebookRef = useRef(newNotebook);
   newNotebookRef.current = newNotebook;
+  const openDialogRef = useRef(openDialog);
+  openDialogRef.current = openDialog;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -296,6 +298,7 @@ function KernbookShell() {
       else if (key === "l" && e.shiftKey) toggleDark();
       else if (key === "s") void save(e.shiftKey);
       else if (key === "n") newNotebookRef.current();
+      else if (key === "o") openDialogRef.current();
       else if (e.key === ".") interrupt();
       else return;
       e.preventDefault();
@@ -540,7 +543,7 @@ function KernbookShell() {
                   {[
                     { label: "New notebook (⌘N)", icon: FilePlus2, onClick: newNotebook },
                     { label: "Open folder", icon: FolderOpen, onClick: openFolder },
-                    { label: "Open notebook", icon: FileUp, onClick: openDialog },
+                    { label: "Open notebook (⌘O)", icon: FileUp, onClick: openDialog },
                   ].map(({ label, icon: Icon, onClick }) => (
                     <button
                       key={label}
