@@ -36,6 +36,15 @@ impl DbWriter {
         let conn = Connection::open(db_path)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
+        // The first `cell_output_cache` layout (keyed by `cell_hash`) was never written to: replace it.
+        let old_cache: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('cell_output_cache') WHERE name = 'cell_hash'",
+            [],
+            |r| r.get(0),
+        )?;
+        if old_cache > 0 {
+            conn.execute_batch("DROP TABLE cell_output_cache")?;
+        }
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS trusted_workspaces (
                 path TEXT PRIMARY KEY,
@@ -43,10 +52,18 @@ impl DbWriter {
             );
             CREATE TABLE IF NOT EXISTS cell_output_cache (
                 notebook_path TEXT NOT NULL,
-                cell_hash TEXT NOT NULL,
-                payload_json TEXT NOT NULL,
+                cell_index INTEGER NOT NULL,
+                source_hash TEXT NOT NULL,
+                execution_count INTEGER,
+                duration_ms INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                events_json TEXT NOT NULL,
                 updated_at INTEGER NOT NULL,
-                PRIMARY KEY (notebook_path, cell_hash)
+                PRIMARY KEY (notebook_path, cell_index)
+            );
+            CREATE TABLE IF NOT EXISTS recent_notebooks (
+                path TEXT PRIMARY KEY,
+                last_opened_at INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS app_settings (
                 key TEXT PRIMARY KEY,

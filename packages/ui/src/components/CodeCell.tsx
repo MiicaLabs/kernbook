@@ -15,7 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTransport } from "../context/transport-context";
-import type { ExecutionEvent } from "../ports";
+import type { CachedCellOutput, ExecutionEvent } from "../ports";
 import { Button } from "../primitives/button";
 import {
   DropdownMenu,
@@ -54,6 +54,9 @@ const LANGUAGE_META: Record<CellLanguage, { label: string; pillClass: string }> 
 
 export function CodeCell({
   index,
+  notebookPath,
+  cellIndex,
+  cached,
   cell,
   focused,
   trusted,
@@ -65,7 +68,14 @@ export function CodeCell({
   onChangeLanguage,
   onDelete,
 }: {
+  /** Counter shown next to the cell. */
   index: number;
+  /** File of the open notebook; empty until it is saved, and then nothing is cached. */
+  notebookPath: string;
+  /** Position of the cell in the notebook, which is how its cached run is found. */
+  cellIndex: number;
+  /** The run cached for this cell when the notebook opened. */
+  cached?: CachedCellOutput;
   cell: CellModel;
   focused: boolean;
   trusted: boolean;
@@ -90,8 +100,12 @@ export function CodeCell({
   const [table, setTable] = useState<TableResult | null>(null);
   const [errorBlock, setErrorBlock] = useState<{ title: string; detail: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  // The panel shows a run restored from the cache, not one made now.
+  const [fromCache, setFromCache] = useState(false);
 
   const clearOutput = () => {
+    if (notebookPath) transport.clearCellOutput(notebookPath, cellIndex).catch(() => {});
+    setFromCache(false);
     setDurationMs(null);
     setOutputLines([]);
     setStderrLines([]);
@@ -110,10 +124,47 @@ export function CodeCell({
     return () => window.clearInterval(timer);
   }, [running]);
 
+  // Shows one event in the panel; returns true for an error.
+  const applyEvent = (ev: ExecutionEvent): boolean => {
+    if (ev.type === "stream") {
+      const incoming = stripAnsi(ev.text).replace(/\n$/, "").split("\n");
+      const setLines = ev.stream === "stderr" ? setStderrLines : setOutputLines;
+      setLines((prev) => [...prev, ...incoming]);
+    } else if (ev.type === "execute_result") {
+      const plain = ev.data["text/plain"];
+      setResultText(stripAnsi(typeof plain === "string" ? plain : JSON.stringify(ev.data)));
+    } else if (ev.type === "table") {
+      setTable(ev);
+    } else if (ev.type === "error") {
+      setErrorBlock({
+        title: stripAnsi(`${ev.ename}: ${ev.evalue}`),
+        detail: stripAnsi(ev.traceback.join("\n")),
+      });
+      return true;
+    } else if (ev.type === "completed") {
+      setDurationMs(ev.duration_ms);
+    }
+    return false;
+  };
+
+  // Restores the run cached for this cell when the notebook opened.
+  useEffect(() => {
+    if (!cached) return;
+    setDurationMs(cached.duration_ms);
+    // Start from empty lines: a development double-run of this effect must not repeat them.
+    setOutputLines([]);
+    setStderrLines([]);
+    cached.events.forEach(applyEvent);
+    setStale(cached.stale);
+    setFromCache(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- applyEvent only calls state setters
+  }, [cached]);
+
   const handleRun = async (): Promise<boolean> => {
     if (!trusted || running) return false;
     let failed = false;
     setRunning(true);
+    setFromCache(false);
     setStale(false);
     setElapsedMs(0);
     setOutputLines([]);
@@ -126,26 +177,14 @@ export function CodeCell({
       cell.language === "python" ? "python3" : cell.language;
 
     try {
-      await transport.executeCell(kernelName, cell.code, (ev: ExecutionEvent) => {
-        if (ev.type === "stream") {
-          const incoming = stripAnsi(ev.text).replace(/\n$/, "").split("\n");
-          const setLines = ev.stream === "stderr" ? setStderrLines : setOutputLines;
-          setLines((prev) => [...prev, ...incoming]);
-        } else if (ev.type === "execute_result") {
-          const plain = ev.data["text/plain"];
-          setResultText(stripAnsi(typeof plain === "string" ? plain : JSON.stringify(ev.data)));
-        } else if (ev.type === "table") {
-          setTable(ev);
-        } else if (ev.type === "error") {
-          failed = true;
-          setErrorBlock({
-            title: stripAnsi(`${ev.ename}: ${ev.evalue}`),
-            detail: stripAnsi(ev.traceback.join("\n")),
-          });
-        } else if (ev.type === "completed") {
-          setDurationMs(ev.duration_ms);
-        }
-      });
+      await transport.executeCell(
+        kernelName,
+        cell.code,
+        (ev: ExecutionEvent) => {
+          if (applyEvent(ev)) failed = true;
+        },
+        notebookPath ? { notebookPath, cellIndex } : undefined,
+      );
     } catch (err) {
       failed = true;
       setErrorBlock({
@@ -359,6 +398,8 @@ export function CodeCell({
                 result={resultText}
                 table={table}
                 error={errorBlock}
+                cached={fromCache}
+                stale={stale}
                 onClear={clearOutput}
               />
             </div>

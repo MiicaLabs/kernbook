@@ -1,10 +1,12 @@
 use kernbook_core::markdown::{parse_markdown_notebook, serialize_markdown_notebook};
 use kernbook_core::{
-    CrateDependency, DoctorCheck, ExecutionEvent, KernelDescriptor, NotebookDocument, SecretMeta,
+    Cell, CrateDependency, DoctorCheck, ExecutionEvent, KernelDescriptor, NotebookDocument,
+    SecretMeta,
 };
 use kernbook_runtime::session::Session;
 use kernbook_runtime::setup::SetupEvent;
 use kernbook_runtime::sql::SqlEngine;
+use kernbook_storage::cache::{CachedOutput, RecentNotebook, source_hash};
 use kernbook_storage::db::{DbWriter, Preferences};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -72,6 +74,16 @@ impl AppState {
         }
     }
 
+    /// Puts the notebook first in the recent list; a failure only costs the list entry.
+    async fn record_recent(&self, canonical_path: &str) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+        if let Err(e) = self.db.add_recent_notebook(canonical_path, now).await {
+            tracing::warn!("could not record the recent notebook: {e}");
+        }
+    }
+
     fn cache_dir(&self) -> Option<PathBuf> {
         Some(self.workspace()?.join(".kernbook").join("cargo-target"))
     }
@@ -93,6 +105,113 @@ pub struct RuntimeStatusSummary {
     pub cargo_cache_bytes: u64,
     pub trusted: bool,
     pub sql_ready: bool,
+}
+
+/// A cached cell run sent to the UI with the notebook that was just opened.
+#[derive(Debug, Serialize)]
+pub struct CachedCellOutput {
+    pub cell_id: String,
+    /// The cell's code changed since this run.
+    pub stale: bool,
+    pub execution_count: Option<i64>,
+    pub duration_ms: i64,
+    pub status: String,
+    /// The run's `ExecutionEvent`s as stored. Not parsed back into the type: serde cannot read its `u128` field from a tagged enum.
+    pub events: Vec<serde_json::Value>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OpenedNotebook {
+    #[serde(flatten)]
+    pub doc: NotebookDocument,
+    pub cached_outputs: Vec<CachedCellOutput>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RecentNotebookEntry {
+    pub path: String,
+    pub name: String,
+    /// The notebook's folder, with the home directory shown as `~`.
+    pub dir: String,
+    pub last_opened_at: i64,
+}
+
+/// The canonical form of `path`, which is the key of the output cache and the recent list.
+/// None when there is no such file, as for a notebook not saved yet.
+fn canonical(path: &str) -> Option<String> {
+    std::fs::canonicalize(path)
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+/// The cache row for a finished run of the cell at `cell_index`. `Status` events are not worth keeping.
+fn cache_row(
+    cell_index: i64,
+    code: &str,
+    events: &[ExecutionEvent],
+) -> Result<CachedOutput, String> {
+    let execution_count = events.iter().find_map(|e| match e {
+        ExecutionEvent::ExecuteResult {
+            execution_count, ..
+        } => i64::try_from(*execution_count).ok(),
+        _ => None,
+    });
+    let duration_ms = events.iter().find_map(|e| match e {
+        ExecutionEvent::Completed { duration_ms } => i64::try_from(*duration_ms).ok(),
+        _ => None,
+    });
+    let failed = events
+        .iter()
+        .any(|e| matches!(e, ExecutionEvent::Error { .. }));
+    Ok(CachedOutput {
+        cell_index,
+        source_hash: source_hash(code),
+        execution_count,
+        duration_ms: duration_ms.unwrap_or(0),
+        status: if failed { "error" } else { "ok" }.into(),
+        events_json: serde_json::to_string(events).map_err(|e| e.to_string())?,
+    })
+}
+
+/// Matches cached rows to the cells of `doc`; a row whose cell is gone or whose events no longer parse is dropped.
+fn hydrate(doc: &NotebookDocument, rows: Vec<CachedOutput>) -> Vec<CachedCellOutput> {
+    rows.into_iter()
+        .filter_map(|row| {
+            let Cell::Code { id, source, .. } =
+                doc.cells.get(usize::try_from(row.cell_index).ok()?)?
+            else {
+                return None;
+            };
+            Some(CachedCellOutput {
+                cell_id: id.clone(),
+                stale: source_hash(source) != row.source_hash,
+                execution_count: row.execution_count,
+                duration_ms: row.duration_ms,
+                status: row.status,
+                events: serde_json::from_str(&row.events_json).ok()?,
+            })
+        })
+        .collect()
+}
+
+fn recent_entry(recent: RecentNotebook, home: &str) -> RecentNotebookEntry {
+    let path = Path::new(&recent.path);
+    let folder = path.parent().unwrap_or(path);
+    let dir = match folder.strip_prefix(home) {
+        Ok(rest) if !home.is_empty() => match rest.to_string_lossy() {
+            rest if rest.is_empty() => "~".to_string(),
+            rest => format!("~/{rest}"),
+        },
+        _ => folder.to_string_lossy().into_owned(),
+    };
+    RecentNotebookEntry {
+        name: path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        dir,
+        path: recent.path,
+        last_opened_at: recent.last_opened_at,
+    }
 }
 
 fn check_scope(scope: &str) -> Result<(), String> {
@@ -240,7 +359,7 @@ pub async fn cmd_list_workspace_files(
 pub async fn cmd_load_notebook(
     state: State<'_, AppState>,
     path: String,
-) -> Result<NotebookDocument, String> {
+) -> Result<OpenedNotebook, String> {
     let file = PathBuf::from(&path);
     // No .ipynb codec yet: parsing the JSON as Markdown would corrupt it on save.
     if !is_markdown(&file) {
@@ -251,7 +370,19 @@ pub async fn cmd_load_notebook(
         state.set_workspace(parent.to_path_buf()).await;
     }
     state.remember(file.parent(), Some(&file)).await;
-    Ok(parse_markdown_notebook(path, &text))
+    let doc = parse_markdown_notebook(path.as_str(), &text);
+    let mut cached_outputs = Vec::new();
+    if let Some(key) = canonical(&path) {
+        state.record_recent(&key).await;
+        match state.db.notebook_outputs(&key).await {
+            Ok(rows) => cached_outputs = hydrate(&doc, rows),
+            Err(e) => tracing::warn!("could not read cached outputs: {e}"),
+        }
+    }
+    Ok(OpenedNotebook {
+        doc,
+        cached_outputs,
+    })
 }
 
 /// Writes the notebook and returns the path written, which gains `.md` when `doc.path` has no extension.
@@ -270,6 +401,9 @@ pub async fn cmd_save_notebook(
         state.set_workspace(parent.to_path_buf()).await;
     }
     state.remember(file.parent(), Some(&file)).await;
+    if let Some(key) = canonical(&file.to_string_lossy()) {
+        state.record_recent(&key).await;
+    }
     Ok(file.to_string_lossy().into_owned())
 }
 
@@ -277,7 +411,7 @@ pub async fn cmd_save_notebook(
 #[tauri::command]
 pub async fn cmd_restore_session(
     state: State<'_, AppState>,
-) -> Result<Option<NotebookDocument>, String> {
+) -> Result<Option<OpenedNotebook>, String> {
     let Some(path) = state.db.get_setting("last_notebook_path").await? else {
         return Ok(None);
     };
@@ -303,6 +437,42 @@ pub async fn cmd_set_workspace_dir(state: State<'_, AppState>, path: String) -> 
     state.remember(Some(&dir), None).await;
     state.set_workspace(dir).await;
     Ok(())
+}
+
+/// Notebooks opened or saved lately, latest first; files gone from the disk are left out.
+#[tauri::command]
+pub async fn cmd_list_recent_notebooks(
+    state: State<'_, AppState>,
+) -> Result<Vec<RecentNotebookEntry>, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    Ok(state
+        .db
+        .list_recent_notebooks()
+        .await?
+        .into_iter()
+        .map(|recent| recent_entry(recent, &home))
+        .collect())
+}
+
+#[tauri::command]
+pub async fn cmd_remove_recent_notebook(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<(), String> {
+    state.db.remove_recent_notebook(&path).await
+}
+
+/// Forgets the cached output of the cell at `cell_index` in the notebook at `notebook_path`.
+#[tauri::command]
+pub async fn cmd_clear_cell_output(
+    state: State<'_, AppState>,
+    notebook_path: String,
+    cell_index: i64,
+) -> Result<(), String> {
+    match canonical(&notebook_path) {
+        Some(key) => state.db.clear_cell_output(&key, cell_index).await,
+        None => Ok(()),
+    }
 }
 
 #[tauri::command]
@@ -543,36 +713,51 @@ pub fn cmd_cancel_auto_configure(state: State<'_, AppState>) {
 }
 
 /// Runs `code` on the `kernel_name` kernel, starting it on first use, and streams its events over `on_event`.
+/// With `notebook_path` and `cell_index` (the cell's position), a finished run is also cached in SQLite.
 #[tauri::command]
 pub async fn cmd_execute_cell(
     state: State<'_, AppState>,
     kernel_name: String,
     code: String,
+    notebook_path: Option<String>,
+    cell_index: Option<i64>,
     on_event: Channel<ExecutionEvent>,
 ) -> Result<(), String> {
     if !state.trusted.load(Ordering::Relaxed) {
         return Err("workspace is in Restricted Mode: trust it to run code".into());
     }
+    let mut events = Vec::new();
+    // A closed channel means the webview went away; the run still finishes.
+    let mut forward = |event: ExecutionEvent| {
+        if !matches!(event, ExecutionEvent::Status { .. }) {
+            events.push(event.clone());
+        }
+        on_event.send(event).unwrap_or_default();
+    };
     // SQL runs in-process, but DuckDB can read local files, so it sits behind the same trust check above.
     if kernel_name == "sql" {
         // A notebook's folder is the workspace, so `'data.csv'` resolves next to the notebook.
         state.sql.set_search_dir(state.workspace());
-        return state
-            .sql
-            .execute(&code, |event| {
-                on_event.send(event).unwrap_or_default();
-            })
+        state.sql.execute(&code, &mut forward).await
+    } else {
+        ready_session(&state, &kernel_name)
+            .await?
+            .execute(&code, &mut forward)
             .await
-            .map_err(|e| e.to_string());
     }
-    let session = ready_session(&state, &kernel_name).await?;
-    session
-        .execute(&code, |event| {
-            // A closed channel means the webview went away; the kernel run still finishes.
-            on_event.send(event).unwrap_or_default();
-        })
-        .await
-        .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+
+    if let (Some(key), Some(index)) = (notebook_path.as_deref().and_then(canonical), cell_index) {
+        match cache_row(index, &code, &events) {
+            Ok(row) => {
+                if let Err(e) = state.db.put_cell_output(&key, row).await {
+                    tracing::warn!("could not cache the cell output: {e}");
+                }
+            }
+            Err(e) => tracing::warn!("could not serialize the cell output: {e}"),
+        }
+    }
+    Ok(())
 }
 
 /// Starts the `name` kernel, replacing any other running kernel.
@@ -689,6 +874,80 @@ mod tests {
         assert!(check_scope("../etc").is_err());
         assert!(is_markdown(Path::new("a/b.md")));
         assert!(!is_markdown(Path::new("a/b.ipynb")));
+    }
+
+    fn code_cell(id: &str, source: &str) -> Cell {
+        Cell::Code {
+            id: id.into(),
+            language: "sql".into(),
+            source: source.into(),
+            execution_count: None,
+        }
+    }
+
+    #[test]
+    fn cached_run_comes_back_with_its_events_and_goes_stale_when_the_code_changes()
+    -> Result<(), String> {
+        let events = vec![
+            ExecutionEvent::Stream {
+                stream: kernbook_core::StreamKind::Stdout,
+                text: "hi\n".into(),
+            },
+            ExecutionEvent::Table {
+                columns: vec!["n".into()],
+                rows: vec![vec!["1".into()]],
+                total_rows: 1,
+                truncated: false,
+            },
+            ExecutionEvent::Completed { duration_ms: 7 },
+        ];
+        let row = cache_row(1, "select 1", &events)?;
+        assert_eq!((row.status.as_str(), row.duration_ms), ("ok", 7));
+
+        let doc = |source: &str| NotebookDocument {
+            path: "/n.md".into(),
+            default_kernel: "rust".into(),
+            crates: Vec::new(),
+            cells: vec![
+                Cell::Markdown {
+                    id: "m".into(),
+                    source: "# t".into(),
+                },
+                code_cell("c", source),
+            ],
+        };
+        let fresh = hydrate(&doc("select 1"), vec![row.clone()]);
+        assert_eq!(fresh.len(), 1);
+        assert!(!fresh[0].stale);
+        assert_eq!(fresh[0].cell_id, "c");
+        assert_eq!(fresh[0].events[1]["type"], "table");
+        assert_eq!(fresh[0].events[1]["total_rows"], 1);
+        assert!(hydrate(&doc("select 2"), vec![row.clone()])[0].stale);
+        // A row pointing at a Markdown cell, or past the end, is dropped.
+        let mut moved = row;
+        moved.cell_index = 0;
+        assert!(hydrate(&doc("select 1"), vec![moved.clone()]).is_empty());
+        moved.cell_index = 5;
+        assert!(hydrate(&doc("select 1"), vec![moved]).is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn recent_folder_shows_home_as_tilde() {
+        let entry = |path: &str, home: &str| {
+            recent_entry(
+                RecentNotebook {
+                    path: path.into(),
+                    last_opened_at: 0,
+                },
+                home,
+            )
+        };
+        let a = entry("/Users/me/work/a.md", "/Users/me");
+        assert_eq!((a.name.as_str(), a.dir.as_str()), ("a.md", "~/work"));
+        assert_eq!(entry("/Users/me/a.md", "/Users/me").dir, "~");
+        assert_eq!(entry("/Users/mel/a.md", "/Users/me").dir, "/Users/mel");
+        assert_eq!(entry("/tmp/a.md", "").dir, "/tmp");
     }
 
     #[test]

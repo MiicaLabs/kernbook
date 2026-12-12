@@ -75,6 +75,8 @@ export function CellOutput({
   result,
   table,
   error,
+  cached = false,
+  stale = false,
   onClear,
 }: {
   index: number;
@@ -86,6 +88,10 @@ export function CellOutput({
   result: string | null;
   table: TableResult | null;
   error: { title: string; detail: string } | null;
+  /** The output was restored from the last session instead of produced by a run now. */
+  cached?: boolean;
+  /** The code changed since the output was produced. */
+  stale?: boolean;
   onClear: () => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -117,6 +123,14 @@ export function CellOutput({
             {running ? "Running…" : failed ? "Failed" : "✓"}
             {!running && durationMs !== null && ` ${durationMs} ms`}
           </span>
+          {cached && !running && (
+            <span
+              title="Restored from the last run"
+              className="px-1.5 rounded-full border border-divider bg-surface-inset text-[10px] text-on-surface-muted"
+            >
+              {stale ? "Cached · Edited" : "Cached"}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <button

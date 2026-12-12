@@ -1,5 +1,12 @@
 import { createContext, useContext, type ReactNode } from "react";
-import type { AppPreferences, KernbookTransport, NotebookDocument, SecretMeta } from "../ports";
+import type {
+  AppPreferences,
+  KernbookTransport,
+  NotebookDocument,
+  OpenedNotebook,
+  RecentNotebook,
+  SecretMeta,
+} from "../ports";
 
 const MOCK_DOC: NotebookDocument = {
   path: "/Users/demo/notebooks/http-latency.md",
@@ -11,9 +18,19 @@ const MOCK_DOC: NotebookDocument = {
   ],
 };
 
+const OPENED_DOC: OpenedNotebook = { ...MOCK_DOC, cached_outputs: [] };
+
 // Browser preview only: secrets live in memory and vanish on reload.
 const mockSecrets = new Map<string, { meta: SecretMeta; value: string }>();
 
+let mockRecents: RecentNotebook[] = [
+  {
+    path: MOCK_DOC.path,
+    name: "http-latency.md",
+    dir: "~/notebooks",
+    last_opened_at: Math.floor(Date.now() / 1000) - 3600,
+  },
+];
 let mockKernel: string | null = null;
 let mockTrusted = false;
 let mockSql = false;
@@ -78,13 +95,16 @@ export const mockTransport: KernbookTransport = {
     },
   ],
   listWorkspaceFiles: async () => [{ name: "http-latency.md", path: MOCK_DOC.path, kind: "md" }],
-  openNotebookDialog: async () => MOCK_DOC,
-  loadNotebook: async () => MOCK_DOC,
+  openNotebookDialog: async () => OPENED_DOC,
+  loadNotebook: async () => OPENED_DOC,
   saveNotebook: async () => {},
   saveNotebookAs: async (doc) => doc.path || "/Users/demo/notebooks/untitled.md",
   restoreSession: async () => null,
   closeNotebook: async () => {},
   openFolderDialog: async () => null,
+  listRecentNotebooks: async () => mockRecents,
+  removeRecentNotebook: async (path) =>
+    void (mockRecents = mockRecents.filter((r) => r.path !== path)),
   getRuntimeStatus: async () => ({
     workspace_dir: "/Users/demo/notebooks",
     rustc_version: "rustc (mock)",
@@ -144,6 +164,7 @@ export const mockTransport: KernbookTransport = {
     onEvent({ type: "status", status: "idle" });
     onEvent({ type: "completed", duration_ms: 142 });
   },
+  clearCellOutput: async () => {},
   interruptKernel: async () => {},
   startKernel: async (name) => void (mockKernel = name),
   restartKernel: async () => {},

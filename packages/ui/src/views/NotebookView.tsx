@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CodeCell, type CellLanguage } from "../components/CodeCell";
 import { MarkdownCell } from "../components/MarkdownCell";
-import type { NotebookDocument } from "../ports";
+import type { CachedCellOutput, NotebookDocument } from "../ports";
 
 /** What the insert bar can add: a code cell in a language, or a Markdown note. */
 export type NewCellKind = CellLanguage | "markdown";
@@ -43,6 +43,7 @@ function InsertRow({
 export function NotebookView({
   trusted,
   doc,
+  cachedOutputs,
   showCounters,
   fullWidth,
   onUpdateCell,
@@ -53,6 +54,8 @@ export function NotebookView({
 }: {
   trusted: boolean;
   doc: NotebookDocument;
+  /** Runs cached for the cells of `doc`, by cell id. */
+  cachedOutputs: Record<string, CachedCellOutput>;
   showCounters: boolean;
   fullWidth: boolean;
   onUpdateCell: (id: string, patch: { source?: string; language?: string }) => void;
@@ -88,6 +91,9 @@ export function NotebookView({
           ) : (
             <CodeCell
               index={++codeIndex}
+              notebookPath={doc.path}
+              cellIndex={idx}
+              cached={cachedOutputs[cell.id]}
               cell={{ id: cell.id, language: toLanguage(cell.language), code: cell.source }}
               focused={focusedId === cell.id}
               trusted={trusted}

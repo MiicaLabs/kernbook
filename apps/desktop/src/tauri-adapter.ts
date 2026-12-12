@@ -7,14 +7,15 @@ import type {
   ExecutionEvent,
   KernbookTransport,
   KernelDescriptor,
-  NotebookDocument,
+  OpenedNotebook,
+  RecentNotebook,
   RuntimeStatusSummary,
   SecretMeta,
   SetupEvent,
   WorkspaceFile,
 } from "@kernbook/ui/ports";
 
-const loadNotebook = (path: string) => invoke<NotebookDocument>("cmd_load_notebook", { path });
+const loadNotebook = (path: string) => invoke<OpenedNotebook>("cmd_load_notebook", { path });
 
 let closeHandler: (() => void) | null = null;
 let closeListening = false;
@@ -40,7 +41,7 @@ export const tauriTransport: KernbookTransport = {
     // The backend adds `.md` to a name typed without an extension and returns the path it wrote.
     return picked ? invoke<string>("cmd_save_notebook", { doc: { ...doc, path: picked } }) : null;
   },
-  restoreSession: () => invoke<NotebookDocument | null>("cmd_restore_session"),
+  restoreSession: () => invoke<OpenedNotebook | null>("cmd_restore_session"),
   closeNotebook: () => invoke("cmd_forget_notebook"),
   openFolderDialog: async () => {
     const path = await open({ directory: true });
@@ -48,6 +49,8 @@ export const tauriTransport: KernbookTransport = {
     await invoke("cmd_set_workspace_dir", { path });
     return path;
   },
+  listRecentNotebooks: () => invoke<RecentNotebook[]>("cmd_list_recent_notebooks"),
+  removeRecentNotebook: (path) => invoke("cmd_remove_recent_notebook", { path }),
   getRuntimeStatus: () => invoke<RuntimeStatusSummary>("cmd_get_runtime_status"),
   cleanCargoCache: () => invoke<number>("cmd_clean_cargo_cache"),
   listSecrets: () => invoke<SecretMeta[]>("cmd_list_secrets"),
@@ -63,11 +66,19 @@ export const tauriTransport: KernbookTransport = {
   },
   getPreferences: () => invoke<AppPreferences>("cmd_get_preferences"),
   setPreferences: (prefs) => invoke("cmd_set_preferences", { prefs }),
-  executeCell: async (kernelName, code, onEvent) => {
+  executeCell: async (kernelName, code, onEvent, cell) => {
     const channel = new Channel<ExecutionEvent>();
     channel.onmessage = onEvent;
-    await invoke("cmd_execute_cell", { kernelName, code, onEvent: channel });
+    await invoke("cmd_execute_cell", {
+      kernelName,
+      code,
+      notebookPath: cell?.notebookPath,
+      cellIndex: cell?.cellIndex,
+      onEvent: channel,
+    });
   },
+  clearCellOutput: (notebookPath, cellIndex) =>
+    invoke("cmd_clear_cell_output", { notebookPath, cellIndex }),
   interruptKernel: () => invoke("cmd_interrupt_kernel"),
   startKernel: (name) => invoke("cmd_start_kernel", { name }),
   restartKernel: () => invoke("cmd_restart_kernel"),

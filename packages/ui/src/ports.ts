@@ -49,6 +49,39 @@ export interface NotebookDocument {
   cells: Cell[];
 }
 
+/** A cell run restored from the host's cache when a notebook opens. */
+export interface CachedCellOutput {
+  cell_id: string;
+  /** The cell's code changed since this run. */
+  stale: boolean;
+  execution_count: number | null;
+  duration_ms: number;
+  status: "ok" | "error";
+  events: ExecutionEvent[];
+}
+
+/** What opening a notebook returns: the document, plus the cell runs cached for it. */
+export interface OpenedNotebook extends NotebookDocument {
+  cached_outputs: CachedCellOutput[];
+}
+
+/** A notebook in the recent list. */
+export interface RecentNotebook {
+  path: string;
+  name: string;
+  /** The notebook's folder, with the home directory shown as `~`. */
+  dir: string;
+  /** Unix time in seconds. */
+  last_opened_at: number;
+}
+
+/** Where a cell sits, so the host can cache its run. */
+export interface CellRef {
+  notebookPath: string;
+  /** Position of the cell in the notebook. */
+  cellIndex: number;
+}
+
 export interface WorkspaceFile {
   name: string;
   path: string;
@@ -94,17 +127,20 @@ export interface KernbookTransport {
 
   // Files & runtime status
   listWorkspaceFiles(): Promise<WorkspaceFile[]>;
-  openNotebookDialog(): Promise<NotebookDocument | null>;
-  loadNotebook(path: string): Promise<NotebookDocument>;
+  openNotebookDialog(): Promise<OpenedNotebook | null>;
+  loadNotebook(path: string): Promise<OpenedNotebook>;
   saveNotebook(doc: NotebookDocument): Promise<void>;
   /** Asks for a destination and saves `doc` there (`.md` is added when missing); returns the path, or null when the user cancels. */
   saveNotebookAs(doc: NotebookDocument): Promise<string | null>;
   /** Reopens the notebook left open at the last quit, or null when there is none. */
-  restoreSession(): Promise<NotebookDocument | null>;
+  restoreSession(): Promise<OpenedNotebook | null>;
   /** Tells the host the notebook was closed, so it is not reopened at the next launch. */
   closeNotebook(): Promise<void>;
   /** Lets the user pick the folder listed in the sidebar; returns it, or null when cancelled. */
   openFolderDialog(): Promise<string | null>;
+  /** Notebooks opened or saved lately, latest first; files gone from the disk are left out. */
+  listRecentNotebooks(): Promise<RecentNotebook[]>;
+  removeRecentNotebook(path: string): Promise<void>;
   getRuntimeStatus(): Promise<RuntimeStatusSummary>;
   /** Returns the bytes freed. */
   cleanCargoCache(): Promise<number>;
@@ -122,11 +158,15 @@ export interface KernbookTransport {
   setPreferences(prefs: AppPreferences): Promise<void>;
 
   // Execution
+  /** With `cell`, the host also caches the finished run so the notebook shows it again when reopened. */
   executeCell(
     kernelName: string,
     code: string,
     onEvent: (event: ExecutionEvent) => void,
+    cell?: CellRef,
   ): Promise<void>;
+  /** Forgets the cached run of a cell. */
+  clearCellOutput(notebookPath: string, cellIndex: number): Promise<void>;
   interruptKernel(): Promise<void>;
   startKernel(name: string): Promise<void>;
   restartKernel(): Promise<void>;

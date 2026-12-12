@@ -76,6 +76,8 @@ pnpm typecheck
 - Notebooks are `.md` files: New, Open, Open Folder, Save, Save As. The last folder and notebook reopen at launch, and closing the window with unsaved edits asks first.
 - Cells run on a Rust (EvCxR) or Python (ipykernel) kernel, one kernel at a time. Kernelspecs are found in `$JUPYTER_PATH`, `~/Library/Jupyter/kernels`, `/opt/homebrew/share/jupyter/kernels` and `/usr/local/share/jupyter/kernels`. Run, Run All, interrupt, restart and stop work.
 - SQL cells run on an embedded DuckDB (in-process, in-memory). Tables persist between cells until Reset in Runtimes, a restart or a folder change. Results show as a table capped at 500 rows, and `⌘.` interrupts a query. DuckDB can read local files, so SQL follows the same Workspace Trust rule as code.
+- The last run of each code cell is cached in SQLite, never in the `.md` file, and comes back when the notebook is reopened with a `Cached` badge (`Cached · Edited` once the code changed). A run whose output exceeds 512 KB is not cached. `Clear` on a cell also drops its cached run.
+- Welcome lists the 10 most recent notebooks (opened or saved). Click one to open it with its folder, or `×` on hover to drop it from the list. Files deleted from the disk disappear from it.
 - Notes cells hold Markdown, rendered as a preview and edited in place (double-click, `⇧↵` to leave). Add them with `+ Notes` in the insert bar next to `+ Code` and `+ SQL`. The Inspector Outline lists their headings.
 - Crates listed in the notebook frontmatter are loaded with `:dep` before a Rust kernel runs a cell. Add one as `name` or `name@version` from the Inspector; errors show in the UI. Removing a crate asks for a kernel restart, because EvCxR cannot unload crates.
 - Workspace Trust is kept per folder in SQLite. Every folder starts in Restricted Mode (cells do not run) until you trust it. Without a saved folder the app opens on Welcome, never on `$HOME`.
@@ -84,7 +86,6 @@ pnpm typecheck
 
 ### Roadmap
 
-- SQLite cache for cell outputs
 - Secret injection into kernels, unlocked with Touch ID
 - `.ipynb` import and export
 - Linux and Windows

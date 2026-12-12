@@ -27,11 +27,14 @@ import { RestrictedBanner } from "./components/RestrictedBanner";
 import { TransportProvider, useTransport } from "./context/transport-context";
 import { pendingFixSteps, useAutoConfigure } from "./hooks/use-auto-configure";
 import type {
+  CachedCellOutput,
   Cell,
   CrateDependency,
   DoctorCheck,
   KernbookTransport,
   NotebookDocument,
+  OpenedNotebook,
+  RecentNotebook,
   RuntimeStatusSummary,
   WorkspaceFile,
 } from "./ports";
@@ -98,6 +101,9 @@ function KernbookShell() {
   const [rightOpen, setRightOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [doc, setDoc] = useState<NotebookDocument | null>(null);
+  // Runs cached for the cells of the notebook just opened, by cell id.
+  const [cachedOutputs, setCachedOutputs] = useState<Record<string, CachedCellOutput>>({});
+  const [recents, setRecents] = useState<RecentNotebook[]>([]);
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
   const [status, setStatus] = useState<RuntimeStatusSummary | null>(null);
   const [checks, setChecks] = useState<DoctorCheck[]>([]);
@@ -133,6 +139,10 @@ function KernbookShell() {
     () => transport.listWorkspaceFiles().then(setFiles, () => setFiles([])),
     [transport],
   );
+  const refreshRecents = useCallback(
+    () => transport.listRecentNotebooks().then(setRecents, () => setRecents([])),
+    [transport],
+  );
   const refreshStatus = useCallback(
     () => transport.getRuntimeStatus().then(setStatus, () => setStatus(null)),
     [transport],
@@ -159,6 +169,11 @@ function KernbookShell() {
     refreshChecks();
   }, [refreshFiles, refreshStatus, refreshChecks]);
 
+  // Welcome lists the recent notebooks, which change whenever one is opened or saved.
+  useEffect(() => {
+    if (route === "welcome") void refreshRecents();
+  }, [route, refreshRecents]);
+
   // Reopens the notebook left open at the last quit.
   useEffect(() => {
     transport.restoreSession().then((restored) => restored && showOpened(restored), () => {});
@@ -180,9 +195,10 @@ function KernbookShell() {
     document.documentElement.classList.toggle("reduce-motion", prefs.reduceMotion);
   }, [prefs.dark, prefs.reduceMotion]);
 
-  const showOpened = (opened: NotebookDocument) => {
+  const showOpened = ({ cached_outputs, ...opened }: OpenedNotebook) => {
     syncCrates(opened.crates).catch((err) => toast.error(String(err)));
     setDoc(opened);
+    setCachedOutputs(Object.fromEntries(cached_outputs.map((c) => [c.cell_id, c])));
     setDirty(false);
     setRoute("notebook");
     void refreshFiles();
@@ -202,6 +218,8 @@ function KernbookShell() {
     path === doc?.path
       ? setRoute("notebook")
       : discardable(() => void guard(transport.loadNotebook(path).then(showOpened)));
+  const removeRecent = (path: string) =>
+    guard(transport.removeRecentNotebook(path).then(refreshRecents));
   const openFolder = () =>
     guard(
       transport.openFolderDialog().then((dir) => {
@@ -218,6 +236,7 @@ function KernbookShell() {
         crates: [],
         cells: [newCell("rust")],
       });
+      setCachedOutputs({});
       setDirty(false);
       setRoute("notebook");
     });
@@ -227,6 +246,7 @@ function KernbookShell() {
       void transport.closeNotebook().catch(() => {});
       syncCrates([]).catch(() => {});
       setDoc(null);
+      setCachedOutputs({});
       setDirty(false);
       setRoute("welcome");
     });
@@ -657,6 +677,7 @@ function KernbookShell() {
               <NotebookView
                 trusted={trusted}
                 doc={doc}
+                cachedOutputs={cachedOutputs}
                 showCounters={prefs.showCounters}
                 fullWidth={prefs.fullWidth}
                 onUpdateCell={handleUpdateCell}
@@ -689,6 +710,9 @@ function KernbookShell() {
             <WelcomeView
               onNewNotebook={newNotebook}
               onOpenNotebook={() => void openDialog()}
+              recents={recents}
+              onOpenRecent={openFile}
+              onRemoveRecent={(path) => void removeRecent(path)}
               onOpenDoctor={() => setRoute("doctor")}
               onAutoConfigure={
                 autoSteps.length > 0 && !setup.run.running
