@@ -486,7 +486,6 @@ function KernbookShell() {
   const autoSteps = pendingFixSteps(checks);
   const isNotebook = view === "notebook";
   const showInspector = isNotebook && rightOpen;
-  const crumb = isNotebook ? basename(doc?.path ?? "") || "untitled" : view === "welcome" ? "" : view;
   const workspaceName = basename(status?.workspace_dir ?? "") || "Workspace";
   const rustc = status?.rustc_version?.split(" ").slice(0, 2).join(" ") ?? "rustc not found";
 
@@ -500,16 +499,6 @@ function KernbookShell() {
         <div className="flex items-center gap-3 min-w-0 shrink">
           <Button
             variant="ghost"
-            size="icon-sm"
-            onClick={() => setLeftOpen((v) => !v)}
-            aria-label="Toggle workspace sidebar"
-            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
-          >
-            <PanelLeft className="w-4 h-4" />
-          </Button>
-
-          <Button
-            variant="ghost"
             onClick={() => setRoute("welcome")}
             className="h-auto shrink-0 gap-1.5 p-0 hover:bg-transparent"
           >
@@ -519,12 +508,15 @@ function KernbookShell() {
             </span>
           </Button>
 
-          {crumb && (
-            <>
-              <span className="text-on-surface-muted text-xs">/</span>
-              <span className="text-xs font-medium text-on-surface truncate capitalize">{crumb}</span>
-            </>
-          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setLeftOpen((v) => !v)}
+            aria-label="Toggle workspace sidebar"
+            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
+          >
+            <PanelLeft className="w-4 h-4" />
+          </Button>
         </div>
 
         {/* The empty middle stays a drag region; below lg the search moves to the right-hand icons. */}
