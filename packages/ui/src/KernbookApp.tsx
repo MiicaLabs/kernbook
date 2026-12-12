@@ -11,6 +11,7 @@ import {
   PanelLeft,
   PanelRight,
   Play,
+  Save,
   Search,
   Settings,
   ShieldCheck,
@@ -138,6 +139,12 @@ function KernbookShell() {
     refreshChecks();
   }, [refreshFiles, refreshStatus, refreshChecks]);
 
+  // Reopens the notebook left open at the last quit.
+  useEffect(() => {
+    transport.restoreSession().then((restored) => restored && showOpened(restored), () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once at startup
+  }, [transport]);
+
   useEffect(() => {
     document.documentElement.classList.toggle("dark", prefs.dark);
   }, [prefs.dark]);
@@ -187,27 +194,35 @@ function KernbookShell() {
 
   const closeNotebook = () =>
     discardable(() => {
+      void transport.closeNotebook().catch(() => {});
       setDoc(null);
       setDirty(false);
       setRoute("welcome");
     });
 
-  // A notebook without a file asks for a destination first (Save As).
-  const save = useCallback(() => {
-    if (!doc) return;
-    const saved = doc.path
-      ? transport.saveNotebook(doc).then(() => doc.path)
-      : transport.saveNotebookAs(doc);
-    saved
-      .then((path) => {
-        if (!path) return;
+  // Saves to the notebook's file, or asks for a destination first (Save As, or no file yet).
+  // Resolves to whether the notebook was written.
+  const save = useCallback(
+    async (saveAs = false): Promise<boolean> => {
+      if (!doc) return false;
+      try {
+        let path: string | null = doc.path;
+        if (saveAs || !path) path = await transport.saveNotebookAs(doc);
+        else await transport.saveNotebook(doc);
+        if (!path) return false;
         setDoc((d) => d && { ...d, path });
         setDirty(false);
         toast.success(`Saved ${basename(path)}`);
-        return Promise.all([refreshFiles(), refreshStatus()]);
-      })
-      .catch((err) => toast.error(String(err)));
-  }, [doc, transport, refreshFiles, refreshStatus]);
+        // The backend moved the workspace to the file's folder; list it again.
+        await Promise.all([refreshFiles(), refreshStatus()]);
+        return true;
+      } catch (err) {
+        toast.error(`Could not save: ${String(err)}`);
+        return false;
+      }
+    },
+    [doc, transport, refreshFiles, refreshStatus],
+  );
 
   // Run All walks the code cells in order through the runners the cells registered.
   const runners = useRef(new Map<string, () => Promise<boolean>>());
@@ -254,15 +269,23 @@ function KernbookShell() {
       if (key === "k") setPaletteOpen((v) => !v);
       else if (e.key === ",") setRoute("settings");
       else if (key === "l" && e.shiftKey) setPrefs((p) => ({ ...p, dark: !p.dark }));
-      else if (key === "s") save();
+      else if (key === "s") void save(e.shiftKey);
       else if (key === "n") newNotebookRef.current();
       else if (e.key === ".") interrupt();
       else return;
       e.preventDefault();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    // Capture phase: the editor must never swallow ⌘S.
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
   }, [interrupt, save]);
+
+  // Closing the window with unsaved edits asks first; the host only closes after `quitApp`.
+  const [quitAsk, setQuitAsk] = useState(false);
+  useEffect(() => {
+    transport.setCloseHandler(() => (dirty ? setQuitAsk(true) : void transport.quitApp()));
+    return () => transport.setCloseHandler(null);
+  }, [transport, dirty]);
 
   const handleToggleTrust = async (next: boolean) => {
     const ok = await transport.setWorkspaceTrust(next);
@@ -368,6 +391,38 @@ function KernbookShell() {
               {rustc} • {status?.active_kernel ? `${status.active_kernel} ready` : "No kernel"}
             </span>
           </div>
+
+          {doc && (
+            <>
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium ${
+                  dirty || !doc.path
+                    ? "bg-amber-container text-on-amber-container"
+                    : "bg-emerald-container text-on-emerald-container"
+                }`}
+              >
+                {dirty || !doc.path ? "Unsaved" : "Saved"}
+              </span>
+              <button
+                type="button"
+                disabled={!dirty && !!doc.path}
+                onClick={() => void save()}
+                title="Save (⌘S)"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-inset border border-divider text-xs font-medium text-on-surface hover:border-outline disabled:opacity-50 transition-colors"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Save</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void save(true)}
+                title="Save As… (⌘⇧S)"
+                className="px-2.5 py-1 rounded-full text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors"
+              >
+                Save As…
+              </button>
+            </>
+          )}
 
           <button
             type="button"
@@ -639,11 +694,42 @@ function KernbookShell() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={quitAsk} onOpenChange={setQuitAsk}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Save before quitting?</DialogTitle>
+            <DialogDescription>
+              {basename(doc?.path ?? "") || "Untitled"} has edits that were not saved.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setQuitAsk(false)}>
+              Cancel
+            </Button>
+            <Button variant="outline" onClick={() => void transport.quitApp()}>
+              Quit without saving
+            </Button>
+            <Button
+              onClick={() =>
+                void save().then((saved) => {
+                  if (saved) return transport.quitApp();
+                  setQuitAsk(false);
+                })
+              }
+            >
+              Save and quit
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         onNavigate={setRoute}
         onNewNotebook={newNotebook}
+        onSave={() => (doc ? void save() : toast.info("Open a notebook first"))}
+        onSaveAs={() => (doc ? void save(true) : toast.info("Open a notebook first"))}
         onToggleTheme={() => setPrefs((p) => ({ ...p, dark: !p.dark }))}
         onRunAll={() => (view === "notebook" ? void runAll() : toast.info("Open a notebook first"))}
         onInterrupt={interrupt}

@@ -84,8 +84,12 @@ export interface KernbookTransport {
   openNotebookDialog(): Promise<NotebookDocument | null>;
   loadNotebook(path: string): Promise<NotebookDocument>;
   saveNotebook(doc: NotebookDocument): Promise<void>;
-  /** Asks for a destination and saves `doc` there; returns the path, or null when the user cancels. */
+  /** Asks for a destination and saves `doc` there (`.md` is added when missing); returns the path, or null when the user cancels. */
   saveNotebookAs(doc: NotebookDocument): Promise<string | null>;
+  /** Reopens the notebook left open at the last quit, or null when there is none. */
+  restoreSession(): Promise<NotebookDocument | null>;
+  /** Tells the host the notebook was closed, so it is not reopened at the next launch. */
+  closeNotebook(): Promise<void>;
   /** Lets the user pick the folder listed in the sidebar; returns it, or null when cancelled. */
   openFolderDialog(): Promise<string | null>;
   getRuntimeStatus(): Promise<RuntimeStatusSummary>;
@@ -112,6 +116,10 @@ export interface KernbookTransport {
   restartKernel(): Promise<void>;
   stopKernel(): Promise<void>;
   setWorkspaceTrust(trusted: boolean): Promise<boolean>;
+
+  /** While set, closing the window calls `handler` instead of closing; call `quitApp` to close for real. */
+  setCloseHandler(handler: (() => void) | null): void;
+  quitApp(): Promise<void>;
 
   // Auto-Configure: runs the whitelisted setup steps (`rust-src`, `evcxr-install`, `evcxr-register`, `xcode-clt`)
   autoConfigure(steps: string[], onEvent: (event: SetupEvent) => void): Promise<void>;

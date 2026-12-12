@@ -74,6 +74,8 @@ export const mockTransport: KernbookTransport = {
   loadNotebook: async () => MOCK_DOC,
   saveNotebook: async () => {},
   saveNotebookAs: async (doc) => doc.path || "/Users/demo/notebooks/untitled.md",
+  restoreSession: async () => null,
+  closeNotebook: async () => {},
   openFolderDialog: async () => null,
   getRuntimeStatus: async () => ({
     workspace_dir: "/Users/demo/notebooks",
@@ -118,6 +120,8 @@ export const mockTransport: KernbookTransport = {
   restartKernel: async () => {},
   stopKernel: async () => void (mockKernel = null),
   setWorkspaceTrust: async (trusted) => trusted,
+  setCloseHandler: () => {},
+  quitApp: async () => {},
   autoConfigure: async (steps, onEvent) => {
     for (const step of steps) {
       onEvent({ type: "step_started", step });

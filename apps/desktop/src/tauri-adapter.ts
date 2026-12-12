@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
   DoctorCheck,
@@ -14,6 +15,9 @@ import type {
 
 const loadNotebook = (path: string) => invoke<NotebookDocument>("cmd_load_notebook", { path });
 
+let closeHandler: (() => void) | null = null;
+let closeListening = false;
+
 export const tauriTransport: KernbookTransport = {
   discoverKernels: () => invoke<KernelDescriptor[]>("cmd_discover_kernels"),
   runDoctor: () => invoke<DoctorCheck[]>("cmd_run_doctor"),
@@ -26,17 +30,17 @@ export const tauriTransport: KernbookTransport = {
     return typeof selected === "string" ? loadNotebook(selected) : null;
   },
   loadNotebook,
-  saveNotebook: (doc) => invoke("cmd_save_notebook", { doc }),
+  saveNotebook: async (doc) => void (await invoke<string>("cmd_save_notebook", { doc })),
   saveNotebookAs: async (doc) => {
     const picked = await save({
       defaultPath: "untitled.md",
       filters: [{ name: "Notebooks", extensions: ["md"] }],
     });
-    if (!picked) return null;
-    const path = picked.endsWith(".md") ? picked : `${picked}.md`;
-    await invoke("cmd_save_notebook", { doc: { ...doc, path } });
-    return path;
+    // The backend adds `.md` to a name typed without an extension and returns the path it wrote.
+    return picked ? invoke<string>("cmd_save_notebook", { doc: { ...doc, path: picked } }) : null;
   },
+  restoreSession: () => invoke<NotebookDocument | null>("cmd_restore_session"),
+  closeNotebook: () => invoke("cmd_forget_notebook"),
   openFolderDialog: async () => {
     const path = await open({ directory: true });
     if (typeof path !== "string") return null;
@@ -66,6 +70,17 @@ export const tauriTransport: KernbookTransport = {
   restartKernel: () => invoke("cmd_restart_kernel"),
   stopKernel: () => invoke("cmd_stop_kernel"),
   setWorkspaceTrust: (trusted) => invoke<boolean>("cmd_trust_workspace", { trusted }),
+  setCloseHandler: (handler) => {
+    closeHandler = handler;
+    if (closeListening) return;
+    closeListening = true;
+    void getCurrentWindow().onCloseRequested((event) => {
+      if (!closeHandler) return;
+      event.preventDefault();
+      closeHandler();
+    });
+  },
+  quitApp: () => getCurrentWindow().destroy(),
   autoConfigure: async (steps, onEvent) => {
     const channel = new Channel<SetupEvent>();
     channel.onmessage = onEvent;

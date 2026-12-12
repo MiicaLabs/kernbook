@@ -6,6 +6,7 @@ import {
   PackagePlus,
   Play,
   RotateCcw,
+  Save,
   Share,
   ShieldCheck,
   Square,
@@ -26,6 +27,8 @@ export function CommandPalette({
   onOpenChange,
   onNavigate,
   onNewNotebook,
+  onSave,
+  onSaveAs,
   onToggleTheme,
   onRunAll,
   onInterrupt,
@@ -34,6 +37,8 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
   onNavigate: (route: ActiveRoute) => void;
   onNewNotebook: () => void;
+  onSave: () => void;
+  onSaveAs: () => void;
   onToggleTheme: () => void;
   onRunAll: () => void;
   onInterrupt: () => void;
@@ -72,6 +77,16 @@ export function CommandPalette({
             <FilePlus2 className="w-4 h-4 mr-2" />
             <span>New Notebook</span>
             <CommandShortcut>⌘N</CommandShortcut>
+          </CommandItem>
+          <CommandItem onSelect={() => runAndClose(onSave)}>
+            <Save className="w-4 h-4 mr-2" />
+            <span>Save Notebook</span>
+            <CommandShortcut>⌘S</CommandShortcut>
+          </CommandItem>
+          <CommandItem onSelect={() => runAndClose(onSaveAs)}>
+            <Save className="w-4 h-4 mr-2" />
+            <span>Save Notebook As…</span>
+            <CommandShortcut>⌘⇧S</CommandShortcut>
           </CommandItem>
           <CommandItem onSelect={() => runAndClose(() => onNavigate("notebook"))}>
             <PackagePlus className="w-4 h-4 mr-2" />
