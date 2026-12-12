@@ -678,8 +678,9 @@ pub async fn cmd_save_secret(
 ) -> Result<SecretMeta, String> {
     let storage_scope = secret_scope(&scope, state.workspace_secret_scope().as_deref())?;
     let key = key.trim().to_uppercase();
-    if key.is_empty() || value.is_empty() {
-        return Err("Secret key and value must not be empty".into());
+    secrets::validate_secret_name(&key)?;
+    if value.is_empty() {
+        return Err("Secret value must not be empty".into());
     }
 
     let suffix: String = value

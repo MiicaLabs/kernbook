@@ -19,6 +19,22 @@ pub fn workspace_scope(dir: &Path) -> String {
     format!("workspace:{hex}")
 }
 
+/// Secrets reach kernels as environment variables, so a name must be a valid identifier.
+pub fn validate_secret_name(name: &str) -> Result<(), String> {
+    let mut chars = name.chars();
+    let valid = chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if valid {
+        Ok(())
+    } else {
+        Err(format!(
+            "Invalid secret name \"{name}\": use letters, digits and underscores only, not starting with a digit (e.g. API_KEY)"
+        ))
+    }
+}
+
 pub fn set_secret(scope: &str, key: &str, value: &str) -> Result<(), String> {
     let service = format!("{SERVICE_PREFIX}.{scope}");
     let entry = Entry::new(&service, key).map_err(|e| e.to_string())?;
@@ -141,6 +157,16 @@ impl DbWriter {
 mod tests {
     use super::*;
     use std::cell::Cell;
+
+    #[test]
+    fn secret_names_must_be_env_identifiers() {
+        for ok in ["API_KEY", "_x", "a1", "Token"] {
+            assert!(validate_secret_name(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "bad name", "1ABC", "A-B", "A.B", "é"] {
+            assert!(validate_secret_name(bad).is_err(), "{bad}");
+        }
+    }
 
     fn row(scope: &str, key: &str) -> SecretRow {
         SecretRow {

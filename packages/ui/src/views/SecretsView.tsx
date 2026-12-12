@@ -16,6 +16,9 @@ import {
 import { Input } from "../primitives/input";
 
 /** Reveal auto-hides after this long. */
+/** Secrets reach kernels as environment variables: same rule as the host. */
+const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 const REVEAL_MS = 15_000;
 
 const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
@@ -87,7 +90,12 @@ export function SecretsView({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newKey.trim() || !newValue.trim()) return;
+  const keyError =
+    newKey.trim() && !SECRET_NAME.test(newKey.trim())
+      ? "Use letters, digits and underscores only, and do not start with a digit (e.g. API_KEY)."
+      : null;
+
+    if (!newKey.trim() || !newValue.trim() || keyError) return;
     try {
       await transport.saveSecret(scopeFilter, newKey, newValue);
       setNewKey("");
@@ -166,15 +174,22 @@ export function SecretsView({
                 placeholder="ENV_VAR_NAME"
                 className="font-mono text-xs"
               />
+                aria-invalid={keyError !== null}
+                aria-describedby={keyError ? "secret-name-error" : undefined}
               <Input
                 type="password"
+              {keyError && (
+                <p id="secret-name-error" role="alert" className="text-[12px] text-on-error-container">
+                  {keyError}
+                </p>
+              )}
                 value={newValue}
                 onChange={(e) => setNewValue(e.target.value)}
                 placeholder="Secret value (never written to disk)"
                 className="font-mono text-xs"
               />
               <DialogFooter className="border-divider">
-                <Button type="submit" className="rounded-full bg-primary text-on-primary">
+                <Button type="submit" disabled={keyError !== null} className="rounded-full bg-primary text-on-primary">
                   Save to Keychain
                 </Button>
               </DialogFooter>
