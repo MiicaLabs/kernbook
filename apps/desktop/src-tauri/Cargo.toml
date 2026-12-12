@@ -1,0 +1,27 @@
+[package]
+name = "kernbook-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "kernbook_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+kernbook-core = { workspace = true }
+kernbook-runtime = { workspace = true }
+kernbook-storage = { workspace = true }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

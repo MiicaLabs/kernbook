@@ -1,0 +1,449 @@
+use kernbook_core::markdown::{parse_markdown_notebook, serialize_markdown_notebook};
+use kernbook_core::{DoctorCheck, ExecutionEvent, KernelDescriptor, NotebookDocument, SecretMeta};
+use kernbook_runtime::session::Session;
+use kernbook_storage::db::DbWriter;
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use tauri::State;
+use tauri::ipc::Channel;
+
+pub struct AppState {
+    pub db: DbWriter,
+    /// Folder listed in the sidebar; follows the last notebook opened or saved.
+    pub workspace_dir: Mutex<PathBuf>,
+    /// The one running kernel. The async lock is held while a kernel starts so two cells cannot start it twice.
+    pub active_session: tokio::sync::Mutex<Option<Arc<Session>>>,
+    /// Whether cells may run; mirrors the UI's Restricted Mode.
+    pub trusted: AtomicBool,
+}
+
+impl AppState {
+    fn workspace(&self) -> PathBuf {
+        self.workspace_dir
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    fn set_workspace(&self, dir: PathBuf) {
+        *self.workspace_dir.lock().unwrap_or_else(|e| e.into_inner()) = dir;
+    }
+
+    fn cache_dir(&self) -> PathBuf {
+        self.workspace().join(".kernbook").join("cargo-target")
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct WorkspaceFile {
+    pub name: String,
+    pub path: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RuntimeStatusSummary {
+    pub workspace_dir: String,
+    pub rustc_version: Option<String>,
+    pub active_kernel: Option<String>,
+    pub kernel_ready: bool,
+    pub cargo_cache_bytes: u64,
+}
+
+fn check_scope(scope: &str) -> Result<(), String> {
+    match scope {
+        "Workspace" | "Global" => Ok(()),
+        _ => Err(format!("unknown secret scope: {scope}")),
+    }
+}
+
+fn is_markdown(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == "md")
+}
+
+fn kernels_dir() -> Option<PathBuf> {
+    Some(Path::new(&std::env::var_os("HOME")?).join("Library/Jupyter/kernels"))
+}
+
+/// Returns the running session for `name`; starts it, stopping any other kernel, when needed.
+async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, String> {
+    let mut slot = state.active_session.lock().await;
+    if let Some(session) = slot.as_ref()
+        && session.name == name
+        && session.is_alive().await
+    {
+        return Ok(session.clone());
+    }
+    if let Some(old) = slot.take() {
+        old.stop().await;
+    }
+    let spec = kernels_dir()
+        .and_then(|dir| kernbook_runtime::kernels::spec_dir(&dir, name))
+        .ok_or_else(|| format!("kernel '{name}' is not installed in ~/Library/Jupyter/kernels"))?;
+    let session = Arc::new(
+        Session::start(name, &spec)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    *slot = Some(session.clone());
+    Ok(session)
+}
+
+/// Stops the running kernel, if any.
+pub async fn stop_active_session(state: &AppState) {
+    let old = state.active_session.lock().await.take();
+    if let Some(session) = old {
+        session.stop().await;
+    }
+}
+
+#[tauri::command]
+pub async fn cmd_run_doctor() -> Vec<DoctorCheck> {
+    kernbook_runtime::doctor::run_environment_checks().await
+}
+
+#[tauri::command]
+pub fn cmd_discover_kernels() -> Vec<KernelDescriptor> {
+    kernels_dir()
+        .map(|dir| kernbook_runtime::kernels::discover_kernels(&dir))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn cmd_list_workspace_files(
+    state: State<'_, AppState>,
+) -> Result<Vec<WorkspaceFile>, String> {
+    let dir = state.workspace();
+    tokio::task::spawn_blocking(move || {
+        let files = kernbook_storage::fs::list_notebooks(&dir).map_err(|e| e.to_string())?;
+        Ok(files
+            .into_iter()
+            .filter_map(|path| {
+                Some(WorkspaceFile {
+                    name: path.file_name()?.to_string_lossy().into_owned(),
+                    kind: path.extension()?.to_string_lossy().into_owned(),
+                    path: path.to_string_lossy().into_owned(),
+                })
+            })
+            .collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// The webview may name any path; restrict it to user-picked files (dialog plugin) before opening untrusted content.
+#[tauri::command]
+pub fn cmd_load_notebook(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<NotebookDocument, String> {
+    let file = PathBuf::from(&path);
+    // No .ipynb codec yet: parsing the JSON as Markdown would corrupt it on save.
+    if !is_markdown(&file) {
+        return Err("only .md notebooks can be opened for now".into());
+    }
+    let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    if let Some(parent) = file.parent() {
+        state.set_workspace(parent.to_path_buf());
+    }
+    Ok(parse_markdown_notebook(path, &text))
+}
+
+#[tauri::command]
+pub fn cmd_save_notebook(state: State<'_, AppState>, doc: NotebookDocument) -> Result<(), String> {
+    let file = PathBuf::from(&doc.path);
+    if !is_markdown(&file) {
+        return Err("only .md notebooks can be saved for now".into());
+    }
+    kernbook_storage::fs::write_atomic(&file, &serialize_markdown_notebook(&doc))
+        .map_err(|e| e.to_string())?;
+    if let Some(parent) = file.parent() {
+        state.set_workspace(parent.to_path_buf());
+    }
+    Ok(())
+}
+
+/// Points the sidebar at another folder.
+#[tauri::command]
+pub fn cmd_set_workspace_dir(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    let dir = PathBuf::from(path);
+    if !dir.is_dir() {
+        return Err(format!("{} is not a folder", dir.display()));
+    }
+    state.set_workspace(dir);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cmd_get_runtime_status(
+    state: State<'_, AppState>,
+) -> Result<RuntimeStatusSummary, String> {
+    let cache_dir = state.cache_dir();
+    let workspace_dir = state.workspace().to_string_lossy().into_owned();
+    let rustc_version = tokio::process::Command::new("rustc")
+        .arg("--version")
+        .output()
+        .await
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    let cargo_cache_bytes =
+        tokio::task::spawn_blocking(move || kernbook_storage::fs::dir_size_bytes(&cache_dir))
+            .await
+            .unwrap_or(0);
+
+    let active_kernel = match state.active_session.lock().await.as_ref() {
+        Some(session) => session.is_alive().await.then(|| session.name.clone()),
+        None => None,
+    };
+    Ok(RuntimeStatusSummary {
+        workspace_dir,
+        rustc_version,
+        kernel_ready: active_kernel.is_some(),
+        active_kernel,
+        cargo_cache_bytes,
+    })
+}
+
+/// Deletes the workspace's shared Cargo target cache and returns the bytes freed.
+#[tauri::command]
+pub async fn cmd_clean_cargo_cache(state: State<'_, AppState>) -> Result<u64, String> {
+    let cache_dir = state.cache_dir();
+    tokio::task::spawn_blocking(move || {
+        let freed = kernbook_storage::fs::dir_size_bytes(&cache_dir);
+        match std::fs::remove_dir_all(&cache_dir) {
+            Ok(()) => Ok(freed),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(0),
+            Err(e) => Err(e.to_string()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// Secret values live only in the macOS Keychain; SQLite keeps the non-sensitive index.
+
+#[tauri::command]
+pub async fn cmd_list_secrets(state: State<'_, AppState>) -> Result<Vec<SecretMeta>, String> {
+    state
+        .db
+        .write(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT scope, key_name, masked_hint, last_used FROM secrets_meta ORDER BY key_name ASC",
+            )?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok(SecretMeta {
+                        scope: row.get(0)?,
+                        key: row.get(1)?,
+                        masked_hint: row.get(2)?,
+                        last_used: row.get(3)?,
+                    })
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+        .await
+}
+
+#[tauri::command]
+pub async fn cmd_save_secret(
+    state: State<'_, AppState>,
+    scope: String,
+    key: String,
+    value: String,
+) -> Result<SecretMeta, String> {
+    check_scope(&scope)?;
+    let key = key.trim().to_uppercase();
+    if key.is_empty() || value.is_empty() {
+        return Err("Secret key and value must not be empty".into());
+    }
+
+    let suffix: String = value
+        .chars()
+        .rev()
+        .take(4)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let meta = SecretMeta {
+        key,
+        scope,
+        masked_hint: format!("••••••••••••{suffix}"),
+        last_used: "Saved in Keychain".into(),
+    };
+
+    let (kc_scope, kc_key) = (meta.scope.clone(), meta.key.clone());
+    tokio::task::spawn_blocking(move || {
+        kernbook_storage::secrets::set_secret(&kc_scope, &kc_key, &value)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    let row = meta.clone();
+    state
+        .db
+        .write(move |conn| {
+            conn.execute(
+                "INSERT INTO secrets_meta (scope, key_name, masked_hint, last_used)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(scope, key_name) DO UPDATE SET
+                   masked_hint = excluded.masked_hint,
+                   last_used = excluded.last_used",
+                (&row.scope, &row.key, &row.masked_hint, &row.last_used),
+            )?;
+            Ok(())
+        })
+        .await?;
+    Ok(meta)
+}
+
+// keyring reads the Keychain without a Touch ID prompt; add an LAContext check before calling this a biometric reveal.
+#[tauri::command]
+pub async fn cmd_reveal_secret(scope: String, key: String) -> Result<String, String> {
+    check_scope(&scope)?;
+    tokio::task::spawn_blocking(move || {
+        kernbook_storage::secrets::get_secret_for_runtime(&scope, &key)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn cmd_delete_secret(
+    state: State<'_, AppState>,
+    scope: String,
+    key: String,
+) -> Result<(), String> {
+    check_scope(&scope)?;
+    let (kc_scope, kc_key) = (scope.clone(), key.clone());
+    tokio::task::spawn_blocking(move || {
+        kernbook_storage::secrets::delete_secret(&kc_scope, &kc_key)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    state
+        .db
+        .write(move |conn| {
+            conn.execute(
+                "DELETE FROM secrets_meta WHERE scope = ?1 AND key_name = ?2",
+                (&scope, &key),
+            )?;
+            Ok(())
+        })
+        .await
+}
+
+/// Writes the Doctor checks, with the home directory replaced by `~`, to `dest_path`.
+#[tauri::command]
+pub async fn cmd_export_doctor_report(dest_path: String) -> Result<String, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let checks: Vec<DoctorCheck> = kernbook_runtime::doctor::run_environment_checks()
+        .await
+        .into_iter()
+        .map(|mut c| {
+            if !home.is_empty() {
+                c.title = c.title.replace(&home, "~");
+                c.detail = c.detail.replace(&home, "~");
+            }
+            c
+        })
+        .collect();
+
+    let payload = serde_json::to_string_pretty(&serde_json::json!({
+        "app": "kernbook",
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "checks": checks,
+    }))
+    .map_err(|e| e.to_string())?;
+
+    let path = PathBuf::from(&dest_path);
+    tokio::task::spawn_blocking(move || kernbook_storage::fs::write_atomic(&path, &payload))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    Ok(dest_path)
+}
+
+/// Runs `code` on the `kernel_name` kernel, starting it on first use, and streams its events over `on_event`.
+#[tauri::command]
+pub async fn cmd_execute_cell(
+    state: State<'_, AppState>,
+    kernel_name: String,
+    code: String,
+    on_event: Channel<ExecutionEvent>,
+) -> Result<(), String> {
+    if !state.trusted.load(Ordering::Relaxed) {
+        return Err("workspace is in Restricted Mode: trust it to run code".into());
+    }
+    let session = ensure_session(&state, &kernel_name).await?;
+    session
+        .execute(&code, |event| {
+            // A closed channel means the webview went away; the kernel run still finishes.
+            on_event.send(event).unwrap_or_default();
+        })
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Starts the `name` kernel, replacing any other running kernel.
+#[tauri::command]
+pub async fn cmd_start_kernel(state: State<'_, AppState>, name: String) -> Result<(), String> {
+    ensure_session(&state, &name).await.map(|_| ())
+}
+
+#[tauri::command]
+pub async fn cmd_restart_kernel(state: State<'_, AppState>) -> Result<(), String> {
+    let name = state
+        .active_session
+        .lock()
+        .await
+        .as_ref()
+        .map(|s| s.name.clone())
+        .ok_or("no kernel is running")?;
+    stop_active_session(&state).await;
+    ensure_session(&state, &name).await.map(|_| ())
+}
+
+#[tauri::command]
+pub async fn cmd_stop_kernel(state: State<'_, AppState>) -> Result<(), String> {
+    stop_active_session(&state).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cmd_interrupt_kernel(state: State<'_, AppState>) -> Result<(), String> {
+    let session = state
+        .active_session
+        .lock()
+        .await
+        .clone()
+        .ok_or("no kernel is running")?;
+    session.interrupt().await.map_err(|e| e.to_string())
+}
+
+// Trust lives in memory only; persist it in `trusted_workspaces` to survive a restart.
+#[tauri::command]
+pub fn cmd_trust_workspace(state: State<'_, AppState>, trusted: bool) -> bool {
+    state.trusted.store(trusted, Ordering::Relaxed);
+    trusted
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scope_and_extension_guards() {
+        assert!(check_scope("Workspace").is_ok());
+        assert!(check_scope("Global").is_ok());
+        assert!(check_scope("../etc").is_err());
+        assert!(is_markdown(Path::new("a/b.md")));
+        assert!(!is_markdown(Path::new("a/b.ipynb")));
+    }
+}
