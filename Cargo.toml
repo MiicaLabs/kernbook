@@ -17,6 +17,7 @@ kernbook-core = { path = "crates/kernbook-core" }
 kernbook-runtime = { path = "crates/kernbook-runtime" }
 kernbook-storage = { path = "crates/kernbook-storage" }
 
+duckdb = { version = "1.20001", features = ["bundled"] }
 rusqlite = { version = "0.33", features = ["bundled"] }
 keyring = { version = "3", features = ["apple-native"] }
 serde = { version = "1", features = ["derive"] }

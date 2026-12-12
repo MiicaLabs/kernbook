@@ -4,7 +4,12 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["duckdb"]
+duckdb = ["dep:duckdb"]
+
 [dependencies]
+duckdb = { workspace = true, optional = true }
 kernbook-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
