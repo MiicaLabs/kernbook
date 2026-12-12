@@ -139,6 +139,8 @@ export interface KernbookTransport {
 
   // Files & runtime status
   listWorkspaceFiles(): Promise<WorkspaceFile[]>;
+  /** Calls `cb` after `.md` files in the folder change outside the app. Returns the function that unsubscribes. */
+  onWorkspaceFilesChanged(cb: () => void): () => void;
   openNotebookDialog(): Promise<OpenedNotebook | null>;
   loadNotebook(path: string): Promise<OpenedNotebook>;
   saveNotebook(doc: NotebookDocument): Promise<void>;
