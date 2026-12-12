@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, Copy, Filter, ChevronsUpDown } from "lucide-react";
 import { Button } from "../primitives/button";
+import { Input } from "../primitives/input";
 
 /** Scrollable, filterable list for long outputs (more than 100 lines). */
 export function VirtualizedOutput({ lines }: { lines: string[] }) {
@@ -34,13 +35,13 @@ export function VirtualizedOutput({ lines }: { lines: string[] }) {
       <div className="px-3 py-1.5 border-b border-divider bg-surface-panel flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-1 min-w-0">
           <Filter className="w-3.5 h-3.5 text-on-surface-muted shrink-0" />
-          <input
+          <Input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={`Filter ${lines.length.toLocaleString()} lines...`}
             aria-label="Filter output lines"
-            className="w-full bg-transparent border-0 p-0 text-[11px] font-mono text-on-surface placeholder:text-on-surface-muted focus:outline-none"
+            className="h-auto rounded-none border-0 bg-transparent p-0 font-mono text-[11px] text-on-surface placeholder:text-on-surface-muted focus-visible:ring-0 dark:bg-transparent md:text-[11px]"
           />
         </div>
         <div className="flex items-center gap-2 shrink-0">
