@@ -3,7 +3,8 @@ import CodeMirror from "@uiw/react-codemirror";
 import { python } from "@codemirror/lang-python";
 import { rust } from "@codemirror/lang-rust";
 import { sql } from "@codemirror/lang-sql";
-import { placeholder } from "@codemirror/view";
+import { Prec } from "@codemirror/state";
+import { keymap, placeholder } from "@codemirror/view";
 import {
   Check,
   ChevronDown,
@@ -365,29 +366,32 @@ export function CodeCell({
             </div>
           </header>
 
-          <div
-            onKeyDown={(e) => {
-              if ((e.shiftKey || e.metaKey) && e.key === "Enter") {
-                e.preventDefault();
-                void handleRun();
-              }
+          <CodeMirror
+            value={cell.code}
+            onChange={handleCodeChange}
+            extensions={[
+              languageExtension,
+              // Highest precedence: the default Enter bindings would add a line before the cell runs.
+              Prec.highest(
+                keymap.of(
+                  ["Shift-Enter", "Mod-Enter"].map((key) => ({
+                    key,
+                    run: () => {
+                      void handleRun();
+                      return true;
+                    },
+                  })),
+                ),
+              ),
+              placeholder(cell.language === "sql" ? "-- Write SQL query…" : "// Write code…"),
+            ]}
+            basicSetup={{
+              lineNumbers: Boolean(errorBlock),
+              foldGutter: false,
+              highlightActiveLine: false,
             }}
-          >
-            <CodeMirror
-              value={cell.code}
-              onChange={handleCodeChange}
-              extensions={[
-                languageExtension,
-                placeholder(cell.language === "sql" ? "-- Write SQL query…" : "// Write code…"),
-              ]}
-              basicSetup={{
-                lineNumbers: Boolean(errorBlock),
-                foldGutter: false,
-                highlightActiveLine: false,
-              }}
-              className="font-mono text-[13px] leading-[1.6] [&_.cm-editor]:bg-transparent [&_.cm-editor.cm-focused]:outline-none [&_.cm-gutters]:bg-transparent [&_.cm-gutters]:border-0 [&_.cm-gutters]:text-on-surface-muted"
-            />
-          </div>
+            className="font-mono text-[13px] leading-[1.6] [&_.cm-editor]:bg-transparent [&_.cm-editor.cm-focused]:outline-none [&_.cm-gutters]:bg-transparent [&_.cm-gutters]:border-0 [&_.cm-gutters]:text-on-surface-muted"
+          />
 
           {(running ? outputLines.length + stderrLines.length > 0 : hasRun) && (
             <div className={stale ? "opacity-75 transition-opacity" : undefined}>
