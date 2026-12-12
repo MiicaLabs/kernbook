@@ -428,9 +428,24 @@ function KernbookShell() {
           </button>
 
           <span className="text-on-surface-muted text-xs">/</span>
-          <span className="text-xs font-medium text-on-surface truncate capitalize">
-            {view === "notebook" && doc ? basename(doc.path) || "untitled" : view}
-          </span>
+          {doc && view !== "notebook" ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setRoute("notebook")}
+                className="text-xs font-medium text-on-surface-variant hover:text-on-surface truncate"
+                title="Back to the notebook"
+              >
+                {basename(doc.path) || "untitled"}
+              </button>
+              <span className="text-on-surface-muted text-xs">/</span>
+              <span className="text-xs font-medium text-on-surface capitalize">{view}</span>
+            </>
+          ) : (
+            <span className="text-xs font-medium text-on-surface truncate capitalize">
+              {view === "notebook" && doc ? basename(doc.path) || "untitled" : view}
+            </span>
+          )}
         </div>
 
         <button
@@ -559,65 +574,35 @@ function KernbookShell() {
                 </div>
               </div>
 
-              {doc && (
-                <nav aria-label="Open notebook" className="flex flex-col gap-1">
-                  <span className="px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
-                    Open
-                  </span>
-                  <div
-                    className={`group flex items-center rounded-full text-xs font-medium transition-colors ${
-                      view === "notebook"
-                        ? "bg-primary-container text-on-primary-container"
-                        : "text-on-surface-variant hover:text-on-surface hover:bg-surface-hover"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setRoute("notebook")}
-                      className="flex-1 min-w-0 flex items-center gap-2 px-2.5 py-1.5 text-left"
-                    >
-                      <FileText className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{basename(doc.path) || "Untitled"}</span>
-                      {(dirty || !doc.path) && (
-                        <span
-                          role="img"
-                          aria-label="Unsaved changes"
-                          className="w-1.5 h-1.5 rounded-full bg-amber shrink-0"
-                        />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={closeNotebook}
-                      aria-label="Close notebook"
-                      title="Close notebook"
-                      className="w-5 h-5 mr-1 rounded-full inline-flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-surface-hover transition-opacity"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                </nav>
-              )}
-
               <nav aria-label="Workspace files" className="flex flex-col gap-1">
-                {files.length === 0 && (
+                {/* A draft or a file outside the folder is not in the list: show it once, on top. */}
+                {doc && !files.some((f) => f.path === doc.path) && (
+                  <NotebookRow
+                    name={basename(doc.path) || "Untitled"}
+                    active={view === "notebook"}
+                    open
+                    unsaved={dirty || !doc.path}
+                    onOpen={() => setRoute("notebook")}
+                    onClose={closeNotebook}
+                  />
+                )}
+                {files.length === 0 && !doc && (
                   <p className="px-1 text-xs text-on-surface-muted">No notebooks in this folder.</p>
                 )}
-                {files.map((file) => (
-                  <button
-                    key={file.path}
-                    type="button"
-                    onClick={() => void openFile(file.path)}
-                    className={`flex items-center gap-2 px-2.5 py-1.5 rounded-full text-xs font-medium text-left transition-colors ${
-                      view === "notebook" && doc?.path === file.path
-                        ? "bg-primary-container text-on-primary-container"
-                        : "text-on-surface-variant hover:text-on-surface hover:bg-surface-hover"
-                    }`}
-                  >
-                    <FileText className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{file.name}</span>
-                  </button>
-                ))}
+                {files.map((file) => {
+                  const open = doc?.path === file.path;
+                  return (
+                    <NotebookRow
+                      key={file.path}
+                      name={file.name}
+                      active={open && view === "notebook"}
+                      open={open}
+                      unsaved={open && (dirty || !doc?.path)}
+                      onOpen={() => void openFile(file.path)}
+                      onClose={closeNotebook}
+                    />
+                  );
+                })}
               </nav>
             </div>
 
@@ -798,6 +783,60 @@ function KernbookShell() {
         onRunAll={() => (view === "notebook" ? void runAll() : toast.info("Open a notebook first"))}
         onInterrupt={interrupt}
       />
+    </div>
+  );
+}
+
+function NotebookRow({
+  name,
+  active,
+  open,
+  unsaved,
+  onOpen,
+  onClose,
+}: {
+  name: string;
+  active: boolean;
+  /** The notebook held in memory: it shows the unsaved dot and the close button. */
+  open: boolean;
+  unsaved: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className={`group flex items-center rounded-full text-xs font-medium transition-colors ${
+        active
+          ? "bg-primary-container text-on-primary-container"
+          : "text-on-surface-variant hover:text-on-surface hover:bg-surface-hover"
+      }`}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex-1 min-w-0 flex items-center gap-2 px-2.5 py-1.5 text-left"
+      >
+        <FileText className="w-3.5 h-3.5 shrink-0" />
+        <span className="truncate">{name}</span>
+        {unsaved && (
+          <span
+            role="img"
+            aria-label="Unsaved changes"
+            className="w-1.5 h-1.5 rounded-full bg-amber shrink-0"
+          />
+        )}
+      </button>
+      {open && (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close notebook"
+          title="Close notebook"
+          className="w-5 h-5 mr-1 rounded-full inline-flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-surface-hover transition-opacity"
+        >
+          <X className="w-3 h-3" />
+        </button>
+      )}
     </div>
   );
 }
