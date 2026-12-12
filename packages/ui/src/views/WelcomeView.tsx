@@ -49,7 +49,7 @@ export function WelcomeView({
               Start thinking in code.
             </h1>
             <p className="text-[14px] text-on-surface-variant">
-              Plain Markdown notebooks on your Mac. Run Rust and Python, with more languages to come.
+              Plain Markdown notebooks on your Mac. Run Rust, Python, and SQL locally.
             </p>
           </div>
 
@@ -57,7 +57,7 @@ export function WelcomeView({
             <StarterCard
               icon={<FilePlus2 className="w-5 h-5 text-primary" />}
               title="New Notebook"
-              subtitle="Rust or Python cells • Plain .md"
+              subtitle="Rust, Python, or SQL cells • Plain .md"
               onClick={onNewNotebook}
             />
             <StarterCard
