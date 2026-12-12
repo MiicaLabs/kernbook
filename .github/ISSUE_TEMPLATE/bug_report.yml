@@ -1,0 +1,50 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what you got.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a notebook with…
+        2. Run the cell…
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: kernbook version and macOS version
+      placeholder: "kernbook 0.1.0 (commit abc1234), macOS 15.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: kernel
+    attributes:
+      label: Kernel involved
+      options:
+        - Rust (EvCxR)
+        - Python (ipykernel)
+        - None / not a cell problem
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Doctor report (redacted)
+      description: |
+        Paste the Doctor view results. Remove your username, home directory and any other
+        personal path or secret before posting.
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Redact anything private.
