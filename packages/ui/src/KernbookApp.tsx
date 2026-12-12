@@ -69,7 +69,7 @@ function newCell(kind: NewCellKind): Cell {
     kind: "code",
     id,
     language: kind,
-    source: kind === "sql" ? "SELECT 42 AS answer;" : "let x = 21 * 2;\nx",
+    source: "",
     execution_count: null,
   };
 }

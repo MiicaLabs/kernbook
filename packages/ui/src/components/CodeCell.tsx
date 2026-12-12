@@ -3,6 +3,7 @@ import CodeMirror from "@uiw/react-codemirror";
 import { python } from "@codemirror/lang-python";
 import { rust } from "@codemirror/lang-rust";
 import { sql } from "@codemirror/lang-sql";
+import { placeholder } from "@codemirror/view";
 import {
   Check,
   ChevronDown,
@@ -331,7 +332,10 @@ export function CodeCell({
             <CodeMirror
               value={cell.code}
               onChange={handleCodeChange}
-              extensions={[languageExtension]}
+              extensions={[
+                languageExtension,
+                placeholder(cell.language === "sql" ? "-- Write SQL query…" : "// Write code…"),
+              ]}
               basicSetup={{
                 lineNumbers: Boolean(errorBlock),
                 foldGutter: false,

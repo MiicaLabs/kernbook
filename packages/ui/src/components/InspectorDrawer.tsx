@@ -77,7 +77,7 @@ export function InspectorDrawer({
                   value={crateInput}
                   onChange={(e) => setCrateInput(e.target.value)}
                   disabled={!trusted}
-                  placeholder={trusted ? "Add crate: name or name@version" : "Add Crate (Paused)"}
+                  placeholder={trusted ? "Add crate (name@ver)" : "Add Crate (Paused)"}
                   aria-label="Add Crate"
                   className="h-6 border-0 bg-transparent p-0 text-[13px] shadow-none focus-visible:ring-0"
                 />
