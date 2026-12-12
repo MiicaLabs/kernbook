@@ -48,4 +48,15 @@ pnpm typecheck
 
 ## Status
 
-Scaffold. The runtimes list is static (it shows "not connected"), and the Settings view only has the theme switch. Cells run only after you trust the workspace.
+Working:
+
+- Notebooks are `.md` files: New, Open, Open Folder, Save, Save As. The last folder and notebook reopen at launch, and closing the window with unsaved edits asks first.
+- Cells run on a Rust (EvCxR) or Python (ipykernel) kernel, one kernel at a time. Kernelspecs are found in `$JUPYTER_PATH`, `~/Library/Jupyter/kernels`, `/opt/homebrew/share/jupyter/kernels` and `/usr/local/share/jupyter/kernels`. Run, Run All, interrupt, restart and stop work.
+- Crates listed in the notebook frontmatter are loaded with `:dep` before a Rust kernel runs a cell. Add one as `name` or `name@version` from the Inspector; errors show in the UI. Removing a crate asks for a kernel restart, because EvCxR cannot unload crates.
+- Workspace Trust is kept per folder in SQLite. Every folder starts in Restricted Mode (cells do not run) until you trust it. Without a saved folder the app opens on Welcome, never on `$HOME`.
+- Settings: theme, Reduce Motion, canvas width, execution counters and Workspace Trust. They are saved and restored at launch.
+- Doctor checks the environment, Auto-Configure repairs it, and secrets live in the Keychain.
+
+Not yet:
+
+- `.ipynb` files, SQL cells (DuckDB is planned) and the Variables panel.
