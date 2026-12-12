@@ -8,6 +8,7 @@ use kernbook_runtime::setup::SetupEvent;
 use kernbook_runtime::sql::SqlEngine;
 use kernbook_storage::cache::{CachedOutput, RecentNotebook, source_hash};
 use kernbook_storage::db::{DbWriter, Preferences};
+use kernbook_storage::secrets::{self, KernelSecret};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -76,10 +77,11 @@ impl AppState {
 
     /// Puts the notebook first in the recent list; a failure only costs the list entry.
     async fn record_recent(&self, canonical_path: &str) {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
-        if let Err(e) = self.db.add_recent_notebook(canonical_path, now).await {
+        if let Err(e) = self
+            .db
+            .add_recent_notebook(canonical_path, unix_now())
+            .await
+        {
             tracing::warn!("could not record the recent notebook: {e}");
         }
     }
@@ -87,6 +89,12 @@ impl AppState {
     fn cache_dir(&self) -> Option<PathBuf> {
         Some(self.workspace()?.join(".kernbook").join("cargo-target"))
     }
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
 }
 
 #[derive(Debug, Serialize)]
@@ -235,6 +243,24 @@ fn with_md_extension(path: PathBuf) -> PathBuf {
     path
 }
 
+/// The Keychain secrets a kernel started now receives: none in Restricted Mode or when they cannot be read.
+async fn kernel_secrets(state: &AppState) -> Vec<KernelSecret> {
+    let trusted = state.trusted.load(Ordering::Relaxed);
+    let index = if trusted {
+        state.db.secret_index().await.unwrap_or_else(|e| {
+            tracing::warn!("could not list secrets: {e}");
+            Vec::new()
+        })
+    } else {
+        Vec::new()
+    };
+    tokio::task::spawn_blocking(move || {
+        secrets::kernel_secrets(trusted, &index, secrets::get_secret_for_runtime)
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// Returns the running session for `name`; starts it, stopping any other kernel, when needed.
 async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, String> {
     let mut slot = state.active_session.lock().await;
@@ -249,11 +275,20 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
     }
     let spec = kernbook_runtime::kernels::spec_dir(&kernbook_runtime::kernels::search_dirs(), name)
         .ok_or_else(|| format!("kernel '{name}' is not installed in any Jupyter kernels folder"))?;
+    let secrets = kernel_secrets(state).await;
+    let env: Vec<_> = secrets
+        .iter()
+        .map(|s| (s.key.clone(), s.value.clone()))
+        .collect();
     let session = Arc::new(
-        Session::start(name, &spec)
+        Session::start(name, &spec, &env)
             .await
             .map_err(|e| e.to_string())?,
     );
+    let used = secrets.into_iter().map(|s| (s.scope, s.key)).collect();
+    if let Err(e) = state.db.mark_secrets_used(used, unix_now()).await {
+        tracing::warn!("could not record the secrets' last use: {e}");
+    }
     state
         .loaded_deps
         .lock()
@@ -549,7 +584,7 @@ pub async fn cmd_list_secrets(state: State<'_, AppState>) -> Result<Vec<SecretMe
                         scope: row.get(0)?,
                         key: row.get(1)?,
                         masked_hint: row.get(2)?,
-                        last_used: row.get(3)?,
+                        last_used: row.get::<_, String>(3)?.parse().ok(),
                     })
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
@@ -583,7 +618,7 @@ pub async fn cmd_save_secret(
         key,
         scope,
         masked_hint: format!("••••••••••••{suffix}"),
-        last_used: "Saved in Keychain".into(),
+        last_used: None,
     };
 
     let (kc_scope, kc_key) = (meta.scope.clone(), meta.key.clone());
@@ -599,11 +634,9 @@ pub async fn cmd_save_secret(
         .write(move |conn| {
             conn.execute(
                 "INSERT INTO secrets_meta (scope, key_name, masked_hint, last_used)
-                 VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT(scope, key_name) DO UPDATE SET
-                   masked_hint = excluded.masked_hint,
-                   last_used = excluded.last_used",
-                (&row.scope, &row.key, &row.masked_hint, &row.last_used),
+                 VALUES (?1, ?2, ?3, '')
+                 ON CONFLICT(scope, key_name) DO UPDATE SET masked_hint = excluded.masked_hint",
+                (&row.scope, &row.key, &row.masked_hint),
             )?;
             Ok(())
         })
