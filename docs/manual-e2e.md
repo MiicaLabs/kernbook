@@ -151,7 +151,7 @@ Setup: Inspector open (right panel), Rust kernel.
 | TRUST-3 Persist | Relaunch. | The folder is still trusted. A different, new folder is Restricted. |
 | TRUST-4 Revoke | Settings, Workspace Trust, turn the switch off. | Toast "Switched to Restricted Mode"; the banner returns; cells are refused; a running kernel is stopped and the SQL tables are dropped. |
 | TRUST-5 Inspect | Banner `Inspect Files`. | Shows the workspace folder in Finder and opens the sidebar if it was hidden; the workspace stays in Restricted Mode. See KEY-18..KEY-20. |
-| TRUST-6 Needs a folder | On a fresh Welcome with no folder, try to trust. | Refused: "open a folder or save the notebook first". |
+| TRUST-6 Needs a folder | With no folder open, on the first-launch screen and on Home. | No Restricted Mode banner is shown and there is no `Trust Workspace` action. A direct request to trust is refused: "open a folder or save the notebook first". |
 | TRUST-7 Per folder | Trust folder A, open notebook of folder B. | B is Restricted, A stays trusted. |
 
 ## RT — Runtimes
@@ -289,7 +289,7 @@ Setup: a folder with two notebooks open in the sidebar, one notebook open. Short
 | KEY-21 Quit without edits | With nothing unsaved (or on Welcome), `⌘Q`, then repeat with `⌘W`. | "Quit kernbook?" is asked each time; Cancel keeps the app open, `Quit` quits and stops the kernel. The app menu reads "Quit kernbook ⌘Q". |
 | KEY-17 Hints | Hover Save, Save As, New notebook, Open notebook; open the palette. | Titles read `⌘S`, `⇧⌘S`, `⌘N`, `⌘O`; the search bar shows `⌘P`; palette badges match the shortcuts above. |
 | KEY-18 Inspect Files | Open a folder never trusted, hide the sidebar, banner `Inspect Files`. | The sidebar opens and Finder shows the workspace folder. The banner stays: nothing ran, still Restricted. |
-| KEY-19 Inspect, no folder | Fresh Welcome with no folder, `Inspect Files`. | Error toast "No folder is open"; Finder does not open. |
+| KEY-19 Inspect, no folder | With no folder open, on the first-launch screen and on Home. | No banner and no `Inspect Files` action is shown, so there is nothing to click. |
 | KEY-20 Inspect, folder gone | Open a folder, delete or rename it in Finder, `Inspect Files`. | Error toast "Cannot open …"; the app keeps working. |
 
 Not covered here: quitting from the Dock menu, which bypasses the confirmation.

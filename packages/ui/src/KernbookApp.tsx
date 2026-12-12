@@ -753,7 +753,8 @@ function KernbookShell() {
         </div>
       </header>
 
-      {!trusted && (
+      {/* Trust applies to a folder: with none open there is nothing to restrict or trust. */}
+      {!trusted && status?.workspace_dir && (
         <RestrictedBanner
           onInspect={inspectFiles}
           onTrust={() => void handleToggleTrust(true)}
