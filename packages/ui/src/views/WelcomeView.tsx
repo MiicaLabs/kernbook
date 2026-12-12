@@ -5,10 +5,13 @@ export function WelcomeView({
   onNewNotebook,
   onOpenNotebook,
   onOpenDoctor,
+  onAutoConfigure,
 }: {
   onNewNotebook: () => void;
   onOpenNotebook: () => void;
   onOpenDoctor: () => void;
+  /** Set when Doctor found something Auto-Configure can repair. */
+  onAutoConfigure?: () => void;
 }) {
   return (
     <div className="h-full flex items-center justify-center px-6">
@@ -48,6 +51,15 @@ export function WelcomeView({
           >
             Open Doctor →
           </button>
+          {onAutoConfigure && (
+            <button
+              type="button"
+              onClick={onAutoConfigure}
+              className="px-2.5 py-0.5 rounded-full bg-surface-panel border border-divider text-on-surface hover:border-outline"
+            >
+              Auto-Configure Rust
+            </button>
+          )}
         </div>
       </div>
     </div>

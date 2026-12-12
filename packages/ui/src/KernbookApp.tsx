@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Cpu,
+  FilePlus2,
   FileText,
   FileUp,
   FolderOpen,
@@ -15,6 +16,7 @@ import {
   ShieldCheck,
   Square,
   Sun,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { BrandMonogram } from "./components/BrandMonogram";
@@ -23,13 +25,24 @@ import type { CellLanguage } from "./components/CodeCell";
 import { InspectorDrawer } from "./components/InspectorDrawer";
 import { RestrictedBanner } from "./components/RestrictedBanner";
 import { TransportProvider, useTransport } from "./context/transport-context";
+import { pendingFixSteps, useAutoConfigure } from "./hooks/use-auto-configure";
 import type {
   Cell,
+  DoctorCheck,
   KernbookTransport,
   NotebookDocument,
   RuntimeStatusSummary,
   WorkspaceFile,
 } from "./ports";
+import { Button } from "./primitives/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./primitives/dialog";
 import { Toaster } from "./primitives/sonner";
 import { DoctorView } from "./views/DoctorView";
 import { NotebookView } from "./views/NotebookView";
@@ -77,6 +90,12 @@ function KernbookShell() {
   const [doc, setDoc] = useState<NotebookDocument | null>(null);
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
   const [status, setStatus] = useState<RuntimeStatusSummary | null>(null);
+  const [checks, setChecks] = useState<DoctorCheck[]>([]);
+  const [checking, setChecking] = useState(false);
+  // Edits since the notebook was opened or saved.
+  const [dirty, setDirty] = useState(false);
+  // Action waiting for the user to confirm discarding unsaved edits.
+  const [pendingDiscard, setPendingDiscard] = useState<(() => void) | null>(null);
   const [prefs, setPrefs] = useState<AppPreferences>({
     dark: false,
     reduceMotion: false,
@@ -98,10 +117,26 @@ function KernbookShell() {
     [transport],
   );
 
+  const refreshChecks = useCallback(() => {
+    setChecking(true);
+    transport
+      .runDoctor()
+      .then(setChecks, (err) => toast.error(String(err)))
+      .finally(() => setChecking(false));
+  }, [transport]);
+
+  // After Auto-Configure, re-run Doctor and the kernel status (Runtimes re-discovers kernels when opened).
+  const afterSetup = useCallback(() => {
+    refreshChecks();
+    void refreshStatus();
+  }, [refreshChecks, refreshStatus]);
+  const setup = useAutoConfigure(afterSetup);
+
   useEffect(() => {
     void refreshFiles();
     void refreshStatus();
-  }, [refreshFiles, refreshStatus]);
+    refreshChecks();
+  }, [refreshFiles, refreshStatus, refreshChecks]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", prefs.dark);
@@ -109,6 +144,7 @@ function KernbookShell() {
 
   const showOpened = (opened: NotebookDocument) => {
     setDoc(opened);
+    setDirty(false);
     setRoute("notebook");
     void refreshFiles();
     void refreshStatus();
@@ -116,9 +152,17 @@ function KernbookShell() {
 
   const guard = (task: Promise<unknown>) => task.catch((err) => toast.error(String(err)));
 
+  // Only one notebook lives in memory, so replacing it asks first when it has unsaved edits.
+  const discardable = (action: () => void) => (dirty ? setPendingDiscard(() => action) : action());
+
   const openDialog = () =>
-    guard(transport.openNotebookDialog().then((opened) => opened && showOpened(opened)));
-  const openFile = (path: string) => guard(transport.loadNotebook(path).then(showOpened));
+    discardable(() =>
+      void guard(transport.openNotebookDialog().then((opened) => opened && showOpened(opened))),
+    );
+  const openFile = (path: string) =>
+    path === doc?.path
+      ? setRoute("notebook")
+      : discardable(() => void guard(transport.loadNotebook(path).then(showOpened)));
   const openFolder = () =>
     guard(
       transport.openFolderDialog().then((dir) => {
@@ -126,15 +170,27 @@ function KernbookShell() {
       }),
     );
 
-  const newNotebook = () => {
-    setDoc({
-      path: "",
-      default_kernel: "rust",
-      crates: [],
-      cells: [{ kind: "markdown", id: crypto.randomUUID(), source: "# Untitled" }, newCell("rust")],
+  const newNotebook = () =>
+    discardable(() => {
+      setDoc({
+        path: "",
+        default_kernel: "rust",
+        crates: [],
+        cells: [
+          { kind: "markdown", id: crypto.randomUUID(), source: "# Untitled" },
+          newCell("rust"),
+        ],
+      });
+      setDirty(false);
+      setRoute("notebook");
     });
-    setRoute("notebook");
-  };
+
+  const closeNotebook = () =>
+    discardable(() => {
+      setDoc(null);
+      setDirty(false);
+      setRoute("welcome");
+    });
 
   // A notebook without a file asks for a destination first (Save As).
   const save = useCallback(() => {
@@ -146,6 +202,7 @@ function KernbookShell() {
       .then((path) => {
         if (!path) return;
         setDoc((d) => d && { ...d, path });
+        setDirty(false);
         toast.success(`Saved ${basename(path)}`);
         return Promise.all([refreshFiles(), refreshStatus()]);
       })
@@ -186,6 +243,10 @@ function KernbookShell() {
     setRunningAll(false);
   };
 
+  // The shortcut handler outlives renders, so it calls the latest newNotebook through a ref.
+  const newNotebookRef = useRef(newNotebook);
+  newNotebookRef.current = newNotebook;
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!e.metaKey) return;
@@ -194,6 +255,7 @@ function KernbookShell() {
       else if (e.key === ",") setRoute("settings");
       else if (key === "l" && e.shiftKey) setPrefs((p) => ({ ...p, dark: !p.dark }));
       else if (key === "s") save();
+      else if (key === "n") newNotebookRef.current();
       else if (e.key === ".") interrupt();
       else return;
       e.preventDefault();
@@ -208,8 +270,10 @@ function KernbookShell() {
     toast(ok ? "Workspace trusted — code execution enabled" : "Switched to Restricted Mode");
   };
 
-  const updateCells = (change: (cells: Cell[]) => Cell[]) =>
+  const updateCells = (change: (cells: Cell[]) => Cell[]) => {
     setDoc((d) => (d ? { ...d, cells: change(d.cells) } : d));
+    setDirty(true);
+  };
 
   const handleUpdateCell = (id: string, patch: { source?: string; language?: string }) =>
     updateCells((cells) =>
@@ -228,6 +292,7 @@ function KernbookShell() {
   const handleAddCrate = (spec: string) => {
     const [name, version = "*"] = spec.split("@");
     setDoc((d) => d && { ...d, crates: [...d.crates, { name, version, features: [] }] });
+    setDirty(true);
     toast.success(`Added crate ${name} (${version})`);
   };
 
@@ -241,6 +306,7 @@ function KernbookShell() {
 
   // Without an open notebook the notebook route falls back to the welcome screen.
   const view: ActiveRoute = route === "notebook" && !doc ? "welcome" : route;
+  const autoSteps = pendingFixSteps(checks);
   const showInspector = view === "notebook" && rightOpen;
   const workspaceName = basename(status?.workspace_dir ?? "") || "Workspace";
   const rustc = status?.rustc_version?.split(" ").slice(0, 2).join(" ") ?? "rustc not found";
@@ -355,6 +421,7 @@ function KernbookShell() {
                 <span className="text-[14px] font-medium truncate">{workspaceName}</span>
                 <div className="flex items-center gap-0.5 shrink-0">
                   {[
+                    { label: "New notebook (⌘N)", icon: FilePlus2, onClick: newNotebook },
                     { label: "Open folder", icon: FolderOpen, onClick: openFolder },
                     { label: "Open notebook", icon: FileUp, onClick: openDialog },
                   ].map(({ label, icon: Icon, onClick }) => (
@@ -371,6 +438,46 @@ function KernbookShell() {
                   ))}
                 </div>
               </div>
+
+              {doc && (
+                <nav aria-label="Open notebook" className="flex flex-col gap-1">
+                  <span className="px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
+                    Open
+                  </span>
+                  <div
+                    className={`group flex items-center rounded-full text-xs font-medium transition-colors ${
+                      view === "notebook"
+                        ? "bg-primary-container text-on-primary-container"
+                        : "text-on-surface-variant hover:text-on-surface hover:bg-surface-hover"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setRoute("notebook")}
+                      className="flex-1 min-w-0 flex items-center gap-2 px-2.5 py-1.5 text-left"
+                    >
+                      <FileText className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{basename(doc.path) || "Untitled"}</span>
+                      {(dirty || !doc.path) && (
+                        <span
+                          role="img"
+                          aria-label="Unsaved changes"
+                          className="w-1.5 h-1.5 rounded-full bg-amber shrink-0"
+                        />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={closeNotebook}
+                      aria-label="Close notebook"
+                      title="Close notebook"
+                      className="w-5 h-5 mr-1 rounded-full inline-flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-surface-hover transition-opacity"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                </nav>
+              )}
 
               <nav aria-label="Workspace files" className="flex flex-col gap-1">
                 {files.length === 0 && (
@@ -426,22 +533,32 @@ function KernbookShell() {
         )}
 
         <main className="flex-1 bg-surface overflow-y-auto px-6 py-5">
-          {view === "notebook" && doc && (
-            <NotebookView
-              trusted={trusted}
-              doc={doc}
-              showCounters={prefs.showCounters}
-              fullWidth={prefs.fullWidth}
-              onUpdateCell={handleUpdateCell}
-              onInsertCell={handleInsertCell}
-              onDeleteCell={handleDeleteCell}
-              onRunEnd={() => void refreshStatus()}
-              registerRun={registerRun}
-            />
+          {/* Stays mounted behind other views so cell outputs survive navigation. */}
+          {doc && (
+            <div hidden={view !== "notebook"}>
+              <NotebookView
+                trusted={trusted}
+                doc={doc}
+                showCounters={prefs.showCounters}
+                fullWidth={prefs.fullWidth}
+                onUpdateCell={handleUpdateCell}
+                onInsertCell={handleInsertCell}
+                onDeleteCell={handleDeleteCell}
+                onRunEnd={() => void refreshStatus()}
+                registerRun={registerRun}
+              />
+            </div>
           )}
           {view === "runtimes" && <RuntimesView onKernelChange={() => void refreshStatus()} />}
           {view === "secrets" && <SecretsView />}
-          {view === "doctor" && <DoctorView />}
+          {view === "doctor" && (
+            <DoctorView
+              checks={checks}
+              loading={checking}
+              onRerun={refreshChecks}
+              setup={setup}
+            />
+          )}
           {view === "settings" && (
             <SettingsView
               prefs={prefs}
@@ -455,6 +572,14 @@ function KernbookShell() {
               onNewNotebook={newNotebook}
               onOpenNotebook={() => void openDialog()}
               onOpenDoctor={() => setRoute("doctor")}
+              onAutoConfigure={
+                autoSteps.length > 0 && !setup.run.running
+                  ? () => {
+                      setRoute("doctor");
+                      void setup.start(autoSteps);
+                    }
+                  : undefined
+              }
             />
           )}
         </main>
@@ -490,10 +615,35 @@ function KernbookShell() {
         </div>
       </footer>
 
+      <Dialog open={pendingDiscard !== null} onOpenChange={(open) => !open && setPendingDiscard(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Discard unsaved changes?</DialogTitle>
+            <DialogDescription>
+              {basename(doc?.path ?? "") || "Untitled"} has edits that were not saved.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPendingDiscard(null)}>
+              Keep editing
+            </Button>
+            <Button
+              onClick={() => {
+                pendingDiscard?.();
+                setPendingDiscard(null);
+              }}
+            >
+              Discard
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         onNavigate={setRoute}
+        onNewNotebook={newNotebook}
         onToggleTheme={() => setPrefs((p) => ({ ...p, dark: !p.dark }))}
         onRunAll={() => (view === "notebook" ? void runAll() : toast.info("Open a notebook first"))}
         onInterrupt={interrupt}

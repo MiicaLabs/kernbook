@@ -1,6 +1,7 @@
 import {
   Contrast,
   Cpu,
+  FilePlus2,
   KeyRound,
   PackagePlus,
   Play,
@@ -24,6 +25,7 @@ export function CommandPalette({
   open,
   onOpenChange,
   onNavigate,
+  onNewNotebook,
   onToggleTheme,
   onRunAll,
   onInterrupt,
@@ -31,6 +33,7 @@ export function CommandPalette({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onNavigate: (route: ActiveRoute) => void;
+  onNewNotebook: () => void;
   onToggleTheme: () => void;
   onRunAll: () => void;
   onInterrupt: () => void;
@@ -65,6 +68,11 @@ export function CommandPalette({
         </CommandGroup>
 
         <CommandGroup heading="Workspace & Rust">
+          <CommandItem onSelect={() => runAndClose(onNewNotebook)}>
+            <FilePlus2 className="w-4 h-4 mr-2" />
+            <span>New Notebook</span>
+            <CommandShortcut>⌘N</CommandShortcut>
+          </CommandItem>
           <CommandItem onSelect={() => runAndClose(() => onNavigate("notebook"))}>
             <PackagePlus className="w-4 h-4 mr-2" />
             <span>Add Rust Crate Dependency</span>
