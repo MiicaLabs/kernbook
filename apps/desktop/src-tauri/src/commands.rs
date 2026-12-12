@@ -36,6 +36,9 @@ pub struct AppState {
     pub loaded_deps: Mutex<Vec<String>>,
     /// The running kernel was started with secrets in its environment.
     pub kernel_has_secrets: AtomicBool,
+    /// A secret changed since the running kernel took its environment: the kernel still holds the old value,
+    /// which no cache filter can know, so its runs are not cached until it restarts.
+    pub secrets_stale: AtomicBool,
 }
 
 impl AppState {
@@ -234,6 +237,20 @@ fn recent_entry(recent: RecentNotebook, home: &str) -> RecentNotebookEntry {
     }
 }
 
+/// Drops the cached outputs a changed or deleted secret may have leaked into: every notebook for a
+/// `Global` secret, those under the open folder for a `Workspace` one. A running kernel keeps the old value.
+async fn purge_after_secret_change(state: &AppState, scope: &str) -> Result<(), String> {
+    if state.kernel_has_secrets.load(Ordering::Relaxed) {
+        state.secrets_stale.store(true, Ordering::Relaxed);
+    }
+    let prefix = match (scope, state.workspace()) {
+        ("Global", _) => None,
+        (_, Some(dir)) => Some(format!("{}/", dir.display())),
+        (_, None) => return Ok(()),
+    };
+    state.db.clear_outputs_under(prefix.as_deref()).await
+}
+
 /// Storage scope for the UI's `scope`: `Workspace` secrets belong to the open folder.
 fn secret_scope(scope: &str, workspace: Option<&str>) -> Result<String, String> {
     match scope {
@@ -300,6 +317,7 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
         old.stop().await;
     }
     state.kernel_has_secrets.store(false, Ordering::Relaxed);
+    state.secrets_stale.store(false, Ordering::Relaxed);
     let spec = kernbook_runtime::kernels::spec_dir(&kernbook_runtime::kernels::search_dirs(), name)
         .ok_or_else(|| format!("kernel '{name}' is not installed in any Jupyter kernels folder"))?;
     let secrets = kernel_secrets(state).await;
@@ -679,6 +697,7 @@ pub async fn cmd_save_secret(
         .await
         .map_err(|e| e.to_string())??;
 
+    purge_after_secret_change(&state, &scope).await?;
     let (row_scope, row_key, row_hint) = (storage_scope, key.clone(), masked_hint.clone());
     state
         .db
@@ -731,6 +750,7 @@ pub async fn cmd_delete_secret(
         .await
         .map_err(|e| e.to_string())??;
 
+    purge_after_secret_change(&state, &scope).await?;
     state
         .db
         .write(move |conn| {
@@ -845,7 +865,25 @@ pub async fn cmd_execute_cell(
     if let (Some(key), Some(index)) = (notebook_path.as_deref().and_then(canonical), cell_index) {
         match cache_row(index, &code, &events) {
             Ok(row) => {
-                if let Err(e) = state.db.put_cell_output(&key, row).await {
+                let secrets = kernel_secrets(&state).await;
+                let values: Vec<&str> = secrets.iter().map(|s| s.value.as_str()).collect();
+                // No cache when a kernel holds secrets that cannot be read back or changed since it started.
+                let unsure = state.secrets_stale.load(Ordering::Relaxed)
+                    || (state.kernel_has_secrets.load(Ordering::Relaxed) && values.is_empty());
+                let stored = if unsure {
+                    state
+                        .db
+                        .clear_cell_output(&key, row.cell_index)
+                        .await
+                        .map(|()| false)
+                } else {
+                    state
+                        .db
+                        .put_cell_output_unless_secret(&key, row, &values)
+                        .await
+                };
+                drop(secrets);
+                if let Err(e) = stored {
                     tracing::warn!("could not cache the cell output: {e}");
                 }
             }
