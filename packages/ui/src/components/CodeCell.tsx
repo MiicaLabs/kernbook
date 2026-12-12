@@ -102,7 +102,11 @@ export function CodeCell({
   const [stderrLines, setStderrLines] = useState<string[]>([]);
   const [resultText, setResultText] = useState<string | null>(null);
   const [table, setTable] = useState<TableResult | null>(null);
-  const [errorBlock, setErrorBlock] = useState<{ title: string; detail: string } | null>(null);
+  const [errorBlock, setErrorBlock] = useState<{
+    title: string;
+    detail: string;
+    interrupted?: boolean;
+  } | null>(null);
   const [copied, setCopied] = useState(false);
   // The panel shows a run restored from the cache, not one made now.
   const [fromCache, setFromCache] = useState(false);
@@ -143,6 +147,7 @@ export function CodeCell({
       setErrorBlock({
         title: stripAnsi(`${ev.ename}: ${ev.evalue}`),
         detail: stripAnsi(ev.traceback.join("\n")),
+        interrupted: ev.ename === "KeyboardInterrupt",
       });
       return true;
     } else if (ev.type === "completed") {

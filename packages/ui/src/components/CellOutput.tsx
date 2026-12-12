@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy } from "lucide-react";
+import { foldBacktrace } from "../lib/backtrace";
 import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../primitives/table";
@@ -90,7 +91,7 @@ export function CellOutput({
   stderr: string[];
   result: string | null;
   table: TableResult | null;
-  error: { title: string; detail: string } | null;
+  error: { title: string; detail: string; interrupted?: boolean } | null;
   /** The output was restored from the last session instead of produced by a run now. */
   cached?: boolean;
   /** The code changed since the output was produced. */
@@ -98,7 +99,11 @@ export function CellOutput({
   onClear: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [showFullTrace, setShowFullTrace] = useState(false);
   const failed = error !== null;
+  const interrupted = error?.interrupted === true;
+  // Rust panic backtraces open on the cell's own frames; the rest is one click away.
+  const folded = error?.detail ? foldBacktrace(error.detail) : null;
   const empty = !running && !failed && !table && stdout.length === 0 && stderr.length === 0 && result === null;
 
   const copy = async () => {
@@ -120,10 +125,14 @@ export function CellOutput({
           <span
             role="status"
             className={`font-mono tabular-nums ${
-              running ? "text-amber" : failed ? "text-on-error-container" : "text-emerald"
+              running || interrupted
+                ? "text-amber"
+                : failed
+                  ? "text-on-error-container"
+                  : "text-emerald"
             }`}
           >
-            {running ? "Running…" : failed ? "Failed" : "✓"}
+            {running ? "Running…" : interrupted ? "Interrupted" : failed ? "Failed" : "✓"}
             {!running && durationMs !== null && ` ${durationMs} ms`}
           </span>
           {cached && !running && (
@@ -183,7 +192,27 @@ export function CellOutput({
             <div className="bg-error-container/30 border-l-2 border-error">
               <pre className={`${TEXT} font-medium text-on-error-container pb-0`}>{error.title}</pre>
               {error.detail && (
-                <pre className={`${TEXT} text-on-surface-variant pt-1`}>{error.detail}</pre>
+                <>
+                  <pre className={`${TEXT} text-on-surface-variant pt-1`}>
+                    {folded && !showFullTrace ? folded.folded : error.detail}
+                  </pre>
+                  {folded && (
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      aria-expanded={showFullTrace}
+                      onClick={() => setShowFullTrace(!showFullTrace)}
+                      className="mx-3 mb-2 h-auto gap-1 px-1 text-[11px] text-on-surface-muted hover:text-on-surface"
+                    >
+                      {showFullTrace ? <ChevronDown /> : <ChevronRight />}
+                      <span>
+                        {showFullTrace
+                          ? "Hide internal frames"
+                          : `Show full trace (${folded.hiddenFrames} internal ${folded.hiddenFrames === 1 ? "frame" : "frames"} hidden)`}
+                      </span>
+                    </Button>
+                  )}
+                </>
               )}
             </div>
           )}
