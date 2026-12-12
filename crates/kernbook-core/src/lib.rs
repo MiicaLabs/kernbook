@@ -115,6 +115,25 @@ pub struct DoctorCheck {
     pub fix_steps: Vec<String>,
 }
 
+/// The engine a variable (or SQL table) lives in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VariableSource {
+    Duckdb,
+    Python,
+    Rust,
+}
+
+/// A variable of a kernel session, or a table or view of the SQL engine, as listed in the Variables panel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VariableInfo {
+    pub name: String,
+    pub var_type: String,
+    /// Short text for the panel; empty when the engine cannot show a value without evaluating it.
+    pub value_preview: String,
+    pub source: VariableSource,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SecretMeta {
     pub key: String,

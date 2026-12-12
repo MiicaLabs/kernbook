@@ -36,6 +36,7 @@ import type {
   OpenedNotebook,
   RecentNotebook,
   RuntimeStatusSummary,
+  VariableInfo,
   WorkspaceFile,
 } from "./ports";
 import { Button } from "./primitives/button";
@@ -148,6 +149,28 @@ function KernbookShell() {
     [transport],
   );
 
+  // Tables and kernel variables for the Inspector; the latest request wins when several overlap.
+  const [variables, setVariables] = useState<VariableInfo[]>([]);
+  const [variablesLoading, setVariablesLoading] = useState(false);
+  const variablesRequest = useRef(0);
+  const refreshVariables = useCallback(async () => {
+    const request = ++variablesRequest.current;
+    if (!trusted) {
+      setVariables([]);
+      setVariablesLoading(false);
+      return;
+    }
+    setVariablesLoading(true);
+    const found = await transport.listVariables().catch(() => []);
+    if (request !== variablesRequest.current) return;
+    setVariables(found);
+    setVariablesLoading(false);
+  }, [transport, trusted]);
+  // A new workspace or a change of trust starts from a different set of tables and kernels.
+  useEffect(() => {
+    void refreshVariables();
+  }, [refreshVariables, status?.workspace_dir]);
+
   // A secret changed while a kernel runs: it keeps the old environment until it restarts.
   const [secretsStale, setSecretsStale] = useState(false);
   useEffect(() => {
@@ -160,11 +183,11 @@ function KernbookShell() {
         () => {
           setSecretsStale(false);
           toast.success("Kernel restarted with the current secrets");
-          return refreshStatus();
+          return Promise.all([refreshStatus(), refreshVariables()]);
         },
         (err) => toast.error(String(err)),
       ),
-    [transport, refreshStatus],
+    [transport, refreshStatus, refreshVariables],
   );
 
   const refreshChecks = useCallback(() => {
@@ -702,7 +725,10 @@ function KernbookShell() {
                 onUpdateCell={handleUpdateCell}
                 onInsertCell={handleInsertCell}
                 onDeleteCell={handleDeleteCell}
-                onRunEnd={() => void refreshStatus()}
+                onRunEnd={(ok) => {
+                  void refreshStatus();
+                  if (ok) void refreshVariables();
+                }}
                 registerRun={registerRun}
               />
             </div>
@@ -713,6 +739,7 @@ function KernbookShell() {
                 // A kernel started or restarted now has the current secrets; a stopped one has none.
                 setSecretsStale(false);
                 void refreshStatus();
+                void refreshVariables();
               }}
             />
           )}
@@ -768,6 +795,9 @@ function KernbookShell() {
             onRemoveCrate={handleRemoveCrate}
             onCleanCache={() => void handleCleanCache()}
             cacheBytes={status?.cargo_cache_bytes ?? 0}
+            variables={variables}
+            variablesLoading={variablesLoading}
+            onRefreshVariables={() => void refreshVariables()}
             outlineItems={doc.cells.flatMap((c, idx) =>
               c.kind === "code"
                 ? [{ id: c.id, label: `Cell ${idx + 1} • ${c.language.toUpperCase()}` }]

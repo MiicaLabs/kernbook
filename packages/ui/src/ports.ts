@@ -100,6 +100,15 @@ export interface RuntimeStatusSummary {
   sql_ready: boolean;
 }
 
+/** A kernel variable, or a table or view of the SQL engine. */
+export interface VariableInfo {
+  name: string;
+  var_type: string;
+  /** Empty when the engine cannot show a value without evaluating it (Rust). */
+  value_preview: string;
+  source: "duckdb" | "python" | "rust";
+}
+
 export type SecretScope = "Workspace" | "Global";
 
 export interface SecretMeta {
@@ -171,6 +180,11 @@ export interface KernbookTransport {
   interruptKernel(): Promise<void>;
   startKernel(name: string): Promise<void>;
   restartKernel(): Promise<void>;
+  /**
+   * The SQL tables and views, then the variables of the running kernel. A kernel that is busy or starting is left out;
+   * rejects in Restricted Mode.
+   */
+  listVariables(): Promise<VariableInfo[]>;
   /** Drops the embedded SQL engine's connection and every table in it. */
   resetSql(): Promise<void>;
   stopKernel(): Promise<void>;

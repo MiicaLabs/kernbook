@@ -65,6 +65,7 @@ pub fn run() {
             commands::cmd_start_kernel,
             commands::cmd_sync_crates,
             commands::cmd_restart_kernel,
+            commands::cmd_list_variables,
             commands::cmd_reset_sql,
             commands::cmd_stop_kernel,
             commands::cmd_interrupt_kernel,

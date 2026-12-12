@@ -83,6 +83,7 @@ pnpm typecheck
 - Workspace Trust is kept per folder in SQLite. Every folder starts in Restricted Mode (cells do not run) until you trust it. Without a saved folder the app opens on Welcome, never on `$HOME`.
 - Settings: theme, Reduce Motion, canvas width, execution counters and Workspace Trust. They are saved and restored at launch.
 - Doctor checks the environment, Auto-Configure repairs it, and secrets live in the Keychain.
+- The Inspector Variables tab lists the DuckDB tables and views (`N cols · M rows`, or `N cols · view`: a view is never queried), the Python variables (name, type, a `repr` cut at 120 characters; modules and imported functions or classes are left out) and the Rust variables (name and type only: a value is never evaluated). It refreshes after each successful run, after Reset SQL, Restart, Stop or a folder change, and with `Refresh`. A kernel that is running a cell is skipped, never interrupted, and listing does not count as a run.
 - A kernel started in a trusted workspace receives the Global secrets and those of its own folder as environment variables (a Workspace secret overrides a Global one of the same name; another folder's secrets are never listed or injected); Restricted Mode injects none, and revoking trust stops the kernel. Each secret shows when it was last injected. After a secret changes, restart the running kernel to apply it. Reveal asks for Touch ID or your Mac password and hides the value after 15 s.
 
 ### Roadmap
@@ -90,7 +91,6 @@ pnpm typecheck
 - `.ipynb` import and export
 - Linux and Windows
 - More kernels: TypeScript/Deno, Go, Julia, R and any Jupyter kernel
-- Variables panel
 
 ## Contributing and licence
 

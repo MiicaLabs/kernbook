@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Lock, Plus, Sparkles, X } from "lucide-react";
+import { Lock, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import { Button } from "../primitives/button";
 import { Input } from "../primitives/input";
 import { ScrollArea } from "../primitives/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";
+import type { VariableInfo } from "../ports";
 
 export interface CrateEntry {
   name: string;
@@ -11,6 +12,12 @@ export interface CrateEntry {
   features: string[];
   compiling?: boolean;
 }
+
+const ENGINES: { source: VariableInfo["source"]; label: string }[] = [
+  { source: "duckdb", label: "DuckDB" },
+  { source: "rust", label: "Rust" },
+  { source: "python", label: "Python" },
+];
 
 function formatBytes(n: number) {
   if (n < 1024) return `${n} B`;
@@ -26,6 +33,9 @@ export function InspectorDrawer({
   onRemoveCrate,
   onCleanCache,
   cacheBytes,
+  variables,
+  variablesLoading,
+  onRefreshVariables,
   outlineItems,
 }: {
   trusted: boolean;
@@ -35,6 +45,9 @@ export function InspectorDrawer({
   onRemoveCrate: (name: string) => void;
   onCleanCache: () => void;
   cacheBytes: number;
+  variables: VariableInfo[];
+  variablesLoading: boolean;
+  onRefreshVariables: () => void;
   outlineItems: { id: string; label: string; level?: 1 | 2 | 3; accent?: "amber" | "default" }[];
 }) {
   const [crateInput, setCrateInput] = useState("");
@@ -126,10 +139,68 @@ export function InspectorDrawer({
               </div>
             </TabsContent>
 
-            <TabsContent value="variables" className="mt-3 flex flex-col gap-2">
-              <p className="text-[13px] text-on-surface-muted">
-                No variables yet. They appear once a kernel session is connected.
-              </p>
+            <TabsContent value="variables" className="mt-3 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-on-surface-muted tabular-nums">
+                  {variables.length} {variables.length === 1 ? "variable" : "variables"}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={onRefreshVariables}
+                  disabled={!trusted || variablesLoading}
+                  className="h-6 px-2 rounded-full text-[11px] text-on-surface-variant hover:text-primary gap-1"
+                >
+                  <RefreshCw className={`w-3 h-3 ${variablesLoading ? "animate-spin" : ""}`} />
+                  <span>Refresh</span>
+                </Button>
+              </div>
+
+              {variables.length === 0 && (
+                <p className="text-[13px] text-on-surface-muted">
+                  {trusted
+                    ? "No variables or tables yet. Run a cell that defines one, or create a table in a SQL cell."
+                    : "Restricted Mode: trust this workspace to inspect variables."}
+                </p>
+              )}
+
+              {ENGINES.map(({ source, label }) => {
+                const group = variables.filter((v) => v.source === source);
+                if (group.length === 0) return null;
+                return (
+                  <section key={source} className="flex flex-col gap-1.5">
+                    <h3 className="px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
+                      {label}
+                    </h3>
+                    {group.map((v) => (
+                      <div
+                        key={v.name}
+                        className="rounded-[10px] bg-surface-card border border-divider px-3 py-2 flex flex-col gap-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[13px] text-on-surface truncate" title={v.name}>
+                            {v.name}
+                          </span>
+                          <span
+                            className="shrink-0 max-w-[45%] truncate px-2 py-0.5 rounded-full bg-surface-inset border border-divider font-mono text-[11px] text-on-surface-variant"
+                            title={v.var_type}
+                          >
+                            {v.var_type}
+                          </span>
+                        </div>
+                        {v.value_preview && (
+                          <span
+                            className="font-mono text-[11px] text-on-surface-variant truncate"
+                            title={v.value_preview}
+                          >
+                            {v.value_preview}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </section>
+                );
+              })}
             </TabsContent>
 
             <TabsContent value="outline" className="mt-3 flex flex-col gap-1">
