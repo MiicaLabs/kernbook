@@ -1,3 +1,4 @@
+use crate::watcher::{WORKSPACE_FILES_CHANGED, WorkspaceWatcher};
 use kernbook_core::markdown::{parse_markdown_notebook, serialize_markdown_notebook};
 use kernbook_core::{
     Cell, CrateDependency, DoctorCheck, ExecutionEvent, KernelDescriptor, NotebookDocument,
@@ -13,13 +14,16 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::State;
 use tauri::ipc::Channel;
+use tauri::{Emitter, State};
 use tokio::sync::Notify;
 use zeroize::Zeroizing;
 
 pub struct AppState {
     pub db: DbWriter,
+    pub app: tauri::AppHandle,
+    /// Watch on `workspace_dir`; replaced, so the previous one stops, whenever the folder changes.
+    pub watcher: Mutex<Option<WorkspaceWatcher>>,
     /// Folder listed in the sidebar, canonical; follows the last notebook opened or saved. None until one is chosen.
     pub workspace_dir: Mutex<Option<PathBuf>>,
     /// The one running kernel. The async lock is held while a kernel starts so two cells cannot start it twice.
@@ -54,7 +58,8 @@ impl AppState {
         let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
         // Tables and kernel secrets belong to a workspace: a different folder starts with a fresh
         // database, and without a kernel that holds the previous folder's secrets.
-        if self.workspace().as_ref() != Some(&dir) {
+        let changed = self.workspace().as_ref() != Some(&dir);
+        if changed {
             self.sql.reset().await;
             if self.kernel_has_secrets.load(Ordering::Relaxed) {
                 stop_active_session(self).await;
@@ -67,8 +72,26 @@ impl AppState {
                 false
             }
         };
+        if changed {
+            self.watch(&dir);
+        }
         *self.workspace_dir.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir);
         self.trusted.store(trusted, Ordering::Relaxed);
+    }
+
+    /// Watches `dir` in place of the previous folder; a folder that cannot be watched only loses live refresh.
+    fn watch(&self, dir: &Path) {
+        let mut slot = self.watcher.lock().unwrap_or_else(|e| e.into_inner());
+        // The old watch is released before the new one starts.
+        *slot = None;
+        let app = self.app.clone();
+        *slot = WorkspaceWatcher::start(dir, move || {
+            if let Err(e) = app.emit(WORKSPACE_FILES_CHANGED, ()) {
+                tracing::warn!("could not report a workspace change: {e}");
+            }
+        })
+        .map_err(|e| tracing::warn!("could not watch {}: {e}", dir.display()))
+        .ok();
     }
 
     /// Remembers the folder and notebook to reopen at the next launch.
