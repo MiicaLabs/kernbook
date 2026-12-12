@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
-use kernbook_core::{ExecutionEvent, KernelStatus};
+use kernbook_core::{ExecutionEvent, KernelStatus, VariableInfo, VariableSource};
 
 use crate::{Error, Result};
 
@@ -81,6 +81,15 @@ impl SqlEngine {
         running
     }
 
+    /// The tables and views of the connection; empty while none is open or a query is running.
+    /// A table shows its row count, a view only its column count: counting a view would run its query.
+    pub async fn list_variables(&self) -> Result<Vec<VariableInfo>> {
+        let inner = self.0.clone();
+        tokio::task::spawn_blocking(move || inner.variables())
+            .await
+            .map_err(|e| Error::Kernel(e.to_string()))?
+    }
+
     /// Drops the connection and every table in it; the next query opens a fresh one.
     pub async fn reset(&self) {
         self.interrupt();
@@ -98,6 +107,75 @@ impl Inner {
         *locked(&self.conn) = None;
         *locked(&self.interrupt) = None;
         self.active.store(false, Ordering::Relaxed);
+    }
+
+    fn variables(&self) -> Result<Vec<VariableInfo>> {
+        use std::sync::TryLockError;
+        let guard = match self.conn.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::Poisoned(e)) => e.into_inner(),
+            // A query holds the connection: listing would wait for it.
+            Err(TryLockError::WouldBlock) => return Ok(Vec::new()),
+        };
+        let Some(conn) = guard.as_ref() else {
+            return Ok(Vec::new());
+        };
+        let kernel = |e: duckdb::Error| Error::Kernel(e.to_string());
+        let mut stmt = conn
+            .prepare(
+                "SELECT t.table_schema, t.table_name, t.table_type, count(c.column_name)
+                 FROM information_schema.tables t
+                 LEFT JOIN information_schema.columns c
+                   ON c.table_catalog = t.table_catalog
+                  AND c.table_schema = t.table_schema
+                  AND c.table_name = t.table_name
+                 WHERE t.table_catalog <> 'system' AND t.table_schema <> 'information_schema'
+                 GROUP BY ALL ORDER BY 1, 2",
+            )
+            .map_err(kernel)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            })
+            .map_err(kernel)?
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(kernel)?;
+
+        let quote = |id: &str| format!("\"{}\"", id.replace('"', "\"\""));
+        Ok(rows
+            .into_iter()
+            .map(|(schema, table, kind, cols)| {
+                let is_view = kind == "VIEW";
+                let preview = if is_view {
+                    format!("{cols} cols · view")
+                } else {
+                    let count = conn.query_row(
+                        &format!("SELECT count(*) FROM {}.{}", quote(&schema), quote(&table)),
+                        [],
+                        |r| r.get::<_, i64>(0),
+                    );
+                    match count {
+                        Ok(rows) => format!("{cols} cols · {rows} rows"),
+                        Err(_) => format!("{cols} cols"),
+                    }
+                };
+                VariableInfo {
+                    name: if schema == "main" {
+                        table
+                    } else {
+                        format!("{schema}.{table}")
+                    },
+                    var_type: if is_view { "view" } else { "table" }.into(),
+                    value_preview: preview,
+                    source: VariableSource::Duckdb,
+                }
+            })
+            .collect())
     }
 
     fn run(&self, code: &str) -> Result<Vec<ExecutionEvent>> {
@@ -163,6 +241,10 @@ impl Inner {
 #[cfg(not(feature = "duckdb"))]
 impl Inner {
     fn close(&self) {}
+
+    fn variables(&self) -> Result<Vec<VariableInfo>> {
+        Ok(Vec::new())
+    }
 
     fn run(&self, _code: &str) -> Result<Vec<ExecutionEvent>> {
         Err(Error::Kernel("this build has no DuckDB engine".into()))
@@ -388,6 +470,50 @@ mod tests {
 
         let events = run(&engine, "SELECT n FROM 'x.csv'").await;
         assert_eq!(table(&events).1, [["7"]]);
+    }
+
+    #[cfg(feature = "duckdb")]
+    #[tokio::test]
+    async fn lists_tables_with_rows_and_views_without_running_them() {
+        let engine = SqlEngine::default();
+        assert!(engine.list_variables().await.unwrap().is_empty());
+
+        // Counting `slow` would scan 10^12 rows: it must only be described, never queried.
+        run(
+            &engine,
+            "CREATE TABLE t (a INTEGER, b VARCHAR); INSERT INTO t VALUES (1, 'x'), (2, 'y');
+             CREATE VIEW slow AS SELECT i FROM range(1000000000000) r(i);
+             CREATE SCHEMA s; CREATE TABLE s.u (n INTEGER);",
+        )
+        .await;
+        let vars =
+            tokio::time::timeout(std::time::Duration::from_secs(10), engine.list_variables())
+                .await
+                .unwrap()
+                .unwrap();
+
+        let got: Vec<_> = vars
+            .iter()
+            .map(|v| {
+                (
+                    v.name.as_str(),
+                    v.var_type.as_str(),
+                    v.value_preview.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("slow", "view", "1 cols · view"),
+                ("t", "table", "2 cols · 2 rows"),
+                ("s.u", "table", "1 cols · 0 rows"),
+            ]
+        );
+        assert!(vars.iter().all(|v| v.source == VariableSource::Duckdb));
+
+        engine.reset().await;
+        assert!(engine.list_variables().await.unwrap().is_empty());
     }
 
     #[cfg(feature = "duckdb")]
