@@ -58,12 +58,10 @@ export function CommandPalette({
           <CommandItem onSelect={() => runAndClose(onRunAll)}>
             <Play className="w-4 h-4 mr-2" />
             <span>Run All Cells</span>
-            <CommandShortcut>⌘⇧↵</CommandShortcut>
           </CommandItem>
           <CommandItem onSelect={() => runAndClose(() => onNavigate("runtimes"))}>
             <RotateCcw className="w-4 h-4 mr-2" />
             <span>Restart Active Kernel</span>
-            <CommandShortcut>⌘⇧R</CommandShortcut>
           </CommandItem>
           <CommandItem onSelect={() => runAndClose(onInterrupt)}>
             <Square className="w-4 h-4 mr-2" />
@@ -91,7 +89,6 @@ export function CommandPalette({
           <CommandItem onSelect={() => runAndClose(() => onNavigate("notebook"))}>
             <PackagePlus className="w-4 h-4 mr-2" />
             <span>Add Rust Crate Dependency</span>
-            <CommandShortcut>⌘⇧D</CommandShortcut>
           </CommandItem>
           <CommandItem onSelect={() => runAndClose(() => onNavigate("notebook"))}>
             <Share className="w-4 h-4 mr-2" />
