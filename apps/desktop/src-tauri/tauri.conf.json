@@ -37,7 +37,13 @@
       "icons/icon.ico"
     ],
     "macOS": {
-      "minimumSystemVersion": "13.0"
+      "minimumSystemVersion": "13.0",
+      "dmg": {
+        "background": "../../../assets/brand/installers/installer-macos-dmg-bg.png",
+        "windowSize": { "width": 660, "height": 400 },
+        "appPosition": { "x": 165, "y": 200 },
+        "applicationFolderPosition": { "x": 495, "y": 200 }
+      }
     }
   }
 }
