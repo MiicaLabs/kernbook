@@ -1,0 +1,20 @@
+# Kernbook
+
+## Before any push
+
+Read `.github/workflows/*` again and run the local equivalent of every job. The CI is the reference, not this list:
+
+- `cargo fmt --all -- --check`
+- `cargo clippy --workspace --all-targets -- -D warnings` (never `--all-features`: `jupyter-zmq-client` has mutually exclusive features)
+- `cargo test --workspace`
+- `cargo deny check` (advisories, bans, licenses, sources)
+- `pnpm install --frozen-lockfile`, then `pnpm typecheck` and `pnpm build:desktop`
+- `Cargo.lock` and `pnpm-lock.yaml` must be in sync with the manifests and committed.
+
+## After any push
+
+A push is not done until the CI is green. Follow the real run on GitHub:
+
+1. `gh pr checks --watch`, or `gh run list` then `gh run watch <id>`, until every job completes.
+2. On a failure, read `gh run view <id> --log-failed`, fix the cause, re-run the failing check locally, commit, push again and watch again.
+3. Repeat until all jobs pass. Never report a push as finished while a job is red or still running.
