@@ -1,4 +1,4 @@
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension, params};
 use std::path::PathBuf;
 use tokio::sync::{mpsc, oneshot};
 
@@ -25,6 +25,10 @@ impl DbWriter {
                 payload_json TEXT NOT NULL,
                 updated_at INTEGER NOT NULL,
                 PRIMARY KEY (notebook_path, cell_hash)
+            );
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS secrets_meta (
                 scope TEXT NOT NULL,
@@ -65,5 +69,58 @@ impl DbWriter {
             .await
             .map_err(|_| "SQLite writer response dropped".to_string())?
             .map_err(|e| e.to_string())
+    }
+
+    pub async fn get_setting(&self, key: &str) -> Result<Option<String>, String> {
+        let key = key.to_owned();
+        self.write(move |conn| {
+            conn.query_row(
+                "SELECT value FROM app_settings WHERE key = ?1",
+                [key],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+        .await
+    }
+
+    pub async fn set_setting(&self, key: &str, value: &str) -> Result<(), String> {
+        let (key, value) = (key.to_owned(), value.to_owned());
+        self.write(move |conn| {
+            conn.execute(
+                "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )
+            .map(|_| ())
+        })
+        .await
+    }
+
+    pub async fn delete_setting(&self, key: &str) -> Result<(), String> {
+        let key = key.to_owned();
+        self.write(move |conn| {
+            conn.execute("DELETE FROM app_settings WHERE key = ?1", [key])
+                .map(|_| ())
+        })
+        .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn settings_roundtrip_overwrite_and_delete() -> Result<(), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let db = DbWriter::open(dir.path().join("t.db")).map_err(|e| e.to_string())?;
+        assert_eq!(db.get_setting("k").await?, None);
+        db.set_setting("k", "a").await?;
+        db.set_setting("k", "b").await?;
+        assert_eq!(db.get_setting("k").await?.as_deref(), Some("b"));
+        db.delete_setting("k").await?;
+        assert_eq!(db.get_setting("k").await?, None);
+        Ok(())
     }
 }
