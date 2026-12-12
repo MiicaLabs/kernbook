@@ -119,8 +119,8 @@ pub struct Session {
 }
 
 impl Session {
-    /// Launches the kernelspec in `spec_dir` and waits until it answers `kernel_info_request`.
-    pub async fn start(name: &str, spec_dir: &Path) -> Result<Self> {
+    /// Launches the kernelspec in `spec_dir`, with `env` added to the kernel's environment, and waits until it answers `kernel_info_request`.
+    pub async fn start(name: &str, spec_dir: &Path, env: &[(&str, &str)]) -> Result<Self> {
         let spec: Value = serde_json::from_slice(&std::fs::read(spec_dir.join("kernel.json"))?)?;
         let argv: Vec<String> = spec["argv"]
             .as_array()
@@ -146,6 +146,7 @@ impl Session {
                 args.iter()
                     .map(|a| a.replace("{connection_file}", &file_arg)),
             )
+            .envs(env.iter().copied())
             .stdin(Stdio::null())
             .kill_on_drop(true)
             .spawn()
@@ -392,7 +393,7 @@ mod tests {
     #[ignore = "needs a Rust Jupyter kernel"]
     async fn runs_and_interrupts_cells_on_the_rust_kernel() {
         let spec = crate::kernels::spec_dir(&crate::kernels::search_dirs(), "rust").unwrap();
-        let session = Session::start("rust", &spec).await.unwrap();
+        let session = Session::start("rust", &spec, &[]).await.unwrap();
         let mut events = Vec::new();
         session.execute("1 + 1", |e| events.push(e)).await.unwrap();
         assert!(events.iter().any(|e| matches!(

@@ -11,4 +11,4 @@
 
 ## Manual test
 
-- [ ] Tried it in `cargo tauri dev` (describe what you did, or why it does not apply)
+- [ ] Tried it in `cargo tauri dev` (list the scenario ids run from `docs/manual-e2e.md`, or why it does not apply)

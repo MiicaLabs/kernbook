@@ -8,6 +8,7 @@ use kernbook_runtime::setup::SetupEvent;
 use kernbook_runtime::sql::SqlEngine;
 use kernbook_storage::cache::{CachedOutput, RecentNotebook, source_hash};
 use kernbook_storage::db::{DbWriter, Preferences};
+use kernbook_storage::secrets::{self, KernelSecret};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use tauri::State;
 use tauri::ipc::Channel;
 use tokio::sync::Notify;
+use zeroize::Zeroizing;
 
 pub struct AppState {
     pub db: DbWriter,
@@ -32,6 +34,8 @@ pub struct AppState {
     pub crates: Mutex<Vec<CrateDependency>>,
     /// `:dep` lines the running kernel has accepted; empty while no kernel runs.
     pub loaded_deps: Mutex<Vec<String>>,
+    /// The running kernel was started with secrets in its environment.
+    pub kernel_has_secrets: AtomicBool,
 }
 
 impl AppState {
@@ -45,9 +49,13 @@ impl AppState {
     /// Moves to `dir` and re-evaluates trust for it: restricted unless the user trusted that folder before.
     pub async fn set_workspace(&self, dir: PathBuf) {
         let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
-        // Tables belong to a workspace: a different folder starts with a fresh database.
+        // Tables and kernel secrets belong to a workspace: a different folder starts with a fresh
+        // database, and without a kernel that holds the previous folder's secrets.
         if self.workspace().as_ref() != Some(&dir) {
             self.sql.reset().await;
+            if self.kernel_has_secrets.load(Ordering::Relaxed) {
+                stop_active_session(self).await;
+            }
         }
         let trusted = match self.db.is_workspace_trusted(&dir.to_string_lossy()).await {
             Ok(trusted) => trusted,
@@ -76,17 +84,29 @@ impl AppState {
 
     /// Puts the notebook first in the recent list; a failure only costs the list entry.
     async fn record_recent(&self, canonical_path: &str) {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
-        if let Err(e) = self.db.add_recent_notebook(canonical_path, now).await {
+        if let Err(e) = self
+            .db
+            .add_recent_notebook(canonical_path, unix_now())
+            .await
+        {
             tracing::warn!("could not record the recent notebook: {e}");
         }
+    }
+
+    /// Storage scope of the open folder's `Workspace` secrets; None with no folder open.
+    fn workspace_secret_scope(&self) -> Option<String> {
+        self.workspace().map(|dir| secrets::workspace_scope(&dir))
     }
 
     fn cache_dir(&self) -> Option<PathBuf> {
         Some(self.workspace()?.join(".kernbook").join("cargo-target"))
     }
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
 }
 
 #[derive(Debug, Serialize)]
@@ -214,9 +234,13 @@ fn recent_entry(recent: RecentNotebook, home: &str) -> RecentNotebookEntry {
     }
 }
 
-fn check_scope(scope: &str) -> Result<(), String> {
+/// Storage scope for the UI's `scope`: `Workspace` secrets belong to the open folder.
+fn secret_scope(scope: &str, workspace: Option<&str>) -> Result<String, String> {
     match scope {
-        "Workspace" | "Global" => Ok(()),
+        "Global" => Ok(secrets::GLOBAL.into()),
+        "Workspace" => workspace
+            .map(str::to_owned)
+            .ok_or_else(|| "open a folder first: Workspace secrets belong to a folder".into()),
         _ => Err(format!("unknown secret scope: {scope}")),
     }
 }
@@ -235,6 +259,34 @@ fn with_md_extension(path: PathBuf) -> PathBuf {
     path
 }
 
+/// The Keychain secrets a kernel started now receives: none in Restricted Mode or when they cannot be read.
+async fn kernel_secrets(state: &AppState) -> Vec<KernelSecret> {
+    let trusted = state.trusted.load(Ordering::Relaxed);
+    let workspace = state.workspace_secret_scope();
+    let rows = if trusted {
+        state
+            .db
+            .secret_rows(workspace.as_deref())
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!("could not list secrets: {e}");
+                Vec::new()
+            })
+    } else {
+        Vec::new()
+    };
+    tokio::task::spawn_blocking(move || {
+        secrets::kernel_secrets(
+            trusted,
+            workspace.as_deref(),
+            &rows,
+            secrets::get_secret_for_runtime,
+        )
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// Returns the running session for `name`; starts it, stopping any other kernel, when needed.
 async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, String> {
     let mut slot = state.active_session.lock().await;
@@ -247,13 +299,29 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
     if let Some(old) = slot.take() {
         old.stop().await;
     }
+    state.kernel_has_secrets.store(false, Ordering::Relaxed);
     let spec = kernbook_runtime::kernels::spec_dir(&kernbook_runtime::kernels::search_dirs(), name)
         .ok_or_else(|| format!("kernel '{name}' is not installed in any Jupyter kernels folder"))?;
-    let session = Arc::new(
-        Session::start(name, &spec)
-            .await
-            .map_err(|e| e.to_string())?,
-    );
+    let secrets = kernel_secrets(state).await;
+    let env: Vec<_> = secrets
+        .iter()
+        .map(|s| (s.key.as_str(), s.value.as_str()))
+        .collect();
+    let started = Session::start(name, &spec, &env).await;
+    // The values are wiped as soon as the kernel process has been spawned.
+    drop(env);
+    let used: Vec<_> = secrets
+        .iter()
+        .map(|s| (s.scope.clone(), s.key.clone()))
+        .collect();
+    drop(secrets);
+    let session = Arc::new(started.map_err(|e| e.to_string())?);
+    state
+        .kernel_has_secrets
+        .store(!used.is_empty(), Ordering::Relaxed);
+    if let Err(e) = state.db.mark_secrets_used(used, unix_now()).await {
+        tracing::warn!("could not record the secrets' last use: {e}");
+    }
     state
         .loaded_deps
         .lock()
@@ -315,6 +383,7 @@ async fn load_deps(state: &AppState, session: &Session) -> Result<(), String> {
 /// Stops the running kernel, if any.
 pub async fn stop_active_session(state: &AppState) {
     let old = state.active_session.lock().await.take();
+    state.kernel_has_secrets.store(false, Ordering::Relaxed);
     if let Some(session) = old {
         session.stop().await;
     }
@@ -535,27 +604,27 @@ pub async fn cmd_clean_cargo_cache(state: State<'_, AppState>) -> Result<u64, St
 
 // Secret values live only in the macOS Keychain; SQLite keeps the non-sensitive index.
 
+/// The `Global` secrets and those of the open folder, never another folder's.
 #[tauri::command]
 pub async fn cmd_list_secrets(state: State<'_, AppState>) -> Result<Vec<SecretMeta>, String> {
-    state
+    let rows = state
         .db
-        .write(|conn| {
-            let mut stmt = conn.prepare(
-                "SELECT scope, key_name, masked_hint, last_used FROM secrets_meta ORDER BY key_name ASC",
-            )?;
-            let rows = stmt
-                .query_map([], |row| {
-                    Ok(SecretMeta {
-                        scope: row.get(0)?,
-                        key: row.get(1)?,
-                        masked_hint: row.get(2)?,
-                        last_used: row.get(3)?,
-                    })
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(rows)
+        .secret_rows(state.workspace_secret_scope().as_deref())
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| SecretMeta {
+            scope: if row.scope == secrets::GLOBAL {
+                "Global"
+            } else {
+                "Workspace"
+            }
+            .into(),
+            key: row.key,
+            masked_hint: row.masked_hint,
+            last_used: row.last_used,
         })
-        .await
+        .collect())
 }
 
 #[tauri::command]
@@ -565,7 +634,7 @@ pub async fn cmd_save_secret(
     key: String,
     value: String,
 ) -> Result<SecretMeta, String> {
-    check_scope(&scope)?;
+    let storage_scope = secret_scope(&scope, state.workspace_secret_scope().as_deref())?;
     let key = key.trim().to_uppercase();
     if key.is_empty() || value.is_empty() {
         return Err("Secret key and value must not be empty".into());
@@ -579,44 +648,46 @@ pub async fn cmd_save_secret(
         .into_iter()
         .rev()
         .collect();
-    let meta = SecretMeta {
-        key,
-        scope,
-        masked_hint: format!("••••••••••••{suffix}"),
-        last_used: "Saved in Keychain".into(),
-    };
+    let masked_hint = format!("••••••••••••{suffix}");
 
-    let (kc_scope, kc_key) = (meta.scope.clone(), meta.key.clone());
-    tokio::task::spawn_blocking(move || {
-        kernbook_storage::secrets::set_secret(&kc_scope, &kc_key, &value)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    let (kc_scope, kc_key) = (storage_scope.clone(), key.clone());
+    tokio::task::spawn_blocking(move || secrets::set_secret(&kc_scope, &kc_key, &value))
+        .await
+        .map_err(|e| e.to_string())??;
 
-    let row = meta.clone();
+    let (row_scope, row_key, row_hint) = (storage_scope, key.clone(), masked_hint.clone());
     state
         .db
         .write(move |conn| {
             conn.execute(
                 "INSERT INTO secrets_meta (scope, key_name, masked_hint, last_used)
-                 VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT(scope, key_name) DO UPDATE SET
-                   masked_hint = excluded.masked_hint,
-                   last_used = excluded.last_used",
-                (&row.scope, &row.key, &row.masked_hint, &row.last_used),
+                 VALUES (?1, ?2, ?3, '')
+                 ON CONFLICT(scope, key_name) DO UPDATE SET masked_hint = excluded.masked_hint",
+                (&row_scope, &row_key, &row_hint),
             )?;
             Ok(())
         })
         .await?;
-    Ok(meta)
+    Ok(SecretMeta {
+        key,
+        scope,
+        masked_hint,
+        last_used: None,
+    })
 }
 
-// keyring reads the Keychain without a Touch ID prompt; add an LAContext check before calling this a biometric reveal.
+/// Returns a secret's value once the owner has authenticated with Touch ID or the session password.
+/// The value is wiped from memory once it has been serialized for the webview.
 #[tauri::command]
-pub async fn cmd_reveal_secret(scope: String, key: String) -> Result<String, String> {
-    check_scope(&scope)?;
+pub async fn cmd_reveal_secret(
+    state: State<'_, AppState>,
+    scope: String,
+    key: String,
+) -> Result<Zeroizing<String>, String> {
+    let storage_scope = secret_scope(&scope, state.workspace_secret_scope().as_deref())?;
     tokio::task::spawn_blocking(move || {
-        kernbook_storage::secrets::get_secret_for_runtime(&scope, &key)
+        crate::auth::authenticate("Authenticate to reveal a secret in kernbook")?;
+        secrets::get_secret_for_runtime(&storage_scope, &key)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -628,20 +699,18 @@ pub async fn cmd_delete_secret(
     scope: String,
     key: String,
 ) -> Result<(), String> {
-    check_scope(&scope)?;
-    let (kc_scope, kc_key) = (scope.clone(), key.clone());
-    tokio::task::spawn_blocking(move || {
-        kernbook_storage::secrets::delete_secret(&kc_scope, &kc_key)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    let storage_scope = secret_scope(&scope, state.workspace_secret_scope().as_deref())?;
+    let (kc_scope, kc_key) = (storage_scope.clone(), key.clone());
+    tokio::task::spawn_blocking(move || secrets::delete_secret(&kc_scope, &kc_key))
+        .await
+        .map_err(|e| e.to_string())??;
 
     state
         .db
         .write(move |conn| {
             conn.execute(
                 "DELETE FROM secrets_meta WHERE scope = ?1 AND key_name = ?2",
-                (&scope, &key),
+                (&storage_scope, &key),
             )?;
             Ok(())
         })
@@ -860,6 +929,11 @@ pub async fn cmd_trust_workspace(
         .set_workspace_trusted(&dir.to_string_lossy(), trusted)
         .await?;
     state.trusted.store(trusted, Ordering::Relaxed);
+    if !trusted {
+        // A kernel started while trusted may hold secrets: no process outlives the trust it got them under.
+        state.sql.reset().await;
+        stop_active_session(&state).await;
+    }
     Ok(trusted)
 }
 
@@ -869,9 +943,13 @@ mod tests {
 
     #[test]
     fn scope_and_extension_guards() {
-        assert!(check_scope("Workspace").is_ok());
-        assert!(check_scope("Global").is_ok());
-        assert!(check_scope("../etc").is_err());
+        assert_eq!(secret_scope("Global", None), Ok("Global".into()));
+        assert_eq!(
+            secret_scope("Workspace", Some("workspace:ab")),
+            Ok("workspace:ab".into())
+        );
+        assert!(secret_scope("Workspace", None).is_err());
+        assert!(secret_scope("../etc", Some("workspace:ab")).is_err());
         assert!(is_markdown(Path::new("a/b.md")));
         assert!(!is_markdown(Path::new("a/b.ipynb")));
     }

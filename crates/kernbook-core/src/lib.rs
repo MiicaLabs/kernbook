@@ -120,5 +120,6 @@ pub struct SecretMeta {
     pub key: String,
     pub scope: String,
     pub masked_hint: String,
-    pub last_used: String,
+    /// Unix seconds of the last kernel start that received this secret; None until then.
+    pub last_used: Option<i64>,
 }
