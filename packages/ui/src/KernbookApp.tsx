@@ -46,14 +46,6 @@ import type {
 } from "./ports";
 import { Badge } from "./primitives/badge";
 import { Button } from "./primitives/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "./primitives/dialog";
 import { Kbd } from "./primitives/kbd";
 import { Toaster } from "./primitives/sonner";
 import { DoctorView } from "./views/DoctorView";
@@ -979,29 +971,18 @@ function KernbookShell() {
         )}
       </footer>
 
-      <Dialog open={pendingDiscard !== null} onOpenChange={(open) => !open && setPendingDiscard(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Discard unsaved changes?</DialogTitle>
-            <DialogDescription>
-              {basename(doc?.path ?? "") || "Untitled"} has edits that were not saved.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPendingDiscard(null)}>
-              Keep editing
-            </Button>
-            <Button
-              onClick={() => {
-                pendingDiscard?.();
-                setPendingDiscard(null);
-              }}
-            >
-              Discard
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={pendingDiscard !== null}
+        title="Discard unsaved changes?"
+        description={`${basename(doc?.path ?? "") || "Untitled"} has edits that were not saved.`}
+        cancelLabel="Keep editing"
+        confirmLabel="Discard"
+        onCancel={() => setPendingDiscard(null)}
+        onConfirm={() => {
+          pendingDiscard?.();
+          setPendingDiscard(null);
+        }}
+      />
 
       <ConfirmDialog
         open={broadTrustAsk}
@@ -1015,38 +996,33 @@ function KernbookShell() {
         }}
       />
 
-      <Dialog open={quitAsk} onOpenChange={setQuitAsk}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{dirty ? "Save before quitting?" : "Quit kernbook?"}</DialogTitle>
-            <DialogDescription>
-              {dirty
-                ? `${basename(doc?.path ?? "") || "Untitled"} has edits that were not saved.`
-                : "Running kernels are stopped."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setQuitAsk(false)}>
-              Cancel
+      <ConfirmDialog
+        open={quitAsk}
+        title={dirty ? "Save before quitting?" : "Quit kernbook?"}
+        description={
+          dirty
+            ? `${basename(doc?.path ?? "") || "Untitled"} has edits that were not saved.`
+            : "Anything still running is stopped."
+        }
+        confirmLabel={dirty ? "Quit without saving" : "Quit"}
+        destructive={dirty}
+        onCancel={() => setQuitAsk(false)}
+        onConfirm={() => void transport.quitApp()}
+        extra={
+          dirty && (
+            <Button
+              onClick={() =>
+                void save().then((saved) => {
+                  if (saved) return transport.quitApp();
+                  setQuitAsk(false);
+                })
+              }
+            >
+              Save and quit
             </Button>
-            <Button variant="outline" onClick={() => void transport.quitApp()}>
-              {dirty ? "Quit without saving" : "Quit"}
-            </Button>
-            {dirty && (
-              <Button
-                onClick={() =>
-                  void save().then((saved) => {
-                    if (saved) return transport.quitApp();
-                    setQuitAsk(false);
-                  })
-                }
-              >
-                Save and quit
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          )
+        }
+      />
 
       <CommandPalette
         open={paletteOpen}

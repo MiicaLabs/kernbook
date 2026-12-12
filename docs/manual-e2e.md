@@ -66,8 +66,8 @@ Start each scenario from a blank state (see Setup), except where it says otherwi
 | NB-5 Save As | `⌘⇧S`, save as `two.md`. | A second file is created, the open notebook is now `two`. `one.md` is untouched. |
 | NB-6 Open notebook | `⌘O`, pick `one.md`. | It opens with its cells. Opening a `.ipynb` is refused with "only .md notebooks can be opened for now". |
 | NB-7 Open folder | Use `Open folder` in the sidebar, pick `~/kb-e2e`. | The sidebar lists the folder's `.md` notebooks, sorted. Clicking one opens it. |
-| NB-8 Discard prompt | Edit a notebook without saving, then open another one. | "Discard unsaved changes?" with `Discard`. Cancelling keeps the edits; `Discard` opens the other notebook. |
-| NB-9 Quit prompt | Edit without saving, close the window. | "Save before quitting?" with `Cancel`, `Quit without saving`, `Save and quit`. Each does what it says. With no edits, the window closes at once. |
+| NB-8 Discard prompt | Edit a notebook without saving, then open another one. | "Discard unsaved changes?" with `Keep editing` and `Discard`, and no `×` in the corner. `Keep editing` and `Esc` keep the edits; `Discard` opens the other notebook. |
+| NB-9 Quit prompt | Edit without saving, close the window. | "Save before quitting?" with `Cancel`, `Quit without saving`, `Save and quit`. Each does what it says, with no `×` in the corner and `Esc` acting as `Cancel`. With no edits it asks "Quit kernbook?" with `Cancel` and `Quit`, and the text names no kernels. |
 | NB-10 Reopen at launch | Quit with a saved notebook open, relaunch. | The same folder and notebook reopen. |
 | NB-11 Close notebook | Close the open notebook from its sidebar row, quit, relaunch. | It does not reopen at launch (Welcome shows instead). |
 | NB-12 Deleted file | Quit, delete the notebook that was open, relaunch. | The app starts on Welcome without an error. |
