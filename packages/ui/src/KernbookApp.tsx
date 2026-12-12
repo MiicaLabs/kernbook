@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { BrandMonogram } from "./components/BrandMonogram";
+import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CommandPalette } from "./components/CommandPalette";
 import { InspectorDrawer } from "./components/InspectorDrawer";
 import { RestrictedBanner } from "./components/RestrictedBanner";
@@ -115,6 +116,8 @@ function KernbookShell() {
   // Edits since the notebook was opened or saved.
   const [dirty, setDirty] = useState(false);
   // Action waiting for the user to confirm discarding unsaved edits.
+  // Trusting a broad folder (home, Downloads, /tmp) waits for a second confirmation.
+  const [broadTrustAsk, setBroadTrustAsk] = useState(false);
   const [pendingDiscard, setPendingDiscard] = useState<(() => void) | null>(null);
   // The host decides per folder; Restricted Mode until it has said so.
   const trusted = status?.trusted ?? false;
@@ -400,9 +403,13 @@ function KernbookShell() {
     return () => transport.setCloseHandler(null);
   }, [transport]);
 
-  const handleToggleTrust = async (next: boolean) => {
+  const handleToggleTrust = async (next: boolean, confirmBroad = false) => {
+    if (next && status?.broad_workspace && !confirmBroad) {
+      setBroadTrustAsk(true);
+      return;
+    }
     try {
-      const ok = await transport.setWorkspaceTrust(next);
+      const ok = await transport.setWorkspaceTrust(next, confirmBroad);
       await refreshStatus();
       toast(ok ? "Workspace trusted — code execution enabled" : "Switched to Restricted Mode");
     } catch (err) {
@@ -881,6 +888,18 @@ function KernbookShell() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={broadTrustAsk}
+        title="Trust this broad folder?"
+        description={`${status?.workspace_dir ?? "This folder"} is a shared or very wide location. Trusting it lets every notebook and file inside run code with your user's privileges and receive your Keychain secrets. Prefer a dedicated project folder.`}
+        confirmLabel="Trust anyway"
+        onCancel={() => setBroadTrustAsk(false)}
+        onConfirm={() => {
+          setBroadTrustAsk(false);
+          void handleToggleTrust(true, true);
+        }}
+      />
 
       <Dialog open={quitAsk} onOpenChange={setQuitAsk}>
         <DialogContent>

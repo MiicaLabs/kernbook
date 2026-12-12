@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CodeCell, type CellLanguage } from "../components/CodeCell";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MarkdownCell } from "../components/MarkdownCell";
 import { Button } from "../primitives/button";
 import type { CachedCellOutput, NotebookDocument } from "../ports";
@@ -67,6 +68,10 @@ export function NotebookView({
   const [focusedId, setFocusedId] = useState("");
   // The cell just added opens in edit mode (note) or takes focus (code).
   const [newCellId, setNewCellId] = useState("");
+  // A cell with content waits here for the user to confirm its deletion.
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const requestDelete = (id: string, source: string) =>
+    source.trim() ? setPendingDelete(id) : onDeleteCell(id);
   const insert = (afterIndex: number, kind: NewCellKind) =>
     setNewCellId(onInsertCell(afterIndex, kind));
   let codeIndex = 0;
@@ -85,7 +90,7 @@ export function NotebookView({
               source={cell.source}
               startEditing={newCellId === cell.id}
               onChange={(source) => onUpdateCell(cell.id, { source })}
-              onDelete={() => onDeleteCell(cell.id)}
+              onDelete={() => requestDelete(cell.id, cell.source)}
             />
           ) : (
             <CodeCell
@@ -103,12 +108,24 @@ export function NotebookView({
               registerRun={registerRun}
               onChangeCode={(source) => onUpdateCell(cell.id, { source })}
               onChangeLanguage={(language) => onUpdateCell(cell.id, { language })}
-              onDelete={() => onDeleteCell(cell.id)}
+              onDelete={() => requestDelete(cell.id, cell.source)}
             />
           )}
           <InsertRow indent={showCounters} onInsert={(kind) => insert(idx, kind)} />
         </div>
       ))}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete this cell?"
+        description="Its content is removed from the notebook. Unsaved changes cannot be undone."
+        confirmLabel="Delete cell"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) onDeleteCell(pendingDelete);
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 }
