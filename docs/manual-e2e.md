@@ -138,7 +138,7 @@ Setup: Inspector open (right panel), Rust kernel.
 | TRUST-2 Trust | Banner `Trust Workspace`. | Toast "Workspace trusted — code execution enabled"; banner gone; cells run. |
 | TRUST-3 Persist | Relaunch. | The folder is still trusted. A different, new folder is Restricted. |
 | TRUST-4 Revoke | Settings, Workspace Trust, turn the switch off. | Toast "Switched to Restricted Mode"; the banner returns; cells are refused; a running kernel is stopped and the SQL tables are dropped. |
-| TRUST-5 Inspect | Banner `Inspect Files`. | Goes to the notebook view. |
+| TRUST-5 Inspect | Banner `Inspect Files`. | Shows the workspace folder in Finder and opens the sidebar if it was hidden; the workspace stays in Restricted Mode. See KEY-18..KEY-20. |
 | TRUST-6 Needs a folder | On a fresh Welcome with no folder, try to trust. | Refused: "open a folder or save the notebook first". |
 | TRUST-7 Per folder | Trust folder A, open notebook of folder B. | B is Restricted, A stays trusted. |
 
@@ -182,10 +182,10 @@ Setup: Inspector open (right panel), Rust kernel.
 
 | Id | Steps | Expected |
 |----|-------|----------|
-| PAL-1 Open | `⌘K`, type a few letters. | The palette opens and filters its commands and notebooks; "No matching commands or notebooks." for nonsense. |
-| PAL-2 Commands | Run each: Run All Cells, Restart Active Kernel (goes to Runtimes), Interrupt Execution, New Notebook, Save Notebook, Save Notebook As…, Switch Theme, Open Runtimes Manager, Run Environment Doctor, Open Secrets (Keychain). | Each does what it says. |
+| PAL-1 Open | `⌘P`, type a few letters. | The palette opens and filters its commands and the folder's notebooks (choosing a notebook opens it); "No matching commands or notebooks." for nonsense. |
+| PAL-2 Commands | Run each: Run All Cells, Restart Active Kernel (goes to Runtimes), Interrupt Execution, New Notebook, Save Notebook, Save Notebook As…, Switch Theme, Open Runtimes Manager, Run Environment Doctor, Open Secrets (Keychain), Open Settings. | Each does what it says. |
 | PAL-3 Known stubs | "Add Rust Crate Dependency" and "Export Notebook to Cargo Project". | Both only switch to the notebook view today; no export happens. If one gains behaviour, move it into its own section. |
-| PAL-4 Shortcuts | `⌘N`, `⌘O`, `⌘S`, `⌘⇧S`, `⌘K`, `⌘,`, `⌘⇧L`, `⌘.`, `⇧↵`/`⌘↵` in a cell. | Each matches the README table; `⌘S` works with the editor focused. |
+| PAL-4 Shortcuts | Every shortcut of the README table. | See the KEY section. |
 
 ---
 
@@ -210,7 +210,7 @@ Setup: workspace `~/kb-e2e` with a notebook that has a Rust cell `std::env::var(
 | SEC-13 Delete | `Delete` on a secret. | The row goes away, and `security find-generic-password -s dev.kernbook.secrets.Workspace -a KB_TEST` finds nothing. |
 | SEC-14 Scope filter | Switch Workspace / Global. | Only that scope's secrets are listed. |
 | SEC-15 Empty input | Create a secret with an empty key or value. | Refused; nothing is stored. |
-| SEC-16 Palette | `⌘K` → "Open Secrets (Keychain)". | Opens the Secrets view. |
+| SEC-16 Shortcut and palette | `⌘K`; then `⌘P` → "Open Secrets (Keychain)". | Both open the Secrets view. |
 | SEC-17 Folder isolation | With `KB_TEST` as a Workspace secret in `~/kb-e2e`, open a notebook of another folder (`~/kb-e2e-b`), go to Secrets. | The Workspace tab there does not list `KB_TEST`; `Global` secrets are still listed. Creating `KB_TEST` in `~/kb-e2e-b` gives a separate value; going back to `~/kb-e2e` shows the first one. |
 | SEC-18 Folder isolation, kernel | Trust both folders. Run the `KB_TEST` cell in `~/kb-e2e`, then open a notebook in `~/kb-e2e-b`. | The kernel is stopped on the folder change (Runtimes shows Stopped). After a restart the cell in `~/kb-e2e-b` sees only its own secrets plus the Global ones. |
 | SEC-19 No folder | Fresh start on Welcome (no folder open), open Secrets. | Only Global is usable: the Workspace tab is disabled with a hint, and `+ New Secret` is disabled while it would target Workspace. |
@@ -235,6 +235,37 @@ Setup: a trusted workspace with a notebook open, the Inspector open on the **Var
 | VAR-10 Folder change | With variables and tables present, open a notebook of another folder. | The DuckDB group disappears (tables are dropped on a folder change). Kernel variables stay, unless the kernel held secrets: it is then stopped and its group disappears too. |
 | VAR-11 Restricted | Settings, turn Workspace Trust off. | The tab says "Restricted Mode: trust this workspace to inspect variables." and `Refresh` is disabled. Trusting again and running a cell lists variables again. |
 | VAR-12 Relaunch | Quit and reopen the app. | The list is empty until a cell runs: variables are never persisted or cached. |
+
+---
+
+## KEY — Keyboard shortcuts and Inspect Files
+
+Setup: a folder with two notebooks open in the sidebar, one notebook open. Shortcuts are the README table; the hints on screen must show the same keys.
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| KEY-1 Palette | `⌘P`, type `doc`, `↓`/`↵` to pick "Run Environment Doctor", then `⌘P` and `Esc`. | The palette opens with its commands and notebooks (never a blank page), filters as you type, `↵` runs the item, `Esc` closes it. `⌘P` pressed while it is open closes it. |
+| KEY-2 Secrets | From Welcome, a notebook and Settings in turn, `⌘K`. | The Secrets view opens each time; the palette does not open. The sidebar shows `⌘K` next to Secrets. |
+| KEY-3 Settings | `⌘,`. | Settings opens. The sidebar shows `⌘,` next to Settings. |
+| KEY-4 Theme | `⇧⌘L`, twice. | Light/Dark switches, then back; the choice is still there after a relaunch. |
+| KEY-5 New | `⌘N`; then edit and `⌘N` again. | An "Untitled" notebook opens. With unsaved edits, "Discard unsaved changes?" is asked first. |
+| KEY-6 Open | `⌘O`, pick a notebook. | It opens (a `.ipynb` is refused as in NB-6). |
+| KEY-7 Save | Edit a cell and click into the editor, `⌘S`. | "Saved <name>.md" toast and the header reads "Saved"; the editor did not swallow the key. |
+| KEY-8 Save As | `⇧⌘S`, save as `copy.md`. | A second file is written and becomes the open notebook. |
+| KEY-9 Interrupt | Run `std::thread::sleep(std::time::Duration::from_secs(60));`, press `⌘.`. | Toast "Interrupt signal sent to the kernel"; the cell ends. On a French layout (`⌘.` is `⇧⌘;`) it works too. |
+| KEY-10 Run cell | Type `1 + 1` in a Rust cell, press `⇧↵`, then `⌘↵`. | The cell runs each time and no blank line is added to its code. |
+| KEY-11 Note | Double-click a note, type, `⇧↵`; double-click again, `Esc`. | Each leaves the edit mode and shows the rendered note. |
+| KEY-12 Escape | Open the palette, `Esc`; trigger "Discard unsaved changes?", `Esc`. | Each closes; nothing is discarded. |
+| KEY-13 Over the palette | Open the palette, press `⌘N`. | The palette closes and the new notebook opens. |
+| KEY-14 Ignored chords | `⌃⌘N`, `⌥⌘N`, `⇧⌘N`, `⇧⌘K`, `⇧⌘P`. | Nothing happens. |
+| KEY-15 Editing keys | In a cell editor, a note and a Secrets input: `⌘C`, `⌘V`, `⌘X`, `⌘A`, `⌘Z`, `⇧⌘Z`. | Each behaves as in any macOS text field. |
+| KEY-16 Close window | With unsaved edits, `⌘W`. | "Save before quitting?" is asked; Cancel keeps the window. |
+| KEY-17 Hints | Hover Save, Save As, New notebook, Open notebook; open the palette. | Titles read `⌘S`, `⇧⌘S`, `⌘N`, `⌘O`; the search bar shows `⌘P`; palette badges match the shortcuts above. |
+| KEY-18 Inspect Files | Open a folder never trusted, hide the sidebar, banner `Inspect Files`. | The sidebar opens and Finder shows the workspace folder. The banner stays: nothing ran, still Restricted. |
+| KEY-19 Inspect, no folder | Fresh Welcome with no folder, `Inspect Files`. | Error toast "No folder is open"; Finder does not open. |
+| KEY-20 Inspect, folder gone | Open a folder, delete or rename it in Finder, `Inspect Files`. | Error toast "Cannot open …"; the app keeps working. |
+
+Not covered here: `⌘Q`, whose handling of unsaved edits is the system's.
 
 ---
 
