@@ -106,7 +106,8 @@ export interface SecretMeta {
   key: string;
   scope: SecretScope;
   masked_hint: string;
-  last_used: string;
+  /** Unix seconds of the last kernel start that received this secret; null until then. */
+  last_used: number | null;
 }
 
 /** Preferences the host saves and restores between launches. */

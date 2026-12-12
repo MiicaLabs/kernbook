@@ -148,6 +148,25 @@ function KernbookShell() {
     [transport],
   );
 
+  // A secret changed while a kernel runs: it keeps the old environment until it restarts.
+  const [secretsStale, setSecretsStale] = useState(false);
+  useEffect(() => {
+    if (!status?.kernel_ready) setSecretsStale(false);
+  }, [status?.kernel_ready]);
+
+  const restartKernelForSecrets = useCallback(
+    () =>
+      transport.restartKernel().then(
+        () => {
+          setSecretsStale(false);
+          toast.success("Kernel restarted with the current secrets");
+          return refreshStatus();
+        },
+        (err) => toast.error(String(err)),
+      ),
+    [transport, refreshStatus],
+  );
+
   const refreshChecks = useCallback(() => {
     setChecking(true);
     transport
@@ -688,8 +707,22 @@ function KernbookShell() {
               />
             </div>
           )}
-          {view === "runtimes" && <RuntimesView onKernelChange={() => void refreshStatus()} />}
-          {view === "secrets" && <SecretsView />}
+          {view === "runtimes" && (
+            <RuntimesView
+              onKernelChange={() => {
+                // A kernel started or restarted now has the current secrets; a stopped one has none.
+                setSecretsStale(false);
+                void refreshStatus();
+              }}
+            />
+          )}
+          {view === "secrets" && (
+            <SecretsView
+              kernelStale={secretsStale && !!status?.kernel_ready}
+              onSecretsChange={() => setSecretsStale(!!status?.kernel_ready)}
+              onRestartKernel={restartKernelForSecrets}
+            />
+          )}
           {view === "doctor" && (
             <DoctorView
               checks={checks}

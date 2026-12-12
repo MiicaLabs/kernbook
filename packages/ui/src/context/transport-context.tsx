@@ -121,7 +121,7 @@ export const mockTransport: KernbookTransport = {
       key: key.trim().toUpperCase(),
       scope,
       masked_hint: `••••••••••••${value.slice(-4)}`,
-      last_used: "Saved (mock)",
+      last_used: null,
     };
     mockSecrets.set(`${scope}/${meta.key}`, { meta, value });
     return meta;
