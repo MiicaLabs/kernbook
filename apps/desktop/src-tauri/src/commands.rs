@@ -351,14 +351,20 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clear();
-    let spec = kernbook_runtime::kernels::spec_dir(&kernbook_runtime::kernels::search_dirs(), name)
-        .ok_or_else(|| format!("kernel '{name}' is not installed in any Jupyter kernels folder"))?;
+    let wanted = name.to_string();
+    let spec = tauri::async_runtime::spawn_blocking(move || {
+        kernbook_runtime::kernels::KernelSearch::new().spec(&wanted)
+    })
+    .await
+    .ok()
+    .flatten()
+    .ok_or_else(|| format!("kernel '{name}' is not installed in any Jupyter kernels folder"))?;
     let secrets = kernel_secrets(state).await;
     let env: Vec<_> = secrets
         .iter()
         .map(|s| (s.key.as_str(), s.value.as_str()))
         .collect();
-    let started = Session::start(name, &spec, &env).await;
+    let started = Session::start(name, spec, &env).await;
     // The values are wiped as soon as the kernel process has been spawned.
     drop(env);
     let used: Vec<_> = secrets
@@ -456,8 +462,13 @@ pub async fn cmd_run_doctor() -> Vec<DoctorCheck> {
 }
 
 #[tauri::command]
-pub fn cmd_discover_kernels() -> Vec<KernelDescriptor> {
-    kernbook_runtime::kernels::discover_kernels(&kernbook_runtime::kernels::search_dirs())
+pub async fn cmd_discover_kernels() -> Vec<KernelDescriptor> {
+    // Asking `jupyter` for its kernelspecs blocks, so it stays off the async threads.
+    tauri::async_runtime::spawn_blocking(|| {
+        kernbook_runtime::kernels::KernelSearch::new().discover()
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[tauri::command]

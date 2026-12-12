@@ -34,6 +34,9 @@ jobs:
       - name: TypeScript typecheck
         run: pnpm typecheck
 
+      - name: UI tests
+        run: pnpm --filter @kernbook/ui test
+
       - name: Build desktop frontend bundle
         run: pnpm build:desktop
 

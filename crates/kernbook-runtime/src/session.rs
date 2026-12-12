@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -19,6 +20,8 @@ use crate::{Error, Result, evcxr::ConnectionInfo, variables};
 
 const DELIMITER: &[u8] = b"<IDS|MSG>";
 const START_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long to keep reading after the kernel reports idle, for output it flushes late.
+const IDLE_GRACE: Duration = Duration::from_millis(150);
 
 /// A kernel reply decoded from the wire.
 struct Reply {
@@ -112,6 +115,8 @@ pub struct Session {
     key: String,
     id: String,
     interrupt_by_signal: bool,
+    /// Set by `interrupt` and `stop`, cleared when a run starts.
+    ended_by_us: AtomicBool,
     connection_file: PathBuf,
     child: Mutex<Child>,
     io: Mutex<Io>,
@@ -119,9 +124,8 @@ pub struct Session {
 }
 
 impl Session {
-    /// Launches the kernelspec in `spec_dir`, with `env` added to the kernel's environment, and waits until it answers `kernel_info_request`.
-    pub async fn start(name: &str, spec_dir: &Path, env: &[(&str, &str)]) -> Result<Self> {
-        let spec: Value = serde_json::from_slice(&std::fs::read(spec_dir.join("kernel.json"))?)?;
+    /// Launches the kernelspec `spec` (the content of a `kernel.json`), with `env` added to the kernel's environment, and waits until it answers `kernel_info_request`.
+    pub async fn start(name: &str, spec: Value, env: &[(&str, &str)]) -> Result<Self> {
         let argv: Vec<String> = spec["argv"]
             .as_array()
             .map(|a| {
@@ -205,6 +209,7 @@ impl Session {
             key,
             id,
             interrupt_by_signal: spec["interrupt_mode"].as_str() != Some("message"),
+            ended_by_us: AtomicBool::new(false),
             connection_file,
             child: Mutex::new(child),
             io: Mutex::new(Io { shell, iopub }),
@@ -271,6 +276,11 @@ impl Session {
         mut on_event: impl FnMut(ExecutionEvent),
     ) -> Result<()> {
         let started = Instant::now();
+        self.ended_by_us.store(false, Ordering::Relaxed);
+        // EvCxR reports a panic as plain stderr text; it is gathered here and reported as an error.
+        let rust = self.name == "rust";
+        let (mut panic, mut held_blank) = (None::<String>, String::new());
+        let mut idle = false;
         let (request_id, request) = encode(
             &self.key,
             &self.id,
@@ -287,8 +297,15 @@ impl Session {
         io.shell.send(request).await?;
 
         loop {
-            let raw = match timeout(Duration::from_millis(500), io.iopub.recv()).await {
+            // Once idle, keep reading briefly: a kernel can flush stderr just after it reports idle.
+            let wait = if idle {
+                IDLE_GRACE
+            } else {
+                Duration::from_millis(500)
+            };
+            let raw = match timeout(wait, io.iopub.recv()).await {
                 Ok(raw) => raw?,
+                Err(_) if idle => break,
                 Err(_) if self.is_alive().await => continue,
                 Err(_) => return Err(Error::Kernel("kernel exited while running the cell".into())),
             };
@@ -308,22 +325,31 @@ impl Session {
                     Some("starting") => on_event(ExecutionEvent::Status {
                         status: KernelStatus::Starting,
                     }),
-                    Some("idle") => {
-                        on_event(ExecutionEvent::Status {
-                            status: KernelStatus::Idle,
-                        });
-                        break;
-                    }
+                    Some("idle") => idle = true,
                     _ => {}
                 },
-                "stream" => on_event(ExecutionEvent::Stream {
-                    stream: if c["name"] == "stderr" {
-                        StreamKind::Stderr
+                "stream" => {
+                    let text = c["text"].as_str().unwrap_or_default().to_string();
+                    if c["name"] != "stderr" {
+                        on_event(ExecutionEvent::Stream {
+                            stream: StreamKind::Stdout,
+                            text,
+                        });
+                    } else if let Some(captured) = panic.as_mut() {
+                        captured.push_str(&text);
+                    } else if rust && text.contains("panicked at") {
+                        panic = Some(text);
+                        held_blank.clear();
+                    } else if rust && text.trim().is_empty() {
+                        held_blank.push_str(&text);
                     } else {
-                        StreamKind::Stdout
-                    },
-                    text: c["text"].as_str().unwrap_or_default().to_string(),
-                }),
+                        let text = std::mem::take(&mut held_blank) + &text;
+                        on_event(ExecutionEvent::Stream {
+                            stream: StreamKind::Stderr,
+                            text,
+                        });
+                    }
+                }
                 "execute_result" => on_event(ExecutionEvent::ExecuteResult {
                     execution_count: c["execution_count"].as_u64().unwrap_or_default() as usize,
                     data: serde_json::from_value(c["data"].clone()).unwrap_or_default(),
@@ -331,14 +357,31 @@ impl Session {
                 "display_data" => on_event(ExecutionEvent::DisplayData {
                     data: serde_json::from_value(c["data"].clone()).unwrap_or_default(),
                 }),
-                "error" => on_event(ExecutionEvent::Error {
-                    ename: c["ename"].as_str().unwrap_or_default().to_string(),
-                    evalue: c["evalue"].as_str().unwrap_or_default().to_string(),
-                    traceback: serde_json::from_value(c["traceback"].clone()).unwrap_or_default(),
-                }),
+                "error" => {
+                    let ename = c["ename"].as_str().unwrap_or_default();
+                    let evalue = c["evalue"].as_str().unwrap_or_default();
+                    let (ename, evalue) = if self.ended_by_us.load(Ordering::Relaxed) {
+                        interrupted_error(ename, evalue)
+                    } else {
+                        (ename.to_string(), evalue.to_string())
+                    };
+                    on_event(ExecutionEvent::Error {
+                        ename,
+                        evalue,
+                        traceback: serde_json::from_value(c["traceback"].clone())
+                            .unwrap_or_default(),
+                    });
+                }
                 _ => {}
             }
         }
+
+        if let Some(text) = panic {
+            on_event(panic_error(&text));
+        }
+        on_event(ExecutionEvent::Status {
+            status: KernelStatus::Idle,
+        });
 
         // Drain the execute_reply so the shell queue does not grow.
         let drain = async {
@@ -359,21 +402,24 @@ impl Session {
     }
 
     /// Interrupts the running cell, by control message or SIGINT depending on the kernelspec.
+    /// A cell that ends because of this call is reported as interrupted, not as a crash.
     pub async fn interrupt(&self) -> Result<()> {
+        let pid = self
+            .child
+            .lock()
+            .await
+            .id()
+            .ok_or_else(|| Error::Kernel("kernel is not running".into()))?;
+        self.ended_by_us.store(true, Ordering::Relaxed);
         if self.interrupt_by_signal {
-            let pid = self
-                .child
-                .lock()
-                .await
-                .id()
-                .ok_or_else(|| Error::Kernel("kernel is not running".into()))?;
-            let status = Command::new("kill")
-                .args(["-INT", &pid.to_string()])
-                .status()
-                .await?;
-            if !status.success() {
+            if !send_sigint(&["-INT", &pid.to_string()], "kill").await? {
                 return Err(Error::Kernel("could not signal the kernel".into()));
             }
+            return Ok(());
+        }
+        // EvCxR runs cells in a worker process. Asking by message makes it SIGKILL that worker and
+        // print a Homebrew hint; a SIGINT to the worker ends the cell with the kernel left running.
+        if self.name == "rust" && send_sigint(&["-INT", "-P", &pid.to_string()], "pkill").await? {
             return Ok(());
         }
         let (_, request) = encode(&self.key, &self.id, "interrupt_request", &json!({}))?;
@@ -386,6 +432,7 @@ impl Session {
 
     /// Asks the kernel to shut down, then kills it if it does not exit within two seconds.
     pub async fn stop(&self) {
+        self.ended_by_us.store(true, Ordering::Relaxed);
         if let Ok((_, request)) = encode(
             &self.key,
             &self.id,
@@ -404,6 +451,42 @@ impl Session {
             child.kill().await.unwrap_or_default();
         }
         std::fs::remove_file(&self.connection_file).unwrap_or_default();
+    }
+}
+
+/// Runs `program args` (a signalling tool) and reports whether it found a process to signal.
+async fn send_sigint(args: &[&str], program: &str) -> Result<bool> {
+    Ok(Command::new(program).args(args).status().await?.success())
+}
+
+/// The error EvCxR reports when its worker process is ended from outside, re-labelled as an interrupt.
+/// Other errors, and any error not caused by an interrupt or a stop, are returned unchanged.
+fn interrupted_error(ename: &str, evalue: &str) -> (String, String) {
+    if evalue.starts_with("Subprocess terminated") {
+        (
+            "KeyboardInterrupt".into(),
+            "Execution interrupted. The Rust kernel restarted its worker, so variables from earlier cells are gone.".into(),
+        )
+    } else {
+        (ename.into(), evalue.into())
+    }
+}
+
+/// Turns the stderr text of a Rust panic into an error: the message, then the location and backtrace as the traceback.
+fn panic_error(text: &str) -> ExecutionEvent {
+    let lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let message = lines
+        .iter()
+        .skip_while(|l| !l.contains("panicked at"))
+        .skip(1)
+        .take_while(|l| !l.starts_with("stack backtrace:") && !l.starts_with("note:"))
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(" ");
+    ExecutionEvent::Error {
+        ename: "panic".into(),
+        evalue: message,
+        traceback: lines.into_iter().filter(|l| !l.is_empty()).collect(),
     }
 }
 
@@ -439,8 +522,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs a Python Jupyter kernel"]
     async fn lists_the_python_kernel_variables_without_counting_as_a_run() {
-        let spec = crate::kernels::spec_dir(&crate::kernels::search_dirs(), "python3").unwrap();
-        let session = Session::start("python3", &spec, &[]).await.unwrap();
+        let spec = crate::kernels::KernelSearch::new().spec("python3").unwrap();
+        let session = Session::start("python3", spec, &[]).await.unwrap();
         let mut events = Vec::new();
         session
             .execute(
@@ -480,8 +563,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs a Rust Jupyter kernel"]
     async fn lists_the_rust_kernel_variables_without_their_values() {
-        let spec = crate::kernels::spec_dir(&crate::kernels::search_dirs(), "rust").unwrap();
-        let session = Session::start("rust", &spec, &[]).await.unwrap();
+        let spec = crate::kernels::KernelSearch::new().spec("rust").unwrap();
+        let session = Session::start("rust", spec, &[]).await.unwrap();
         assert!(session.variables().await.unwrap().is_empty());
         session
             .execute(
@@ -509,8 +592,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs a Rust Jupyter kernel"]
     async fn runs_and_interrupts_cells_on_the_rust_kernel() {
-        let spec = crate::kernels::spec_dir(&crate::kernels::search_dirs(), "rust").unwrap();
-        let session = Session::start("rust", &spec, &[]).await.unwrap();
+        let spec = crate::kernels::KernelSearch::new().spec("rust").unwrap();
+        let session = Session::start("rust", spec, &[]).await.unwrap();
         let mut events = Vec::new();
         session.execute("1 + 1", |e| events.push(e)).await.unwrap();
         assert!(events.iter().any(|e| matches!(
@@ -520,10 +603,6 @@ mod tests {
 
         // An interrupt must end a cell that would otherwise run for a minute.
         let started = Instant::now();
-        let sleeper = session.execute(
-            "std::thread::sleep(std::time::Duration::from_secs(60));",
-            |_| {},
-        );
         let interrupter = async {
             tokio::time::sleep(Duration::from_secs(2)).await;
             // Listing variables must not queue behind the running cell.
@@ -531,10 +610,129 @@ mod tests {
             assert!(listed.is_ok_and(|v| v.unwrap().is_empty()));
             session.interrupt().await
         };
+        events.clear();
+        let sleeper = session.execute(
+            "std::thread::sleep(std::time::Duration::from_secs(60));",
+            |e| events.push(e),
+        );
         let (executed, interrupted) = tokio::join!(sleeper, interrupter);
         executed.unwrap();
         interrupted.unwrap();
         assert!(started.elapsed() < Duration::from_secs(30));
+        // The cell is reported as interrupted, without the Homebrew hint, and the kernel is still up.
+        assert!(events.iter().any(|e| matches!(
+            e,
+            ExecutionEvent::Error { ename, evalue, .. }
+                if ename == "KeyboardInterrupt" && !evalue.contains("Homebrew")
+        )));
+        assert!(session.is_alive().await);
+        let mut after = Vec::new();
+        session.execute("1 + 1", |e| after.push(e)).await.unwrap();
+        assert!(
+            after
+                .iter()
+                .any(|e| matches!(e, ExecutionEvent::ExecuteResult { .. }))
+        );
+        session.stop().await;
+    }
+
+    const PANIC_TEXT: &str = "\nthread '<unnamed>' (7) panicked at src/lib.rs:114:2:\nindex out of bounds: the len is 0 but the index is 3\nstack backtrace:\n   0: __rustc::rust_begin_unwind\n   3: ctx::run_user_code_2::{closure#0}\n   6: <evcxr::runtime::Runtime>::run_loop\nnote: Some details are omitted.\n";
+
+    #[test]
+    fn a_rust_panic_becomes_an_error_with_its_backtrace() {
+        let ExecutionEvent::Error {
+            ename,
+            evalue,
+            traceback,
+        } = panic_error(PANIC_TEXT)
+        else {
+            panic!("expected an error event");
+        };
+        assert_eq!(ename, "panic");
+        assert_eq!(
+            evalue,
+            "index out of bounds: the len is 0 but the index is 3"
+        );
+        assert!(traceback[0].contains("panicked at src/lib.rs:114:2"));
+        assert_eq!(traceback.len(), 7);
+    }
+
+    #[test]
+    fn a_worker_ended_by_an_interrupt_is_reported_as_one() {
+        let hint = "Subprocess terminated with signal 9. This is known to happen when evcxr is installed via a Homebrew shell";
+        let (ename, evalue) = interrupted_error("Error", hint);
+        assert_eq!(ename, "KeyboardInterrupt");
+        assert!(!evalue.contains("Homebrew"));
+        // Python's own interrupt and ordinary compile errors are left as they are.
+        let python = interrupted_error("KeyboardInterrupt", "");
+        assert_eq!(python, ("KeyboardInterrupt".into(), String::new()));
+        let compile = interrupted_error("Error", "cannot find value `x`");
+        assert_eq!(compile, ("Error".into(), "cannot find value `x`".into()));
+    }
+
+    /// Needs `evcxr_jupyter` registered as the `rust` kernelspec; run with `--ignored`.
+    #[tokio::test]
+    #[ignore = "needs a Rust Jupyter kernel"]
+    async fn rust_panics_fail_the_cell_and_eprintln_reaches_stderr() {
+        let spec = crate::kernels::KernelSearch::new().spec("rust").unwrap();
+        let session = Session::start("rust", spec, &[]).await.unwrap();
+        let mut events = Vec::new();
+        session
+            .execute("let v: Vec<i32> = vec![]; v[3]", |e| events.push(e))
+            .await
+            .unwrap();
+        assert!(events.iter().any(|e| matches!(
+            e,
+            ExecutionEvent::Error { ename, evalue, .. }
+                if ename == "panic" && evalue.contains("index out of bounds")
+        )));
+        assert!(!events.iter().any(|e| matches!(
+            e,
+            ExecutionEvent::Stream {
+                stream: StreamKind::Stderr,
+                ..
+            }
+        )));
+
+        events.clear();
+        session
+            .execute("println!(\"out\"); eprintln!(\"err\");", |e| events.push(e))
+            .await
+            .unwrap();
+        assert!(events.iter().any(|e| matches!(
+            e,
+            ExecutionEvent::Stream { stream: StreamKind::Stderr, text } if text == "err\n"
+        )));
+        session.stop().await;
+    }
+
+    /// Needs `ipykernel` registered as the `python3` kernelspec; run with `--ignored`.
+    #[tokio::test]
+    #[ignore = "needs a Python Jupyter kernel"]
+    async fn a_python_interrupt_keeps_the_kernel_and_its_variables() {
+        let spec = crate::kernels::KernelSearch::new().spec("python3").unwrap();
+        let session = Session::start("python3", spec, &[]).await.unwrap();
+        session.execute("keep = 7", |_| {}).await.unwrap();
+        let mut events = Vec::new();
+        let sleeper = session.execute("import time; time.sleep(60)", |e| events.push(e));
+        let interrupter = async {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            session.interrupt().await
+        };
+        let (executed, interrupted) = tokio::join!(sleeper, interrupter);
+        executed.unwrap();
+        interrupted.unwrap();
+        assert!(events.iter().any(|e| matches!(
+            e,
+            ExecutionEvent::Error { ename, .. } if ename == "KeyboardInterrupt"
+        )));
+        assert!(session.is_alive().await);
+        let mut after = Vec::new();
+        session.execute("keep", |e| after.push(e)).await.unwrap();
+        assert!(after.iter().any(|e| matches!(
+            e,
+            ExecutionEvent::ExecuteResult { data, .. } if data["text/plain"] == "7"
+        )));
         session.stop().await;
     }
 }
