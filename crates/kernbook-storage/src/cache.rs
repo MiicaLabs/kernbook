@@ -2,6 +2,7 @@
 //! Both live in SQLite only: the `.md` files are never written.
 
 use crate::db::DbWriter;
+use crate::variants::variants;
 use rusqlite::params;
 use serde::Serialize;
 use std::path::Path;
@@ -14,7 +15,8 @@ pub const MAX_RECENTS: i64 = 10;
 /// Secrets shorter than this are not looked for in outputs: they would match ordinary text.
 pub const MIN_SECRET_LEN: usize = 4;
 
-/// Whether a run's serialized events contain one of `secrets`, which then must not be cached.
+/// Whether a run's serialized events contain one of `secrets` or an encoded form of it (see `variants`),
+/// which then must not be cached.
 /// Stream chunks (`text`) are also joined on their own, so a value split across chunks is still found.
 /// Events that do not parse count as a leak.
 pub fn leaks_secret<'a>(events_json: &str, secrets: impl IntoIterator<Item = &'a str>) -> bool {
@@ -39,10 +41,13 @@ pub fn leaks_secret<'a>(events_json: &str, secrets: impl IntoIterator<Item = &'a
     };
     let (mut all, mut chunks) = (Vec::new(), String::new());
     collect(&events, &mut all, &mut chunks);
-    secrets.into_iter().any(|secret| {
-        secret.len() >= MIN_SECRET_LEN
-            && (chunks.contains(secret) || all.iter().any(|s| s.contains(secret)))
-    })
+    secrets
+        .into_iter()
+        .filter(|secret| secret.len() >= MIN_SECRET_LEN)
+        .flat_map(variants)
+        .any(|needle| {
+            chunks.contains(needle.as_str()) || all.iter().any(|s| s.contains(needle.as_str()))
+        })
 }
 
 /// FNV-1a over `source`: tells whether a cell's code changed since its output was cached.
@@ -120,14 +125,16 @@ impl DbWriter {
     }
 
     /// Like `put_cell_output`, but a run that leaks one of `secrets` is not cached, and the cell's previous run goes too.
+    /// `None` means the secrets could not all be read: nothing can be ruled out, so the run is not cached either.
     /// Returns whether the run was kept.
     pub async fn put_cell_output_unless_secret(
         &self,
         notebook: &str,
         output: CachedOutput,
-        secrets: &[&str],
+        secrets: Option<&[&str]>,
     ) -> Result<bool, String> {
-        if leaks_secret(&output.events_json, secrets.iter().copied()) {
+        let leaks = secrets.is_none_or(|s| leaks_secret(&output.events_json, s.iter().copied()));
+        if leaks {
             self.clear_cell_output(notebook, output.cell_index).await?;
             return Ok(false);
         }
@@ -340,6 +347,23 @@ mod tests {
         assert!(leaks_secret("not json", ["other-value"]));
     }
 
+    #[test]
+    fn encoded_copies_of_a_secret_are_detected() {
+        let secret = "s3cr3t-value/9";
+        let run =
+            |text: &str| format!(r#"[{{"type":"stream","stream":"stdout","text":"{text}"}}]"#);
+        // Base64 standard (padded, then unpadded, then inside a header) and percent-encoded copies.
+        for text in [
+            "czNjcjN0LXZhbHVlLzk=",
+            "czNjcjN0LXZhbHVlLzk",
+            "Authorization: Basic xx czNjcjN0LXZhbHVlLzk=",
+            "s3cr3t-value%2F9",
+        ] {
+            assert!(leaks_secret(&run(text), [secret]), "{text}");
+        }
+        assert!(!leaks_secret(&run("nothing to see"), [secret]));
+    }
+
     #[tokio::test]
     async fn a_run_with_a_secret_is_never_stored_and_never_comes_back() -> Result<(), String> {
         let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
@@ -347,7 +371,11 @@ mod tests {
         let leaking = r#"[{"type":"stream","stream":"stdout","text":"Ok(\"s3cr3t-value\")"}]"#;
         db.put_cell_output("/w/n.md", output(0, "a", "[]")).await?;
         let kept = db
-            .put_cell_output_unless_secret("/w/n.md", output(0, "a", leaking), &["s3cr3t-value"])
+            .put_cell_output_unless_secret(
+                "/w/n.md",
+                output(0, "a", leaking),
+                Some(&["s3cr3t-value"]),
+            )
             .await?;
         assert!(!kept);
         // The earlier run is dropped too, and the database file holds the value nowhere.
@@ -357,10 +385,50 @@ mod tests {
 
         // A clean run is cached; once the secret changes, the purge leaves nothing to read back.
         assert!(
-            db.put_cell_output_unless_secret("/w/n.md", output(0, "a", "[]"), &["s3cr3t-value"])
-                .await?
+            db.put_cell_output_unless_secret(
+                "/w/n.md",
+                output(0, "a", "[]"),
+                Some(&["s3cr3t-value"])
+            )
+            .await?
         );
         db.clear_outputs_under(Some("/w/")).await?;
+        assert!(db.notebook_outputs("/w/n.md").await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn unreadable_secrets_or_encoded_copies_keep_a_run_out_of_the_cache() -> Result<(), String>
+    {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let db = open(&dir)?;
+        let clean = r#"[{"type":"stream","stream":"stdout","text":"hello"}]"#;
+        // Some secret could not be read: even a harmless run is not stored, and the old one goes.
+        db.put_cell_output("/w/n.md", output(0, "a", "[]")).await?;
+        assert!(
+            !db.put_cell_output_unless_secret("/w/n.md", output(0, "a", clean), None)
+                .await?
+        );
+        assert!(db.notebook_outputs("/w/n.md").await?.is_empty());
+
+        for (text, i) in [
+            "czNjcjN0LXZhbHVlLzk=",
+            "czNjcjN0LXZhbHVlLzk",
+            "s3cr3t-value%2F9",
+        ]
+        .into_iter()
+        .zip(0_i64..)
+        {
+            let run = format!(r#"[{{"type":"stream","stream":"stdout","text":"{text}"}}]"#);
+            let stored = db
+                .put_cell_output_unless_secret(
+                    "/w/n.md",
+                    output(i, "a", &run),
+                    Some(&["s3cr3t-value/9"]),
+                )
+                .await?;
+            assert!(!stored, "{text}");
+        }
         assert!(db.notebook_outputs("/w/n.md").await?.is_empty());
         Ok(())
     }

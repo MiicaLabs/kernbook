@@ -3,6 +3,7 @@ import { Eye, EyeOff, Lock, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { useTransport } from "../context/transport-context";
 import type { SecretMeta, SecretScope } from "../ports";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Alert, AlertDescription } from "../primitives/alert";
 import { Button } from "../primitives/button";
 import {
@@ -14,6 +15,9 @@ import {
   DialogTrigger,
 } from "../primitives/dialog";
 import { Input } from "../primitives/input";
+
+/** Secrets reach kernels as environment variables: same rule as the host. */
+const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** Reveal auto-hides after this long. */
 const REVEAL_MS = 15_000;
@@ -52,6 +56,7 @@ export function SecretsView({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [newKey, setNewKey] = useState("");
   const [newValue, setNewValue] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<SecretMeta | null>(null);
   const [revealing, setRevealing] = useState<string | null>(null);
   const [restarting, setRestarting] = useState(false);
   const hideTimers = useRef(new Map<string, number>());
@@ -85,9 +90,14 @@ export function SecretsView({
     setRevealed(({ [secretId]: _hidden, ...rest }) => rest);
   };
 
+  const keyError =
+    newKey.trim() && !SECRET_NAME.test(newKey.trim())
+      ? "Use letters, digits and underscores only, and do not start with a digit (e.g. API_KEY)."
+      : null;
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newKey.trim() || !newValue.trim()) return;
+    if (!newKey.trim() || !newValue.trim() || keyError) return;
     try {
       await transport.saveSecret(scopeFilter, newKey, newValue);
       setNewKey("");
@@ -164,8 +174,15 @@ export function SecretsView({
                 value={newKey}
                 onChange={(e) => setNewKey(e.target.value)}
                 placeholder="ENV_VAR_NAME"
+                aria-invalid={keyError !== null}
+                aria-describedby={keyError ? "secret-name-error" : undefined}
                 className="font-mono text-xs"
               />
+              {keyError && (
+                <p id="secret-name-error" role="alert" className="text-[12px] text-on-error-container">
+                  {keyError}
+                </p>
+              )}
               <Input
                 type="password"
                 value={newValue}
@@ -174,7 +191,7 @@ export function SecretsView({
                 className="font-mono text-xs"
               />
               <DialogFooter className="border-divider">
-                <Button type="submit" className="rounded-full bg-primary text-on-primary">
+                <Button type="submit" disabled={keyError !== null} className="rounded-full bg-primary text-on-primary">
                   Save to Keychain
                 </Button>
               </DialogFooter>
@@ -292,7 +309,7 @@ export function SecretsView({
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => void handleDelete(row)}
+                onClick={() => setPendingDelete(row)}
                 className="h-7 rounded-full text-[11px] text-on-surface-muted hover:text-on-error-container"
               >
                 Delete
@@ -301,6 +318,18 @@ export function SecretsView({
           </div>
         ))}
       </section>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={`Delete ${pendingDelete?.key ?? "secret"}?`}
+        description={`This removes the ${pendingDelete?.scope.toLowerCase()} secret from the macOS Keychain. It cannot be undone.`}
+        confirmLabel="Delete secret"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) void handleDelete(pendingDelete);
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 }

@@ -96,6 +96,8 @@ export interface RuntimeStatusSummary {
   cargo_cache_bytes: number;
   /** Whether the current workspace folder is trusted; false while no folder is open. */
   trusted: boolean;
+  /** The folder is `$HOME` or a shared location (Downloads, /tmp...): trusting it needs a second confirmation. */
+  broad_workspace: boolean;
   /** Whether the embedded SQL engine holds a connection (it opens on the first SQL cell). */
   sql_ready: boolean;
 }
@@ -191,7 +193,7 @@ export interface KernbookTransport {
   resetSql(): Promise<void>;
   stopKernel(): Promise<void>;
   /** Trusts or distrusts the current workspace folder for good; rejects when no folder is open. */
-  setWorkspaceTrust(trusted: boolean): Promise<boolean>;
+  setWorkspaceTrust(trusted: boolean, confirmBroad?: boolean): Promise<boolean>;
   /**
    * Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel;
    * rejects with the kernel's error. Resolves to true when the kernel still holds removed crates and must restart.

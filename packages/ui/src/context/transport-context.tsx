@@ -114,6 +114,7 @@ export const mockTransport: KernbookTransport = {
     kernel_ready: mockKernel !== null,
     cargo_cache_bytes: 0,
     trusted: mockTrusted,
+    broad_workspace: false,
     sql_ready: mockSql,
   }),
   cleanCargoCache: async () => 0,

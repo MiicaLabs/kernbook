@@ -36,9 +36,9 @@ pub struct AppState {
     pub loaded_deps: Mutex<Vec<String>>,
     /// The running kernel was started with secrets in its environment.
     pub kernel_has_secrets: AtomicBool,
-    /// A secret changed since the running kernel took its environment: the kernel still holds the old value,
-    /// which no cache filter can know, so its runs are not cached until it restarts.
-    pub secrets_stale: AtomicBool,
+    /// The values injected into the running kernel's environment, kept (wiped on drop) to filter its outputs
+    /// even after a secret is edited, deleted or becomes unreadable. Empty while no kernel runs.
+    pub kernel_secret_values: Mutex<Vec<Zeroizing<String>>>,
 }
 
 impl AppState {
@@ -127,6 +127,8 @@ pub struct RuntimeStatusSummary {
     pub kernel_ready: bool,
     pub cargo_cache_bytes: u64,
     pub trusted: bool,
+    /// The open folder is `$HOME` or a shared location: trusting it needs a second confirmation.
+    pub broad_workspace: bool,
     pub sql_ready: bool,
 }
 
@@ -238,11 +240,9 @@ fn recent_entry(recent: RecentNotebook, home: &str) -> RecentNotebookEntry {
 }
 
 /// Drops the cached outputs a changed or deleted secret may have leaked into: every notebook for a
-/// `Global` secret, those under the open folder for a `Workspace` one. A running kernel keeps the old value.
+/// `Global` secret, those under the open folder for a `Workspace` one. A running kernel keeps the old value,
+/// which `kernel_secret_values` still filters.
 async fn purge_after_secret_change(state: &AppState, scope: &str) -> Result<(), String> {
-    if state.kernel_has_secrets.load(Ordering::Relaxed) {
-        state.secrets_stale.store(true, Ordering::Relaxed);
-    }
     let prefix = match (scope, state.workspace()) {
         ("Global", _) => None,
         (_, Some(dir)) => Some(format!("{}/", dir.display())),
@@ -304,6 +304,35 @@ async fn kernel_secrets(state: &AppState) -> Vec<KernelSecret> {
     .unwrap_or_default()
 }
 
+/// What a run's output must not carry: the values the running kernel started with plus every secret now
+/// stored. None when one of the stored ones cannot be read, so that nothing is cached on a partial list.
+async fn output_secret_values(state: &AppState) -> Option<Vec<Zeroizing<String>>> {
+    let trusted = state.trusted.load(Ordering::Relaxed);
+    let workspace = state.workspace_secret_scope();
+    let rows = state
+        .db
+        .secret_rows(workspace.as_deref())
+        .await
+        .inspect_err(|e| tracing::warn!("could not list secrets: {e}"))
+        .ok()?;
+    let mut values = tokio::task::spawn_blocking(move || {
+        secrets::active_secret_values(trusted, &rows, secrets::get_secret_for_runtime)
+    })
+    .await
+    .ok()?
+    .inspect_err(|e| tracing::warn!("{e}"))
+    .ok()?;
+    values.extend(
+        state
+            .kernel_secret_values
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .cloned(),
+    );
+    Some(values)
+}
+
 /// Returns the running session for `name`; starts it, stopping any other kernel, when needed.
 async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, String> {
     let mut slot = state.active_session.lock().await;
@@ -317,7 +346,11 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
         old.stop().await;
     }
     state.kernel_has_secrets.store(false, Ordering::Relaxed);
-    state.secrets_stale.store(false, Ordering::Relaxed);
+    state
+        .kernel_secret_values
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
     let wanted = name.to_string();
     let spec = tauri::async_runtime::spawn_blocking(move || {
         kernbook_runtime::kernels::KernelSearch::new().spec(&wanted)
@@ -338,11 +371,16 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
         .iter()
         .map(|s| (s.scope.clone(), s.key.clone()))
         .collect();
+    let injected: Vec<_> = secrets.iter().map(|s| s.value.clone()).collect();
     drop(secrets);
     let session = Arc::new(started.map_err(|e| e.to_string())?);
     state
         .kernel_has_secrets
         .store(!used.is_empty(), Ordering::Relaxed);
+    *state
+        .kernel_secret_values
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = injected;
     if let Err(e) = state.db.mark_secrets_used(used, unix_now()).await {
         tracing::warn!("could not record the secrets' last use: {e}");
     }
@@ -408,6 +446,11 @@ async fn load_deps(state: &AppState, session: &Session) -> Result<(), String> {
 pub async fn stop_active_session(state: &AppState) {
     let old = state.active_session.lock().await.take();
     state.kernel_has_secrets.store(false, Ordering::Relaxed);
+    state
+        .kernel_secret_values
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
     if let Some(session) = old {
         session.stop().await;
     }
@@ -633,6 +676,9 @@ pub async fn cmd_get_runtime_status(
         active_kernel,
         cargo_cache_bytes,
         trusted: state.trusted.load(Ordering::Relaxed),
+        broad_workspace: state
+            .workspace()
+            .is_some_and(|dir| is_broad_folder(&dir, std::env::var_os("HOME").as_deref())),
         sql_ready: state.sql.is_active(),
     })
 }
@@ -689,8 +735,9 @@ pub async fn cmd_save_secret(
 ) -> Result<SecretMeta, String> {
     let storage_scope = secret_scope(&scope, state.workspace_secret_scope().as_deref())?;
     let key = key.trim().to_uppercase();
-    if key.is_empty() || value.is_empty() {
-        return Err("Secret key and value must not be empty".into());
+    secrets::validate_secret_name(&key)?;
+    if value.is_empty() {
+        return Err("Secret value must not be empty".into());
     }
 
     let suffix: String = value
@@ -876,23 +923,16 @@ pub async fn cmd_execute_cell(
     if let (Some(key), Some(index)) = (notebook_path.as_deref().and_then(canonical), cell_index) {
         match cache_row(index, &code, &events) {
             Ok(row) => {
-                let secrets = kernel_secrets(&state).await;
-                let values: Vec<&str> = secrets.iter().map(|s| s.value.as_str()).collect();
-                // No cache when a kernel holds secrets that cannot be read back or changed since it started.
-                let unsure = state.secrets_stale.load(Ordering::Relaxed)
-                    || (state.kernel_has_secrets.load(Ordering::Relaxed) && values.is_empty());
-                let stored = if unsure {
-                    state
-                        .db
-                        .clear_cell_output(&key, row.cell_index)
-                        .await
-                        .map(|()| false)
-                } else {
-                    state
-                        .db
-                        .put_cell_output_unless_secret(&key, row, &values)
-                        .await
-                };
+                // None (a secret could not be read) leaves the run uncached.
+                let secrets = output_secret_values(&state).await;
+                let values: Option<Vec<&str>> = secrets
+                    .as_ref()
+                    .map(|s| s.iter().map(|v| v.as_str()).collect());
+                let stored = state
+                    .db
+                    .put_cell_output_unless_secret(&key, row, values.as_deref())
+                    .await;
+                drop(values);
                 drop(secrets);
                 if let Err(e) = stored {
                     tracing::warn!("could not cache the cell output: {e}");
@@ -1017,15 +1057,48 @@ pub async fn cmd_set_preferences(
     state.db.set_preferences(prefs).await
 }
 
+/// Folders shared with other software or too wide to vouch for as a whole: `$HOME`, the
+/// user's Downloads/Desktop/Documents, temp dirs and the filesystem root.
+fn is_broad_folder(dir: &Path, home: Option<&std::ffi::OsStr>) -> bool {
+    let shared = [
+        "/",
+        "/tmp",
+        "/private/tmp",
+        "/var/tmp",
+        "/private/var/tmp",
+        "/Users",
+    ];
+    if shared.iter().any(|p| dir == Path::new(p)) {
+        return true;
+    }
+    home.map(Path::new).is_some_and(|h| {
+        dir == h
+            || ["Downloads", "Desktop", "Documents"]
+                .iter()
+                .any(|d| dir == h.join(d))
+    })
+}
+
 /// Trusts or distrusts the current workspace folder, and remembers the choice for next time.
+/// Trusting a broad folder is refused unless `confirm_broad` says the user confirmed it.
 #[tauri::command]
 pub async fn cmd_trust_workspace(
     state: State<'_, AppState>,
     trusted: bool,
+    confirm_broad: Option<bool>,
 ) -> Result<bool, String> {
     let dir = state
         .workspace()
         .ok_or("open a folder or save the notebook first: trust applies to a folder")?;
+    if trusted
+        && confirm_broad != Some(true)
+        && is_broad_folder(&dir, std::env::var_os("HOME").as_deref())
+    {
+        return Err(format!(
+            "{} is a broad folder: trusting it needs an explicit confirmation",
+            dir.display()
+        ));
+    }
     state
         .db
         .set_workspace_trusted(&dir.to_string_lossy(), trusted)
@@ -1042,6 +1115,28 @@ pub async fn cmd_trust_workspace(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn broad_folders_need_a_second_confirmation() {
+        let home = std::ffi::OsStr::new("/Users/me");
+        for broad in [
+            "/",
+            "/tmp",
+            "/private/tmp",
+            "/Users/me",
+            "/Users/me/Downloads",
+            "/Users/me/Desktop",
+        ] {
+            assert!(is_broad_folder(Path::new(broad), Some(home)), "{broad}");
+        }
+        for fine in [
+            "/Users/me/Downloads/proj",
+            "/Users/me/code/app",
+            "/tmp/proj",
+        ] {
+            assert!(!is_broad_folder(Path::new(fine), Some(home)), "{fine}");
+        }
+    }
 
     #[test]
     fn scope_and_extension_guards() {
