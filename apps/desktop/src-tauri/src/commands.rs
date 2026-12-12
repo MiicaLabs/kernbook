@@ -15,11 +15,11 @@ use tokio::sync::Notify;
 
 pub struct AppState {
     pub db: DbWriter,
-    /// Folder listed in the sidebar; follows the last notebook opened or saved.
-    pub workspace_dir: Mutex<PathBuf>,
+    /// Folder listed in the sidebar, canonical; follows the last notebook opened or saved. None until one is chosen.
+    pub workspace_dir: Mutex<Option<PathBuf>>,
     /// The one running kernel. The async lock is held while a kernel starts so two cells cannot start it twice.
     pub active_session: tokio::sync::Mutex<Option<Arc<Session>>>,
-    /// Whether cells may run; mirrors the UI's Restricted Mode.
+    /// Whether cells may run: the current workspace is in `trusted_workspaces`. Restricted Mode otherwise.
     pub trusted: AtomicBool,
     /// Cancel handle of the Auto-Configure run in progress; `Some` while one runs.
     pub setup_cancel: Mutex<Option<Arc<Notify>>>,
@@ -30,15 +30,25 @@ pub struct AppState {
 }
 
 impl AppState {
-    fn workspace(&self) -> PathBuf {
+    fn workspace(&self) -> Option<PathBuf> {
         self.workspace_dir
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
     }
 
-    fn set_workspace(&self, dir: PathBuf) {
-        *self.workspace_dir.lock().unwrap_or_else(|e| e.into_inner()) = dir;
+    /// Moves to `dir` and re-evaluates trust for it: restricted unless the user trusted that folder before.
+    pub async fn set_workspace(&self, dir: PathBuf) {
+        let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
+        let trusted = match self.db.is_workspace_trusted(&dir.to_string_lossy()).await {
+            Ok(trusted) => trusted,
+            Err(e) => {
+                tracing::warn!("could not read workspace trust: {e}");
+                false
+            }
+        };
+        *self.workspace_dir.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir);
+        self.trusted.store(trusted, Ordering::Relaxed);
     }
 
     /// Remembers the folder and notebook to reopen at the next launch.
@@ -55,8 +65,8 @@ impl AppState {
         }
     }
 
-    fn cache_dir(&self) -> PathBuf {
-        self.workspace().join(".kernbook").join("cargo-target")
+    fn cache_dir(&self) -> Option<PathBuf> {
+        Some(self.workspace()?.join(".kernbook").join("cargo-target"))
     }
 }
 
@@ -74,6 +84,7 @@ pub struct RuntimeStatusSummary {
     pub active_kernel: Option<String>,
     pub kernel_ready: bool,
     pub cargo_cache_bytes: u64,
+    pub trusted: bool,
 }
 
 fn check_scope(scope: &str) -> Result<(), String> {
@@ -199,7 +210,9 @@ pub fn cmd_discover_kernels() -> Vec<KernelDescriptor> {
 pub async fn cmd_list_workspace_files(
     state: State<'_, AppState>,
 ) -> Result<Vec<WorkspaceFile>, String> {
-    let dir = state.workspace();
+    let Some(dir) = state.workspace() else {
+        return Ok(Vec::new());
+    };
     tokio::task::spawn_blocking(move || {
         let files = kernbook_storage::fs::list_notebooks(&dir).map_err(|e| e.to_string())?;
         Ok(files
@@ -230,7 +243,7 @@ pub async fn cmd_load_notebook(
     }
     let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
     if let Some(parent) = file.parent() {
-        state.set_workspace(parent.to_path_buf());
+        state.set_workspace(parent.to_path_buf()).await;
     }
     state.remember(file.parent(), Some(&file)).await;
     Ok(parse_markdown_notebook(path, &text))
@@ -249,7 +262,7 @@ pub async fn cmd_save_notebook(
     kernbook_storage::fs::write_atomic(&file, &serialize_markdown_notebook(&doc))
         .map_err(|e| e.to_string())?;
     if let Some(parent) = file.parent() {
-        state.set_workspace(parent.to_path_buf());
+        state.set_workspace(parent.to_path_buf()).await;
     }
     state.remember(file.parent(), Some(&file)).await;
     Ok(file.to_string_lossy().into_owned())
@@ -283,7 +296,7 @@ pub async fn cmd_set_workspace_dir(state: State<'_, AppState>, path: String) -> 
         return Err(format!("{} is not a folder", dir.display()));
     }
     state.remember(Some(&dir), None).await;
-    state.set_workspace(dir);
+    state.set_workspace(dir).await;
     Ok(())
 }
 
@@ -292,7 +305,10 @@ pub async fn cmd_get_runtime_status(
     state: State<'_, AppState>,
 ) -> Result<RuntimeStatusSummary, String> {
     let cache_dir = state.cache_dir();
-    let workspace_dir = state.workspace().to_string_lossy().into_owned();
+    let workspace_dir = state
+        .workspace()
+        .map(|dir| dir.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let rustc_version = tokio::process::Command::new("rustc")
         .arg("--version")
         .output()
@@ -300,10 +316,14 @@ pub async fn cmd_get_runtime_status(
         .ok()
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
-    let cargo_cache_bytes =
-        tokio::task::spawn_blocking(move || kernbook_storage::fs::dir_size_bytes(&cache_dir))
-            .await
-            .unwrap_or(0);
+    let cargo_cache_bytes = match cache_dir {
+        Some(dir) => {
+            tokio::task::spawn_blocking(move || kernbook_storage::fs::dir_size_bytes(&dir))
+                .await
+                .unwrap_or(0)
+        }
+        None => 0,
+    };
 
     let active_kernel = match state.active_session.lock().await.as_ref() {
         Some(session) => session.is_alive().await.then(|| session.name.clone()),
@@ -315,13 +335,16 @@ pub async fn cmd_get_runtime_status(
         kernel_ready: active_kernel.is_some(),
         active_kernel,
         cargo_cache_bytes,
+        trusted: state.trusted.load(Ordering::Relaxed),
     })
 }
 
 /// Deletes the workspace's shared Cargo target cache and returns the bytes freed.
 #[tauri::command]
 pub async fn cmd_clean_cargo_cache(state: State<'_, AppState>) -> Result<u64, String> {
-    let cache_dir = state.cache_dir();
+    let Some(cache_dir) = state.cache_dir() else {
+        return Ok(0);
+    };
     tokio::task::spawn_blocking(move || {
         let freed = kernbook_storage::fs::dir_size_bytes(&cache_dir);
         match std::fs::remove_dir_all(&cache_dir) {
@@ -598,11 +621,21 @@ pub async fn cmd_interrupt_kernel(state: State<'_, AppState>) -> Result<(), Stri
     session.interrupt().await.map_err(|e| e.to_string())
 }
 
-// Trust lives in memory only; persist it in `trusted_workspaces` to survive a restart.
+/// Trusts or distrusts the current workspace folder, and remembers the choice for next time.
 #[tauri::command]
-pub fn cmd_trust_workspace(state: State<'_, AppState>, trusted: bool) -> bool {
+pub async fn cmd_trust_workspace(
+    state: State<'_, AppState>,
+    trusted: bool,
+) -> Result<bool, String> {
+    let dir = state
+        .workspace()
+        .ok_or("open a folder or save the notebook first: trust applies to a folder")?;
+    state
+        .db
+        .set_workspace_trusted(&dir.to_string_lossy(), trusted)
+        .await?;
     state.trusted.store(trusted, Ordering::Relaxed);
-    trusted
+    Ok(trusted)
 }
 
 #[cfg(test)]

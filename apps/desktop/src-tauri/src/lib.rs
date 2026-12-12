@@ -16,24 +16,26 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             let db = DbWriter::open(data_dir.join("kernbook.db"))?;
-            // Back to the last folder when it still exists, else the home folder.
+            // Back to the last folder when it still exists. $HOME is never opened on its own: without one, the app starts on Welcome.
             let workspace_dir =
                 tauri::async_runtime::block_on(db.get_setting("last_workspace_dir"))
                     .ok()
                     .flatten()
                     .map(PathBuf::from)
-                    .filter(|dir| dir.is_dir())
-                    .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-                    .unwrap_or_default();
-            app.manage(AppState {
+                    .filter(|dir| dir.is_dir());
+            let state = AppState {
                 db,
-                workspace_dir: Mutex::new(workspace_dir),
+                workspace_dir: Mutex::new(None),
                 active_session: tokio::sync::Mutex::new(None),
-                trusted: AtomicBool::new(true),
+                trusted: AtomicBool::new(false),
                 setup_cancel: Mutex::new(None),
                 crates: Mutex::new(Vec::new()),
                 loaded_deps: Mutex::new(Vec::new()),
-            });
+            };
+            if let Some(dir) = workspace_dir {
+                tauri::async_runtime::block_on(state.set_workspace(dir));
+            }
+            app.manage(state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
