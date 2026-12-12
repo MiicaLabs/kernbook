@@ -83,7 +83,7 @@ pnpm typecheck
 - Workspace Trust is kept per folder in SQLite. Every folder starts in Restricted Mode (cells do not run) until you trust it. Without a saved folder the app opens on Welcome, never on `$HOME`.
 - Settings: theme, Reduce Motion, canvas width, execution counters and Workspace Trust. They are saved and restored at launch.
 - Doctor checks the environment, Auto-Configure repairs it, and secrets live in the Keychain.
-- A kernel started in a trusted workspace receives the Global and Workspace secrets as environment variables (a Workspace secret overrides a Global one of the same name); Restricted Mode injects none. Each secret shows when it was last injected. After a secret changes, restart the running kernel to apply it. Reveal asks for Touch ID or your Mac password and hides the value after 15 s.
+- A kernel started in a trusted workspace receives the Global secrets and those of its own folder as environment variables (a Workspace secret overrides a Global one of the same name; another folder's secrets are never listed or injected); Restricted Mode injects none, and revoking trust stops the kernel. Each secret shows when it was last injected. After a secret changes, restart the running kernel to apply it. Reveal asks for Touch ID or your Mac password and hides the value after 15 s.
 
 ### Roadmap
 

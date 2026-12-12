@@ -19,9 +19,15 @@ kernbook runs code that lives in notebooks, so its defaults are conservative.
   user's privileges, with no further sandbox. Only trust folders you would run scripts from.
 - **Secrets.** Secrets are stored in the macOS Keychain. They are never written to `.md` notebooks
   or to SQLite, which keeps only the key name, a masked hint and the last injection time.
-  A kernel started in a trusted workspace receives them as environment variables, so trusted code
-  can read them; in Restricted Mode nothing is read from the Keychain. Revealing a value in the UI
-  requires Touch ID or the macOS session password (`LocalAuthentication`).
+  `Workspace` secrets belong to one folder (the Keychain service and the SQLite scope carry a hash of
+  its canonical path): another folder neither lists nor receives them, and `Global` secrets are shared.
+  A kernel started in a trusted workspace receives the `Global` secrets and those of its folder as
+  environment variables, so trusted code can read them; in Restricted Mode nothing is read from the
+  Keychain. Revoking trust, or opening another folder while a kernel holds secrets, stops that kernel.
+  Revealing a value in the UI requires Touch ID or the macOS session password (`LocalAuthentication`).
+  Values read from the Keychain are wiped from kernbook's memory once the kernel is spawned or the
+  value is sent to the UI. The copies the OS and the standard library keep for the child process
+  environment, and the kernel's own memory, are out of reach.
 - **Auto-Configure.** The Doctor's Auto-Configure only runs a fixed allowlist of steps
   (Xcode Command Line Tools, `rust-src`, EvCxR install and registration). The UI sends step ids,
   not commands, and unknown ids are rejected. There is no arbitrary shell execution.

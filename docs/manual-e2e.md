@@ -137,7 +137,7 @@ Setup: Inspector open (right panel), Rust kernel.
 | TRUST-1 Default | Open a folder never trusted. | Amber "Restricted Mode" banner; running a Rust, Python or SQL cell is refused. |
 | TRUST-2 Trust | Banner `Trust Workspace`. | Toast "Workspace trusted — code execution enabled"; banner gone; cells run. |
 | TRUST-3 Persist | Relaunch. | The folder is still trusted. A different, new folder is Restricted. |
-| TRUST-4 Revoke | Settings, Workspace Trust, turn the switch off. | Toast "Switched to Restricted Mode"; the banner returns; cells are refused. |
+| TRUST-4 Revoke | Settings, Workspace Trust, turn the switch off. | Toast "Switched to Restricted Mode"; the banner returns; cells are refused; a running kernel is stopped and the SQL tables are dropped. |
 | TRUST-5 Inspect | Banner `Inspect Files`. | Goes to the notebook view. |
 | TRUST-6 Needs a folder | On a fresh Welcome with no folder, try to trust. | Refused: "open a folder or save the notebook first". |
 | TRUST-7 Per folder | Trust folder A, open notebook of folder B. | B is Restricted, A stays trusted. |
@@ -211,8 +211,11 @@ Setup: workspace `~/kb-e2e` with a notebook that has a Rust cell `std::env::var(
 | SEC-14 Scope filter | Switch Workspace / Global. | Only that scope's secrets are listed. |
 | SEC-15 Empty input | Create a secret with an empty key or value. | Refused; nothing is stored. |
 | SEC-16 Palette | `⌘K` → "Open Secrets (Keychain)". | Opens the Secrets view. |
+| SEC-17 Folder isolation | With `KB_TEST` as a Workspace secret in `~/kb-e2e`, open a notebook of another folder (`~/kb-e2e-b`), go to Secrets. | The Workspace tab there does not list `KB_TEST`; `Global` secrets are still listed. Creating `KB_TEST` in `~/kb-e2e-b` gives a separate value; going back to `~/kb-e2e` shows the first one. |
+| SEC-18 Folder isolation, kernel | Trust both folders. Run the `KB_TEST` cell in `~/kb-e2e`, then open a notebook in `~/kb-e2e-b`. | The kernel is stopped on the folder change (Runtimes shows Stopped). After a restart the cell in `~/kb-e2e-b` sees only its own secrets plus the Global ones. |
+| SEC-19 No folder | Fresh start on Welcome (no folder open), open Secrets. | Only Global is usable: the Workspace tab is disabled with a hint, and `+ New Secret` is disabled while it would target Workspace. |
+| SEC-20 Revoke stops the kernel | Kernel running with injected secrets, Settings → Workspace Trust off. | The kernel stops at once: Runtimes shows Stopped and `pgrep -fl evcxr` finds nothing. Trusting again and running a cell starts a new kernel. |
 
-Limit worth knowing: `Workspace` secrets are not tied to one folder, so every workspace sees the same `Workspace` set.
 
 ---
 
