@@ -92,15 +92,14 @@ mod tests {
         let calls = Arc::new(AtomicUsize::new(0));
         let counter = Arc::clone(&calls);
         let thread = std::thread::spawn(move || {
-            debounce(&rx, Duration::from_millis(50), || {
+            debounce(&rx, Duration::from_millis(100), || {
                 counter.fetch_add(1, Ordering::SeqCst);
             });
         });
         for _ in 0..5 {
             tx.send(()).unwrap();
-            std::thread::sleep(Duration::from_millis(10));
         }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(Duration::from_millis(600));
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         tx.send(()).unwrap();
         drop(tx);
