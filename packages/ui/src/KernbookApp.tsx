@@ -269,6 +269,12 @@ function KernbookShell() {
       }),
     );
 
+  // Restricted Mode runs nothing: the user can read the folder's files before trusting it.
+  const inspectFiles = () => {
+    setLeftOpen(true);
+    void guard(transport.openWorkspaceInFinder());
+  };
+
   const newNotebook = () =>
     discardable(() => {
       syncCrates([]).catch(() => {});
@@ -617,7 +623,7 @@ function KernbookShell() {
 
       {!trusted && (
         <RestrictedBanner
-          onInspect={() => setRoute("notebook")}
+          onInspect={inspectFiles}
           onTrust={() => void handleToggleTrust(true)}
         />
       )}

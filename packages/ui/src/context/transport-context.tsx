@@ -103,6 +103,7 @@ export const mockTransport: KernbookTransport = {
   restoreSession: async () => null,
   closeNotebook: async () => {},
   openFolderDialog: async () => null,
+  openWorkspaceInFinder: async () => {},
   listRecentNotebooks: async () => mockRecents,
   removeRecentNotebook: async (path) =>
     void (mockRecents = mockRecents.filter((r) => r.path !== path)),
