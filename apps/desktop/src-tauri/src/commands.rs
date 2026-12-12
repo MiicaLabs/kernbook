@@ -710,8 +710,10 @@ pub async fn cmd_reveal_secret(
 ) -> Result<Zeroizing<String>, String> {
     let storage_scope = secret_scope(&scope, state.workspace_secret_scope().as_deref())?;
     tokio::task::spawn_blocking(move || {
-        crate::auth::authenticate("Authenticate to reveal a secret in kernbook")?;
-        secrets::get_secret_for_runtime(&storage_scope, &key)
+        crate::auth::reveal_after(
+            || crate::auth::authenticate("Authenticate to reveal a secret in kernbook"),
+            || secrets::get_secret_for_runtime(&storage_scope, &key),
+        )
     })
     .await
     .map_err(|e| e.to_string())?
