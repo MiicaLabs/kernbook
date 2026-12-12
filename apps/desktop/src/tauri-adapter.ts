@@ -8,6 +8,7 @@ import type {
   NotebookDocument,
   RuntimeStatusSummary,
   SecretMeta,
+  SetupEvent,
   WorkspaceFile,
 } from "@kernbook/ui/ports";
 
@@ -65,4 +66,10 @@ export const tauriTransport: KernbookTransport = {
   restartKernel: () => invoke("cmd_restart_kernel"),
   stopKernel: () => invoke("cmd_stop_kernel"),
   setWorkspaceTrust: (trusted) => invoke<boolean>("cmd_trust_workspace", { trusted }),
+  autoConfigure: async (steps, onEvent) => {
+    const channel = new Channel<SetupEvent>();
+    channel.onmessage = onEvent;
+    await invoke("cmd_auto_configure", { steps, onEvent: channel });
+  },
+  cancelAutoConfigure: () => invoke("cmd_cancel_auto_configure"),
 };

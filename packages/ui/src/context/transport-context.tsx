@@ -118,6 +118,16 @@ export const mockTransport: KernbookTransport = {
   restartKernel: async () => {},
   stopKernel: async () => void (mockKernel = null),
   setWorkspaceTrust: async (trusted) => trusted,
+  autoConfigure: async (steps, onEvent) => {
+    for (const step of steps) {
+      onEvent({ type: "step_started", step });
+      await new Promise((r) => setTimeout(r, 200));
+      onEvent({ type: "output", step, stream: "stdout", text: `${step}: done (mock)` });
+      onEvent({ type: "step_finished", step, ok: true });
+    }
+    onEvent({ type: "done", ok: true, cancelled: false });
+  },
+  cancelAutoConfigure: async () => {},
 };
 
 const TransportContext = createContext<KernbookTransport>(mockTransport);

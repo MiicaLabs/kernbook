@@ -20,7 +20,16 @@ export interface DoctorCheck {
   badge: string;
   severity: "ok" | "warning" | "error";
   remediation_cmd?: string | null;
+  /** Auto-Configure step ids that repair this check, in run order. */
+  fix_steps?: string[];
 }
+
+export type SetupEvent =
+  | { type: "step_started"; step: string }
+  | { type: "output"; step: string; stream: "stdout" | "stderr"; text: string }
+  | { type: "step_finished"; step: string; ok: boolean }
+  /** Last event of a run; `ok` is false when a step failed or the run was cancelled. */
+  | { type: "done"; ok: boolean; cancelled: boolean };
 
 export type Cell =
   | { kind: "markdown"; id: string; source: string }
@@ -103,4 +112,8 @@ export interface KernbookTransport {
   restartKernel(): Promise<void>;
   stopKernel(): Promise<void>;
   setWorkspaceTrust(trusted: boolean): Promise<boolean>;
+
+  // Auto-Configure: runs the whitelisted setup steps (`rust-src`, `evcxr-install`, `evcxr-register`, `xcode-clt`)
+  autoConfigure(steps: string[], onEvent: (event: SetupEvent) => void): Promise<void>;
+  cancelAutoConfigure(): Promise<void>;
 }
