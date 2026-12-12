@@ -75,6 +75,8 @@ pnpm typecheck
 
 - Notebooks are `.md` files: New, Open, Open Folder, Save, Save As. The last folder and notebook reopen at launch, and closing the window with unsaved edits asks first.
 - Cells run on a Rust (EvCxR) or Python (ipykernel) kernel, one kernel at a time. Kernelspecs are found in `$JUPYTER_PATH`, `~/Library/Jupyter/kernels`, `/opt/homebrew/share/jupyter/kernels` and `/usr/local/share/jupyter/kernels`. Run, Run All, interrupt, restart and stop work.
+- SQL cells run on an embedded DuckDB (in-process, in-memory). Tables persist between cells until Reset in Runtimes, a restart or a folder change. Results show as a table capped at 500 rows, and `⌘.` interrupts a query. DuckDB can read local files, so SQL follows the same Workspace Trust rule as code.
+- Notes cells hold Markdown, rendered as a preview and edited in place (double-click, `⇧↵` to leave). Add them with `+ Notes` in the insert bar next to `+ Code` and `+ SQL`. The Inspector Outline lists their headings.
 - Crates listed in the notebook frontmatter are loaded with `:dep` before a Rust kernel runs a cell. Add one as `name` or `name@version` from the Inspector; errors show in the UI. Removing a crate asks for a kernel restart, because EvCxR cannot unload crates.
 - Workspace Trust is kept per folder in SQLite. Every folder starts in Restricted Mode (cells do not run) until you trust it. Without a saved folder the app opens on Welcome, never on `$HOME`.
 - Settings: theme, Reduce Motion, canvas width, execution counters and Workspace Trust. They are saved and restored at launch.
@@ -83,8 +85,6 @@ pnpm typecheck
 ### Roadmap
 
 - SQLite cache for cell outputs
-- Rich Markdown rendering
-- SQL cells on an embedded DuckDB
 - Secret injection into kernels, unlocked with Touch ID
 - `.ipynb` import and export
 - Linux and Windows
