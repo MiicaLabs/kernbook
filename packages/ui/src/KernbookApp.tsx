@@ -463,6 +463,10 @@ function KernbookShell() {
     const name = (at < 0 ? spec : spec.slice(0, at)).trim();
     const version = (at < 0 ? "" : spec.slice(at + 1)).trim() || "*";
     const kept = doc.crates.find((c) => c.name === name);
+    if (kept?.version === version) {
+      toast.info(`${name} is already added`);
+      return;
+    }
     changeCrates(
       [...doc.crates.filter((c) => c.name !== name), { name, version, features: kept?.features ?? [] }],
       `Added crate ${name} (${version})`,
