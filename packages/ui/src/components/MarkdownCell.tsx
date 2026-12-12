@@ -1,6 +1,7 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Button } from "../primitives/button";
 import { Textarea } from "../primitives/textarea";
 
 // react-markdown renders to React elements and drops raw HTML, so no markup is injected as a string.
@@ -44,7 +45,7 @@ const COMPONENTS: Components = {
 };
 
 const ACTION =
-  "px-2 py-0.5 rounded-full text-[11px] font-medium text-on-surface-muted hover:text-on-surface hover:bg-surface-hover transition-colors";
+  "h-auto rounded-full px-2 py-0.5 text-[11px] text-on-surface-muted hover:bg-surface-hover hover:text-on-surface";
 
 /** A Markdown note: rendered preview by default, a textarea while editing. */
 export function MarkdownCell({
@@ -110,12 +111,12 @@ export function MarkdownCell({
             )}
           </div>
           <div className="absolute right-2 top-0 flex gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-            <button type="button" onClick={() => setEditing(true)} className={ACTION}>
+            <Button variant="ghost" onClick={() => setEditing(true)} className={ACTION}>
               Edit
-            </button>
-            <button type="button" onClick={onDelete} className={`${ACTION} hover:text-on-error-container`}>
+            </Button>
+            <Button variant="ghost" onClick={onDelete} className={`${ACTION} hover:text-on-error-container`}>
               Delete
-            </button>
+            </Button>
           </div>
         </>
       )}

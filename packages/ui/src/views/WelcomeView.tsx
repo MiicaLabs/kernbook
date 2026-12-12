@@ -1,5 +1,6 @@
 import { FilePlus2, FolderOpen, X } from "lucide-react";
 import { BrandMonogram } from "../components/BrandMonogram";
+import { Button } from "../primitives/button";
 import type { RecentNotebook } from "../ports";
 
 const AGO_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
@@ -75,10 +76,10 @@ export function WelcomeView({
               <ul className="flex flex-col">
                 {recents.map((recent) => (
                   <li key={recent.path} className="group relative">
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
                       onClick={() => onOpenRecent(recent.path)}
-                      className="w-full flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-surface-hover transition-colors cursor-pointer"
+                      className="h-auto w-full justify-between gap-3 rounded-lg px-3 py-2 text-left font-normal hover:bg-surface-hover"
                     >
                       <span className="min-w-0 flex flex-col">
                         <span className="truncate text-[13px] font-medium text-on-surface">
@@ -91,15 +92,16 @@ export function WelcomeView({
                       <span className="shrink-0 text-[11px] text-on-surface-muted group-hover:invisible group-focus-within:invisible">
                         {ago(recent.last_opened_at)}
                       </span>
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
                       aria-label={`Remove ${recent.name} from recent notebooks`}
                       onClick={() => onRemoveRecent(recent.path)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-on-surface-muted hover:text-on-surface opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-muted opacity-0 hover:bg-transparent hover:text-on-surface group-hover:opacity-100 focus-visible:opacity-100"
                     >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                      <X className="size-3.5" />
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -108,21 +110,17 @@ export function WelcomeView({
 
           <div className="mt-2 px-4 py-2 rounded-full bg-surface-inset border border-divider text-xs text-on-surface-variant flex items-center gap-2">
             <span>Check your kernels and runtimes anytime.</span>
-            <button
-              type="button"
-              onClick={onOpenDoctor}
-              className="text-primary font-medium hover:underline"
-            >
+            <Button variant="link" onClick={onOpenDoctor} className="h-auto p-0 text-xs font-medium">
               Open Doctor →
-            </button>
+            </Button>
             {onAutoConfigure && (
-              <button
-                type="button"
+              <Button
+                variant="outline"
                 onClick={onAutoConfigure}
-                className="px-2.5 py-0.5 rounded-full bg-surface-panel border border-divider text-on-surface hover:border-outline"
+                className="h-auto rounded-full border-divider bg-surface-panel px-2.5 py-0.5 text-xs font-normal text-on-surface hover:border-outline hover:bg-surface-panel"
               >
                 Auto-Configure Rust
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -143,14 +141,14 @@ function StarterCard({
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
       onClick={onClick}
-      className="rounded-[14px] bg-surface-card border border-divider cell-elevation hover:border-outline p-4 flex flex-col items-start text-left gap-1.5 transition-colors cursor-pointer"
+      className="h-auto flex-col items-start gap-1.5 whitespace-normal rounded-[14px] border-divider bg-surface-card p-4 text-left font-normal cell-elevation hover:border-outline hover:bg-surface-card"
     >
       <div className="mb-1">{icon}</div>
       <span className="text-[14px] font-medium text-on-surface">{title}</span>
       <span className="text-xs text-on-surface-muted">{subtitle}</span>
-    </button>
+    </Button>
   );
 }
