@@ -1,5 +1,6 @@
 //! Embedded SQL engine for `sql` cells: one in-memory DuckDB connection per session.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
@@ -17,6 +18,8 @@ struct Inner {
     conn: Mutex<Option<duckdb::Connection>>,
     #[cfg(feature = "duckdb")]
     interrupt: Mutex<Option<Arc<duckdb::InterruptHandle>>>,
+    /// Folder that relative file paths in queries resolve from.
+    search_dir: Mutex<Option<PathBuf>>,
     /// A connection exists. Atomic so the status can be read while a query holds the lock.
     active: AtomicBool,
     /// A query is running.
@@ -36,6 +39,17 @@ impl SqlEngine {
     /// Whether a connection is open (it opens on the first query).
     pub fn is_active(&self) -> bool {
         self.0.active.load(Ordering::Relaxed)
+    }
+
+    /// Relative paths in queries (`'data.csv'`, `read_csv('x.csv')`) resolve from `dir`.
+    /// It is applied before every run, so it follows folder changes and survives a reset.
+    pub fn set_search_dir(&self, dir: Option<PathBuf>) {
+        #[cfg(feature = "duckdb")]
+        {
+            *locked(&self.0.search_dir) = dir;
+        }
+        #[cfg(not(feature = "duckdb"))]
+        drop(dir);
     }
 
     /// Runs `code` (statements separated by `;`) and reports through `on_event`, ending with `Completed`.
@@ -99,6 +113,13 @@ impl Inner {
         let Some(conn) = conn.as_ref() else {
             return Ok(Vec::new());
         };
+
+        // The setting is a comma-separated list, so a folder name containing a comma is not supported.
+        if let Some(dir) = locked(&self.search_dir).as_ref() {
+            let dir = dir.to_string_lossy().replace('\'', "''");
+            run_statement(conn, &format!("SET file_search_path = '{dir}'"))
+                .map_err(Error::Kernel)?;
+        }
 
         self.busy.store(true, Ordering::Relaxed);
         let mut table = None;
@@ -199,7 +220,7 @@ fn run_statement(
 }
 
 /// Splits on `;` outside quotes and comments; drops segments with no code.
-/// shortcut: dollar-quoted strings (`$$ ... $$`) are not recognised, add when a cell needs them.
+/// Dollar-quoted strings (`$$ ... $$`) are not recognised.
 pub fn split_statements(sql: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
@@ -336,6 +357,37 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, ExecutionEvent::Error { .. }))
         );
+    }
+
+    #[cfg(feature = "duckdb")]
+    #[tokio::test]
+    async fn relative_paths_resolve_from_the_search_dir_even_after_a_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("sample.csv"), "id,name\n1,ada\n2,linus\n").unwrap();
+        let engine = SqlEngine::default();
+        engine.set_search_dir(Some(dir.path().to_path_buf()));
+
+        for _ in 0..2 {
+            let events = run(&engine, "SELECT * FROM 'sample.csv' ORDER BY id").await;
+            let (columns, rows, ..) = table(&events);
+            assert_eq!(columns, ["id", "name"]);
+            assert_eq!(rows, [["1", "ada"], ["2", "linus"]]);
+            engine.reset().await;
+        }
+    }
+
+    #[cfg(feature = "duckdb")]
+    #[tokio::test]
+    async fn search_dir_with_an_apostrophe_is_escaped() {
+        let dir = tempfile::tempdir().unwrap();
+        let quoted = dir.path().join("l'atelier");
+        std::fs::create_dir(&quoted).unwrap();
+        std::fs::write(quoted.join("x.csv"), "n\n7\n").unwrap();
+        let engine = SqlEngine::default();
+        engine.set_search_dir(Some(quoted));
+
+        let events = run(&engine, "SELECT n FROM 'x.csv'").await;
+        assert_eq!(table(&events).1, [["7"]]);
     }
 
     #[cfg(feature = "duckdb")]

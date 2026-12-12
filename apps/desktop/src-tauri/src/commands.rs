@@ -555,6 +555,8 @@ pub async fn cmd_execute_cell(
     }
     // SQL runs in-process, but DuckDB can read local files, so it sits behind the same trust check above.
     if kernel_name == "sql" {
+        // A notebook's folder is the workspace, so `'data.csv'` resolves next to the notebook.
+        state.sql.set_search_dir(state.workspace());
         return state
             .sql
             .execute(&code, |event| {
