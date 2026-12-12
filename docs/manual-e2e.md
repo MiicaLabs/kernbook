@@ -259,13 +259,14 @@ Setup: a folder with two notebooks open in the sidebar, one notebook open. Short
 | KEY-13 Over the palette | Open the palette, press `⌘N`. | The palette closes and the new notebook opens. |
 | KEY-14 Ignored chords | `⌃⌘N`, `⌥⌘N`, `⇧⌘N`, `⇧⌘K`, `⇧⌘P`. | Nothing happens. |
 | KEY-15 Editing keys | In a cell editor, a note and a Secrets input: `⌘C`, `⌘V`, `⌘X`, `⌘A`, `⌘Z`, `⇧⌘Z`. | Each behaves as in any macOS text field. |
-| KEY-16 Close window | With unsaved edits, `⌘W`. | "Save before quitting?" is asked; Cancel keeps the window. |
+| KEY-16 Quit with edits | With unsaved edits, `⌘Q`, then repeat with `⌘W`. | "Save before quitting?" is asked each time; Cancel keeps the app open, `Save and quit` saves then quits, `Quit without saving` quits. |
+| KEY-21 Quit without edits | With nothing unsaved (or on Welcome), `⌘Q`, then repeat with `⌘W`. | "Quit kernbook?" is asked each time; Cancel keeps the app open, `Quit` quits and stops the kernel. The app menu reads "Quit kernbook ⌘Q". |
 | KEY-17 Hints | Hover Save, Save As, New notebook, Open notebook; open the palette. | Titles read `⌘S`, `⇧⌘S`, `⌘N`, `⌘O`; the search bar shows `⌘P`; palette badges match the shortcuts above. |
 | KEY-18 Inspect Files | Open a folder never trusted, hide the sidebar, banner `Inspect Files`. | The sidebar opens and Finder shows the workspace folder. The banner stays: nothing ran, still Restricted. |
 | KEY-19 Inspect, no folder | Fresh Welcome with no folder, `Inspect Files`. | Error toast "No folder is open"; Finder does not open. |
 | KEY-20 Inspect, folder gone | Open a folder, delete or rename it in Finder, `Inspect Files`. | Error toast "Cannot open …"; the app keeps working. |
 
-Not covered here: `⌘Q`, whose handling of unsaved edits is the system's.
+Not covered here: quitting from the Dock menu, which bypasses the confirmation.
 
 ---
 

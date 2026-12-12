@@ -72,8 +72,9 @@ pnpm typecheck
 | ⇧↵ or ⌘↵ | Run the current code cell (inside its editor) |
 | ⇧↵ or Esc | Leave the edit mode of a note |
 | Esc | Close the palette or a dialog |
+| ⌘Q or ⌘W | Quit: always asks first, and offers to save unsaved edits |
 
-Only a plain ⌘ chord (with ⇧ where listed) triggers a shortcut; ⌃ and ⌥ combinations are left to the system. The sidebar and the Inspector have no shortcut.
+Only a plain ⌘ chord (with ⇧ where listed) triggers a shortcut; ⌃ and ⌥ combinations are left to the system. The sidebar and the Inspector have no shortcut. Quitting through the Dock menu is not covered by the confirmation.
 
 ## Status and roadmap
 
