@@ -1,10 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use kernbook_core::{CheckSeverity, DoctorCheck};
-use tokio::process::Command;
 
 use crate::kernels::{discover_kernels, search_dirs};
-use crate::setup::{find_tool, is_executable};
+use crate::toolpath::{command, find_tool, is_executable};
 
 pub async fn run_environment_checks() -> Vec<DoctorCheck> {
     let mut checks = Vec::new();
@@ -139,7 +138,7 @@ fn evcxr_check(registered: Option<PathBuf>, binary: Option<PathBuf>) -> DoctorCh
 }
 
 async fn run_version(program: &str, args: &[&str]) -> Result<String, std::io::Error> {
-    let out = Command::new(program).args(args).output().await?;
+    let out = command(program).args(args).output().await?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {

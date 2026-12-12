@@ -1,15 +1,14 @@
 //! Auto-Configure: runs the fixed set of commands that repair a Rust notebook environment.
 //! Only the steps listed in [`STEPS`] can run, with fixed arguments and no shell.
 
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 
 use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::Command;
 use tokio::sync::Notify;
 
+use crate::toolpath::{command, find_tool};
 use crate::{Error, Result};
 
 struct Step {
@@ -68,24 +67,6 @@ enum Outcome {
     Succeeded,
     Failed,
     Cancelled,
-}
-
-/// Path of `name` on `PATH` or in `~/.cargo/bin`, which a Finder-launched app does not have on `PATH`.
-pub fn find_tool(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    std::env::split_paths(&path)
-        .chain(cargo_bin())
-        .map(|dir| dir.join(name))
-        .find(|p| is_executable(p))
-}
-
-pub fn is_executable(path: &Path) -> bool {
-    path.metadata()
-        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-}
-
-fn cargo_bin() -> Option<PathBuf> {
-    Some(Path::new(&std::env::var_os("HOME")?).join(".cargo/bin"))
 }
 
 /// The requested step ids in run order, or an error naming the first unknown one.
@@ -155,21 +136,13 @@ async fn run_program(
     cancel: &Notify,
     emit: &mut impl FnMut(SetupEvent),
 ) -> Outcome {
-    let mut command = Command::new(program);
+    let mut command = command(program);
     command
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    // `cargo install` and `evcxr_jupyter --install` expect `~/.cargo/bin` on PATH.
-    if let Some(dir) = cargo_bin() {
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        let joined = std::env::join_paths(std::iter::once(dir).chain(std::env::split_paths(&path)));
-        if let Ok(joined) = joined {
-            command.env("PATH", joined);
-        }
-    }
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(e) => {

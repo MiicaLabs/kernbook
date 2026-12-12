@@ -577,7 +577,7 @@ pub async fn cmd_get_runtime_status(
         .workspace()
         .map(|dir| dir.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let rustc_version = tokio::process::Command::new("rustc")
+    let rustc_version = kernbook_runtime::toolpath::command("rustc")
         .arg("--version")
         .output()
         .await
