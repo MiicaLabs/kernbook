@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/lockups/lockup-horizontal-dark.svg">
+    <img src="assets/brand/lockups/lockup-horizontal-light.svg" alt="kernbook" height="64">
+  </picture>
+</p>
+
 # kernbook
 
 Plain-markdown notebooks with Rust (EvCxR) and Python kernels, as a macOS desktop app built on Tauri v2.
