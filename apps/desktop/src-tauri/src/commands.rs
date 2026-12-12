@@ -1152,9 +1152,54 @@ pub async fn cmd_trust_workspace(
     Ok(trusted)
 }
 
+const STARTER_NOTEBOOK: &str = "# Welcome to kernbook\n\nA notebook is a plain Markdown file. Each code cell runs in the language of its fence, and one file can mix them.\n\n```python\nprint(\"Hello from Python\")\n```\n\n```rust\nprintln!(\"Hello from Rust\");\n```\n\n```sql\nSELECT 'Hello from SQL' AS greeting;\n```\n";
+
+/// Writes `welcome.md` in `dir` unless it already exists; returns its path and whether `dir` existed before.
+fn ensure_starter(dir: &Path) -> std::io::Result<(PathBuf, bool)> {
+    let existed = dir.exists();
+    let file = dir.join("welcome.md");
+    if !file.exists() {
+        kernbook_storage::fs::write_atomic(&file, STARTER_NOTEBOOK)?;
+    }
+    Ok((file, existed))
+}
+
+/// Opens `~/Documents/Kernbook/welcome.md`, creating it when missing. The folder is trusted only when `trust`
+/// is set and this call created it: a folder that was already there stays in Restricted Mode.
+#[tauri::command]
+pub async fn cmd_create_starter_workspace(
+    state: State<'_, AppState>,
+    trust: bool,
+) -> Result<OpenedNotebook, String> {
+    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
+    let dir = PathBuf::from(home).join("Documents").join("Kernbook");
+    let (file, existed) = ensure_starter(&dir).map_err(|e| e.to_string())?;
+    let opened = cmd_load_notebook(state.clone(), file.to_string_lossy().into_owned()).await?;
+    if trust && !existed {
+        cmd_trust_workspace(state, true, None).await?;
+    }
+    Ok(opened)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn starter_is_created_once_and_never_overwritten() -> std::io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let dir = root.path().join("Kernbook");
+
+        let (file, existed) = ensure_starter(&dir)?;
+        assert!(!existed);
+        assert_eq!(std::fs::read_to_string(&file)?, STARTER_NOTEBOOK);
+
+        std::fs::write(&file, "mine")?;
+        let (_, existed) = ensure_starter(&dir)?;
+        assert!(existed);
+        assert_eq!(std::fs::read_to_string(&file)?, "mine");
+        Ok(())
+    }
 
     #[test]
     fn broad_folders_need_a_second_confirmation() {
