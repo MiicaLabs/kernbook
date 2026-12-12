@@ -40,6 +40,7 @@ import type {
   VariableInfo,
   WorkspaceFile,
 } from "./ports";
+import { Badge } from "./primitives/badge";
 import { Button } from "./primitives/button";
 import {
   Dialog,
@@ -495,37 +496,38 @@ function KernbookShell() {
         className="h-11 shrink-0 bg-surface-panel border-b border-divider pl-20 pr-4 flex items-center justify-between gap-3 select-none"
       >
         <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-sm"
             onClick={() => setLeftOpen((v) => !v)}
             aria-label="Toggle workspace sidebar"
-            className="w-7 h-7 rounded-[6px] inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors"
+            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
           >
             <PanelLeft className="w-4 h-4" />
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             onClick={() => setRoute("welcome")}
-            className="flex items-center gap-1.5 shrink-0"
+            className="h-auto shrink-0 gap-1.5 p-0 hover:bg-transparent"
           >
             <BrandMonogram size={20} />
             <span className="text-[14px] font-medium tracking-tight text-on-surface">
               kernbook
             </span>
-          </button>
+          </Button>
 
           <span className="text-on-surface-muted text-xs">/</span>
           {doc && view !== "notebook" ? (
             <>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 onClick={() => setRoute("notebook")}
-                className="text-xs font-medium text-on-surface-variant hover:text-on-surface truncate"
+                className="h-auto min-w-0 justify-start p-0 text-xs font-medium text-on-surface-variant hover:bg-transparent hover:text-on-surface"
                 title="Back to the notebook"
               >
-                {basename(doc.path) || "untitled"}
-              </button>
+                <span className="truncate">{basename(doc.path) || "untitled"}</span>
+              </Button>
               <span className="text-on-surface-muted text-xs">/</span>
               <span className="text-xs font-medium text-on-surface capitalize">{view}</span>
             </>
@@ -536,20 +538,23 @@ function KernbookShell() {
           )}
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="outline"
           onClick={() => setPaletteOpen(true)}
-          className="w-full max-w-sm h-7 px-3 rounded-full bg-surface border border-divider hover:border-outline flex items-center justify-between gap-2 text-on-surface-muted text-xs transition-colors"
+          className="h-7 w-full max-w-sm justify-between gap-2 rounded-full border-divider bg-surface px-3 text-xs font-normal text-on-surface-muted hover:border-outline hover:bg-surface"
         >
           <span className="flex items-center gap-2 truncate">
             <Search className="w-3.5 h-3.5" />
             <span>Search notebooks or commands...</span>
           </span>
           <Kbd>{shortcutLabel("palette")}</Kbd>
-        </button>
+        </Button>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-inset border border-divider text-xs font-medium tabular-nums">
+          <Badge
+            variant="outline"
+            className="h-auto gap-2 border-divider bg-surface-inset px-3 py-1 tabular-nums text-on-surface"
+          >
             <span
               className={`w-2 h-2 rounded-full ${
                 status?.kernel_ready ? "bg-emerald kernel-breathe" : "bg-on-surface-muted"
@@ -558,45 +563,44 @@ function KernbookShell() {
             <span>
               {rustc} • {status?.active_kernel ? `${status.active_kernel} ready` : "No kernel"}
             </span>
-          </div>
+          </Badge>
 
           {doc && (
             <>
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium ${
+              <Badge
+                className={`h-auto px-2.5 py-1 text-[11px] ${
                   dirty || !doc.path
                     ? "bg-amber-container text-on-amber-container"
                     : "bg-emerald-container text-on-emerald-container"
                 }`}
               >
                 {dirty || !doc.path ? "Unsaved" : "Saved"}
-              </span>
-              <button
-                type="button"
+              </Badge>
+              <Button
+                variant="outline"
                 disabled={!dirty && !!doc.path}
                 onClick={() => void save()}
                 title={`Save (${shortcutLabel("save")})`}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-inset border border-divider text-xs font-medium text-on-surface hover:border-outline disabled:opacity-50 transition-colors"
+                className="h-auto rounded-full border-divider bg-surface-inset px-3 py-1 text-xs text-on-surface hover:border-outline hover:bg-surface-inset"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>Save</span>
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
                 onClick={() => void save(true)}
                 title={`Save As… (${shortcutLabel("saveAs")})`}
-                className="px-2.5 py-1 rounded-full text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors"
+                className="h-auto rounded-full px-2.5 py-1 text-xs text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
               >
                 Save As…
-              </button>
+              </Button>
             </>
           )}
 
-          <button
-            type="button"
+          <Button
             disabled={!trusted || view !== "notebook"}
             onClick={runningAll ? interrupt : () => void runAll()}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary text-on-primary text-xs font-medium hover:opacity-90 disabled:opacity-50 transition-opacity"
+            className="h-auto rounded-full bg-primary px-3 py-1 text-xs text-on-primary hover:bg-primary hover:opacity-90"
           >
             {runningAll ? (
               <Square className="w-3.5 h-3.5" />
@@ -606,25 +610,27 @@ function KernbookShell() {
               <Lock className="w-3.5 h-3.5" />
             )}
             <span>{runningAll ? "Stop" : "Run All"}</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-sm"
             onClick={toggleDark}
             aria-label="Toggle Light and Dark mode"
-            className="w-7 h-7 rounded-[6px] inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors"
+            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
           >
             {prefs.dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-sm"
             onClick={() => setRightOpen((v) => !v)}
             aria-label="Toggle right inspector"
-            className="w-7 h-7 rounded-[6px] inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors"
+            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
           >
             <PanelRight className="w-4 h-4" />
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -648,16 +654,17 @@ function KernbookShell() {
                     { label: "Open folder", icon: FolderOpen, onClick: openFolder },
                     { label: `Open notebook (${shortcutLabel("openNotebook")})`, icon: FileUp, onClick: openDialog },
                   ].map(({ label, icon: Icon, onClick }) => (
-                    <button
+                    <Button
                       key={label}
-                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
                       onClick={() => void onClick()}
                       aria-label={label}
                       title={label}
-                      className="w-6 h-6 rounded-[6px] inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors"
+                      className="rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
                     >
                       <Icon className="w-3.5 h-3.5" />
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
@@ -929,10 +936,10 @@ function NotebookRow({
           : "text-on-surface-variant hover:text-on-surface hover:bg-surface-hover"
       }`}
     >
-      <button
-        type="button"
+      <Button
+        variant="ghost"
         onClick={onOpen}
-        className="flex-1 min-w-0 flex items-center gap-2 px-2.5 py-1.5 text-left"
+        className="h-auto min-w-0 flex-1 justify-start gap-2 rounded-full px-2.5 py-1.5 text-left text-xs hover:bg-transparent"
       >
         <FileText className="w-3.5 h-3.5 shrink-0" />
         <span className="truncate">{name}</span>
@@ -943,17 +950,18 @@ function NotebookRow({
             className="w-1.5 h-1.5 rounded-full bg-amber shrink-0"
           />
         )}
-      </button>
+      </Button>
       {open && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon-xs"
           onClick={onClose}
           aria-label="Close notebook"
           title="Close notebook"
-          className="w-5 h-5 mr-1 rounded-full inline-flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-surface-hover transition-opacity"
+          className="mr-1 size-5 rounded-full opacity-0 hover:bg-surface-hover group-hover:opacity-100 focus-visible:opacity-100"
         >
           <X className="w-3 h-3" />
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -973,12 +981,12 @@ function SidebarBtn({
   trailing?: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
       onClick={onClick}
-      className={`flex items-center justify-between px-2.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
+      className={`h-auto justify-between rounded-full px-2.5 py-1.5 text-xs ${
         active
-          ? "bg-primary-container text-on-primary-container"
+          ? "bg-primary-container text-on-primary-container hover:bg-primary-container"
           : "text-on-surface-variant hover:text-on-surface hover:bg-surface-hover"
       }`}
     >
@@ -987,6 +995,6 @@ function SidebarBtn({
         <span>{label}</span>
       </span>
       {trailing}
-    </button>
+    </Button>
   );
 }
