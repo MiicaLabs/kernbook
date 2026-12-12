@@ -2,6 +2,7 @@
 //! Both live in SQLite only: the `.md` files are never written.
 
 use crate::db::DbWriter;
+use crate::variants::variants;
 use rusqlite::params;
 use serde::Serialize;
 use std::path::Path;
@@ -14,7 +15,8 @@ pub const MAX_RECENTS: i64 = 10;
 /// Secrets shorter than this are not looked for in outputs: they would match ordinary text.
 pub const MIN_SECRET_LEN: usize = 4;
 
-/// Whether a run's serialized events contain one of `secrets`, which then must not be cached.
+/// Whether a run's serialized events contain one of `secrets` or an encoded form of it (see `variants`),
+/// which then must not be cached.
 /// Stream chunks (`text`) are also joined on their own, so a value split across chunks is still found.
 /// Events that do not parse count as a leak.
 pub fn leaks_secret<'a>(events_json: &str, secrets: impl IntoIterator<Item = &'a str>) -> bool {
@@ -39,10 +41,13 @@ pub fn leaks_secret<'a>(events_json: &str, secrets: impl IntoIterator<Item = &'a
     };
     let (mut all, mut chunks) = (Vec::new(), String::new());
     collect(&events, &mut all, &mut chunks);
-    secrets.into_iter().any(|secret| {
-        secret.len() >= MIN_SECRET_LEN
-            && (chunks.contains(secret) || all.iter().any(|s| s.contains(secret)))
-    })
+    secrets
+        .into_iter()
+        .filter(|secret| secret.len() >= MIN_SECRET_LEN)
+        .flat_map(variants)
+        .any(|needle| {
+            chunks.contains(needle.as_str()) || all.iter().any(|s| s.contains(needle.as_str()))
+        })
 }
 
 /// FNV-1a over `source`: tells whether a cell's code changed since its output was cached.
@@ -338,6 +343,23 @@ mod tests {
         assert!(!leaks_secret(events, ["x", ""]));
         // An unreadable run is never trusted.
         assert!(leaks_secret("not json", ["other-value"]));
+    }
+
+    #[test]
+    fn encoded_copies_of_a_secret_are_detected() {
+        let secret = "s3cr3t-value/9";
+        let run =
+            |text: &str| format!(r#"[{{"type":"stream","stream":"stdout","text":"{text}"}}]"#);
+        // Base64 standard (padded, then unpadded, then inside a header) and percent-encoded copies.
+        for text in [
+            "czNjcjN0LXZhbHVlLzk=",
+            "czNjcjN0LXZhbHVlLzk",
+            "Authorization: Basic xx czNjcjN0LXZhbHVlLzk=",
+            "s3cr3t-value%2F9",
+        ] {
+            assert!(leaks_secret(&run(text), [secret]), "{text}");
+        }
+        assert!(!leaks_secret(&run("nothing to see"), [secret]));
     }
 
     #[tokio::test]
