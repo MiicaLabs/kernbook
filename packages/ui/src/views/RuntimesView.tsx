@@ -51,7 +51,7 @@ export function RuntimesView({ onKernelChange }: { onKernelChange: () => void })
             Runtimes
           </h1>
           <p className="text-[14px] text-on-surface-variant">
-            Jupyter kernels found in ~/Library/Jupyter/kernels. One kernel runs at a time.
+            Jupyter kernels found on this machine. One kernel runs at a time.
           </p>
         </div>
         <Button
