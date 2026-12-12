@@ -1,6 +1,7 @@
 mod commands;
 
 use commands::AppState;
+use kernbook_runtime::sql::SqlEngine;
 use kernbook_storage::db::DbWriter;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -26,6 +27,7 @@ pub fn run() {
             let state = AppState {
                 db,
                 workspace_dir: Mutex::new(None),
+                sql: SqlEngine::default(),
                 active_session: tokio::sync::Mutex::new(None),
                 trusted: AtomicBool::new(false),
                 setup_cancel: Mutex::new(None),
@@ -58,6 +60,7 @@ pub fn run() {
             commands::cmd_start_kernel,
             commands::cmd_sync_crates,
             commands::cmd_restart_kernel,
+            commands::cmd_reset_sql,
             commands::cmd_stop_kernel,
             commands::cmd_interrupt_kernel,
             commands::cmd_trust_workspace,
