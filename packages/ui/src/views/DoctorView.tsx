@@ -3,7 +3,16 @@ import { toast } from "sonner";
 import { useTransport } from "../context/transport-context";
 import type { DoctorCheck } from "../ports";
 import { pendingFixSteps, SETUP_STEPS, type StepState, type useAutoConfigure } from "../hooks/use-auto-configure";
+import { Copy, Terminal } from "lucide-react";
 import { Button } from "../primitives/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "../primitives/popover";
 
 const STEP_MARK: Record<StepState, string> = {
   pending: "text-on-surface-muted",
@@ -154,17 +163,42 @@ export function DoctorView({
               )}
 
               {check.remediation_cmd && (
-                <Button
-                  variant="outline"
-                  size="xs"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(check.remediation_cmd ?? "");
-                    toast.success(`Copied: ${check.remediation_cmd}`);
-                  }}
-                  className="h-auto rounded-full border-divider bg-surface-inset px-2.5 py-0.5 font-mono text-[11px] font-normal text-on-surface hover:border-outline hover:bg-surface-inset"
-                >
-                  {check.remediation_cmd}
-                </Button>
+                <Popover>
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        className="h-6 gap-1 rounded-full border-divider bg-surface-panel px-2.5 text-[11px]"
+                      />
+                    }
+                  >
+                    <Terminal className="size-3" />
+                    Manual fix
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-[420px]">
+                    <PopoverHeader>
+                      <PopoverTitle>Fix it yourself</PopoverTitle>
+                      <PopoverDescription>Paste this command in Terminal, then re-run the checks.</PopoverDescription>
+                    </PopoverHeader>
+                    <div className="flex items-start gap-2 rounded-lg border border-divider bg-surface-inset p-2">
+                      <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-on-surface select-text">
+                        {check.remediation_cmd}
+                      </code>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label="Copy command"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(check.remediation_cmd ?? "");
+                          toast.success("Command copied");
+                        }}
+                      >
+                        <Copy className="size-3.5" />
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
               )}
             </div>
           </div>

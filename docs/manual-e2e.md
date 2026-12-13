@@ -207,7 +207,7 @@ Setup: Inspector open (right panel), Rust kernel.
 |----|-------|----------|
 | DOC-1 Checks | Open Doctor. | One row per check with a status badge, and no "N / M Checks Passed" summary badge. |
 | DOC-2 Re-run | `Re-run Checks`. | "Checking…", then the same or updated results. |
-| DOC-3 Copy remediation | On a failing check, click its remediation command. | Toast "Copied: <command>" and the command is on the clipboard. |
+| DOC-3 Copy remediation | On a failing check, click `Manual fix`, then the copy icon. | A popover shows the command as selectable text; the copy icon gives the toast "Command copied" and the command is on the clipboard. No command is printed in the row itself. |
 | DOC-4 Export | `Export Redacted Report`, pick a path. | Toast "Report written to …". The file has no `$HOME` path (shown as `~`) and no secret value (`grep hello-123`). |
 | DOC-5 Auto-Configure | On a machine missing `rust-src` or EvCxR, `Auto-Configure`. | Steps run in order with a live log; the result reads "Done"; the checks and the Rust kernel become available. |
 | DOC-5b No rustc | With `rustc`, `rustup` and `cargo` off the `PATH` (see DOC-8), open Doctor. | `rustc` shows Missing with its install command, `rust-src` and `evcxr_jupyter` show no `Fix` button, and `Auto-Configure` is hidden unless `Xcode Command Line Tools` is also missing. |
