@@ -10,17 +10,22 @@ export function SettingsView({
   onUpdate,
   trusted,
   onToggleTrust,
+  defaultFolder,
+  onChooseFolder,
 }: {
   prefs: AppPreferences;
   onUpdate: (patch: Partial<AppPreferences>) => void;
   trusted: boolean;
   onToggleTrust: (trusted: boolean) => void;
+  defaultFolder: string;
+  onChooseFolder: () => void;
 }) {
   const [activeSection, setActiveSection] = useState("general");
 
   const categories = [
     { id: "general", label: "General & Appearance" },
     { id: "editor", label: "Editor" },
+    { id: "storage", label: "Storage" },
     { id: "trust", label: "Workspace Trust" },
   ];
 
@@ -95,6 +100,29 @@ export function SettingsView({
               checked={prefs.showCounters}
               onCheckedChange={(showCounters) => onUpdate({ showCounters })}
             />
+          </SettingRow>
+        </section>
+
+        <section
+          id="storage"
+          className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-3"
+        >
+          <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
+            Storage
+          </h2>
+          <SettingRow label="New notebooks are saved in">
+            <div className="flex min-w-0 items-center gap-2">
+              <code className="truncate text-[12px] text-on-surface" title={defaultFolder}>
+                {defaultFolder}
+              </code>
+              <Button
+                variant="outline"
+                onClick={onChooseFolder}
+                className="h-auto shrink-0 rounded-full border-divider bg-surface-inset px-3 py-1 text-xs"
+              >
+                Change…
+              </Button>
+            </div>
           </SettingRow>
         </section>
 

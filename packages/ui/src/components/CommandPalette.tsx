@@ -11,6 +11,7 @@ import {
   Settings,
   Share,
   ShieldCheck,
+  Sparkles,
   Square,
 } from "lucide-react";
 import {
@@ -137,6 +138,10 @@ export function CommandPalette({
             <CommandItem onSelect={() => runAndClose(() => onNavigate("doctor"))}>
               <ShieldCheck className="w-4 h-4 mr-2" />
               <span>Run Environment Doctor</span>
+            </CommandItem>
+            <CommandItem onSelect={() => runAndClose(() => onNavigate("onboarding"))}>
+              <Sparkles className="w-4 h-4 mr-2" />
+              <span>Show Welcome Setup</span>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(() => onNavigate("settings"))}>
               <Settings className="w-4 h-4 mr-2" />

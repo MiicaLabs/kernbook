@@ -1,3 +1,4 @@
+use crate::cache::MAX_RECENTS;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -23,6 +24,18 @@ impl Default for Preferences {
         }
     }
 }
+
+/// A folder the user opened, newest first in the list, with its trust as of the read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecentWorkspace {
+    /// The canonical path of the folder.
+    pub path: String,
+    pub last_opened_at: i64,
+    pub trusted: bool,
+}
+
+/// `app_settings` key set once the user has gone through, or been counted past, the first-launch screen.
+const ONBOARDING_KEY: &str = "onboarding_completed";
 
 type WriteJob = Box<dyn FnOnce(&mut Connection) + Send>;
 
@@ -62,6 +75,10 @@ impl DbWriter {
                 PRIMARY KEY (notebook_path, cell_index)
             );
             CREATE TABLE IF NOT EXISTS recent_notebooks (
+                path TEXT PRIMARY KEY,
+                last_opened_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS recent_workspaces (
                 path TEXT PRIMARY KEY,
                 last_opened_at INTEGER NOT NULL
             );
@@ -214,6 +231,97 @@ impl DbWriter {
         .await
     }
 
+    /// Puts the folder at `path` (a canonical path) first in the recent list, keeping the `MAX_RECENTS` latest.
+    pub async fn add_recent_workspace(&self, path: &str, opened_at: i64) -> Result<(), String> {
+        let path = path.to_owned();
+        self.write(move |conn| {
+            conn.execute(
+                "INSERT INTO recent_workspaces (path, last_opened_at) VALUES (?1, ?2)
+                 ON CONFLICT(path) DO UPDATE SET last_opened_at = excluded.last_opened_at",
+                params![path, opened_at],
+            )?;
+            conn.execute(
+                "DELETE FROM recent_workspaces WHERE path NOT IN
+                   (SELECT path FROM recent_workspaces ORDER BY last_opened_at DESC LIMIT ?1)",
+                [MAX_RECENTS],
+            )
+            .map(|_| ())
+        })
+        .await
+    }
+
+    /// Recent folders, latest first, each with its trust read at the same moment so it is never stale.
+    /// A folder gone from the disk is dropped from the list for good.
+    pub async fn list_recent_workspaces(&self) -> Result<Vec<RecentWorkspace>, String> {
+        self.write(|conn| {
+            let rows = conn
+                .prepare(
+                    "SELECT r.path, r.last_opened_at, t.path IS NOT NULL
+                     FROM recent_workspaces r
+                     LEFT JOIN trusted_workspaces t ON t.path = r.path
+                     ORDER BY r.last_opened_at DESC",
+                )?
+                .query_map([], |row| {
+                    Ok(RecentWorkspace {
+                        path: row.get(0)?,
+                        last_opened_at: row.get(1)?,
+                        trusted: row.get(2)?,
+                    })
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            let (kept, gone): (Vec<_>, Vec<_>) = rows
+                .into_iter()
+                .partition(|w| std::path::Path::new(&w.path).is_dir());
+            for w in gone {
+                conn.execute("DELETE FROM recent_workspaces WHERE path = ?1", [w.path])?;
+            }
+            Ok(kept)
+        })
+        .await
+    }
+
+    /// Whether `path` (a canonical path) is in the recent list: the only folders the host reopens on request.
+    pub async fn is_recent_workspace(&self, path: &str) -> Result<bool, String> {
+        let path = path.to_owned();
+        self.write(move |conn| {
+            conn.query_row(
+                "SELECT 1 FROM recent_workspaces WHERE path = ?1",
+                [path],
+                |_| Ok(()),
+            )
+            .optional()
+            .map(|row| row.is_some())
+        })
+        .await
+    }
+
+    pub async fn remove_recent_workspace(&self, path: &str) -> Result<(), String> {
+        let path = path.to_owned();
+        self.write(move |conn| {
+            conn.execute("DELETE FROM recent_workspaces WHERE path = ?1", [path])
+                .map(|_| ())
+        })
+        .await
+    }
+
+    /// Whether the first-launch screen is done with. An install that predates the flag counts as done as soon
+    /// as it has a remembered folder or a recent notebook, so an update does not greet existing users again.
+    pub async fn onboarding_completed(&self) -> Result<bool, String> {
+        self.write(|conn| {
+            conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM app_settings WHERE key IN (?1, 'last_workspace_dir'))
+                     OR EXISTS (SELECT 1 FROM recent_notebooks)",
+                [ONBOARDING_KEY],
+                |r| r.get(0),
+            )
+        })
+        .await
+    }
+
+    pub async fn set_onboarding_completed(&self) -> Result<(), String> {
+        self.set_setting(ONBOARDING_KEY, "1").await
+    }
+
     pub async fn delete_setting(&self, key: &str) -> Result<(), String> {
         let key = key.to_owned();
         self.write(move |conn| {
@@ -271,6 +379,91 @@ mod tests {
         drop(db);
         let reopened = DbWriter::open(path).map_err(|e| e.to_string())?;
         assert_eq!(reopened.get_preferences().await?, saved);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn recent_workspaces_are_listed_latest_first_with_live_trust() -> Result<(), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let db = DbWriter::open(dir.path().join("t.db")).map_err(|e| e.to_string())?;
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        for p in [&a, &b] {
+            std::fs::create_dir(p).map_err(|e| e.to_string())?;
+        }
+        let (a, b) = (
+            a.to_string_lossy().into_owned(),
+            b.to_string_lossy().into_owned(),
+        );
+        db.add_recent_workspace(&a, 10).await?;
+        db.add_recent_workspace(&b, 20).await?;
+        db.set_workspace_trusted(&a, true).await?;
+        let listed = db.list_recent_workspaces().await?;
+        assert_eq!(
+            listed
+                .iter()
+                .map(|w| (w.path.as_str(), w.trusted))
+                .collect::<Vec<_>>(),
+            [(b.as_str(), false), (a.as_str(), true)]
+        );
+
+        // Reopening moves a folder to the top; revoking trust shows at once.
+        db.add_recent_workspace(&a, 30).await?;
+        db.set_workspace_trusted(&a, false).await?;
+        let listed = db.list_recent_workspaces().await?;
+        assert_eq!(
+            (listed[0].path.as_str(), listed[0].trusted),
+            (a.as_str(), false)
+        );
+
+        assert!(db.is_recent_workspace(&a).await?);
+        assert!(!db.is_recent_workspace("/not/listed").await?);
+        db.remove_recent_workspace(&a).await?;
+        assert!(!db.is_recent_workspace(&a).await?);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn recent_workspaces_keep_the_latest_and_drop_deleted_folders() -> Result<(), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let db = DbWriter::open(dir.path().join("t.db")).map_err(|e| e.to_string())?;
+        for i in 0..=MAX_RECENTS {
+            let folder = dir.path().join(format!("w{i}"));
+            std::fs::create_dir(&folder).map_err(|e| e.to_string())?;
+            db.add_recent_workspace(&folder.to_string_lossy(), i)
+                .await?;
+        }
+        let listed = db.list_recent_workspaces().await?;
+        assert_eq!(i64::try_from(listed.len()), Ok(MAX_RECENTS));
+        assert!(listed[0].path.ends_with(&format!("w{MAX_RECENTS}")));
+
+        std::fs::remove_dir(&listed[0].path).map_err(|e| e.to_string())?;
+        assert_eq!(db.list_recent_workspaces().await?.len(), listed.len() - 1);
+        assert!(!db.is_recent_workspace(&listed[0].path).await?);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn onboarding_is_pending_on_a_fresh_profile_and_done_for_existing_ones()
+    -> Result<(), String> {
+        let open = |name: &str| -> Result<(tempfile::TempDir, DbWriter), String> {
+            let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+            let db = DbWriter::open(dir.path().join(name)).map_err(|e| e.to_string())?;
+            Ok((dir, db))
+        };
+
+        let (_dir, fresh) = open("fresh.db")?;
+        assert!(!fresh.onboarding_completed().await?);
+        fresh.set_onboarding_completed().await?;
+        assert!(fresh.onboarding_completed().await?);
+
+        // Installs from before the flag: a remembered folder or a recent notebook is enough.
+        let (_dir, with_folder) = open("folder.db")?;
+        with_folder.set_setting("last_workspace_dir", "/x").await?;
+        assert!(with_folder.onboarding_completed().await?);
+
+        let (_dir, with_recent) = open("recent.db")?;
+        with_recent.add_recent_notebook("/x/a.md", 1).await?;
+        assert!(with_recent.onboarding_completed().await?);
         Ok(())
     }
 }

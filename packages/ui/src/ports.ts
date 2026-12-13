@@ -65,6 +65,18 @@ export interface OpenedNotebook extends NotebookDocument {
   cached_outputs: CachedCellOutput[];
 }
 
+/** A folder in the recent list. */
+export interface RecentWorkspace {
+  /** The canonical path; `openWorkspace` accepts it back. */
+  path: string;
+  name: string;
+  /** The folder, with the home directory shown as `~`. */
+  dir: string;
+  /** Unix time in seconds. */
+  last_opened_at: number;
+  trusted: boolean;
+}
+
 /** A notebook in the recent list. */
 export interface RecentNotebook {
   path: string;
@@ -157,6 +169,18 @@ export interface KernbookTransport {
   /** Notebooks opened or saved lately, latest first; files gone from the disk are left out. */
   listRecentNotebooks(): Promise<RecentNotebook[]>;
   removeRecentNotebook(path: string): Promise<void>;
+  /** Folders opened lately, latest first, with their current trust; folders gone from the disk are left out. */
+  listRecentWorkspaces(): Promise<RecentWorkspace[]>;
+  /** Reopens a folder from the recent list. The host refuses any other path, and never changes its trust. */
+  openWorkspace(path: string): Promise<void>;
+  removeRecentWorkspace(path: string): Promise<void>;
+  /** Whether the first-launch screen is done with; true for an install that predates it. */
+  getOnboardingCompleted(): Promise<boolean>;
+  setOnboardingCompleted(): Promise<void>;
+  /** The folder where Save opens for a new notebook: the user's choice, else `~/Documents/Kernbook`. */
+  getDefaultFolder(): Promise<string>;
+  /** Asks for a folder and keeps it as the default; null when the user cancels. */
+  chooseDefaultFolder(): Promise<string | null>;
   getRuntimeStatus(): Promise<RuntimeStatusSummary>;
   /** Returns the bytes freed. */
   cleanCargoCache(): Promise<number>;
@@ -196,6 +220,11 @@ export interface KernbookTransport {
   stopKernel(): Promise<void>;
   /** Trusts or distrusts the current workspace folder for good; rejects when no folder is open. */
   setWorkspaceTrust(trusted: boolean, confirmBroad?: boolean): Promise<boolean>;
+  /**
+   * Opens `welcome.md` in `~/Documents/Kernbook`, creating it when missing. With `trust`, the folder is trusted
+   * only if this call created it; a folder that already existed stays in Restricted Mode.
+   */
+  createStarterWorkspace(trust: boolean): Promise<OpenedNotebook>;
   /**
    * Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel;
    * rejects with the kernel's error. Resolves to true when the kernel still holds removed crates and must restart.

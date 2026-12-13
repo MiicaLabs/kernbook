@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { LanguageState, LanguageStatus } from "../lib/language-status";
+import { OnboardingView } from "./OnboardingView";
+
+afterEach(cleanup);
+
+const statuses = (python: LanguageState, rust: LanguageState): LanguageStatus[] => [
+  { id: "notes", name: "Notes", state: "ready" },
+  { id: "sql", name: "SQL", state: "ready" },
+  { id: "python", name: "Python", state: python },
+  { id: "rust", name: "Rust", state: rust },
+];
+
+const show = (list = statuses("ready", "ready")) => {
+  const props = { onCheck: vi.fn(), onSetUp: vi.fn(), onContinue: vi.fn() };
+  render(<OnboardingView statuses={list} paletteShortcut="⌘P" {...props} />);
+  return props;
+};
+
+describe("OnboardingView", () => {
+  it("names kernbook and lists the four languages in order, with no 'Optional' label", () => {
+    show();
+    expect(screen.getByRole("heading", { name: "Welcome to kernbook" })).toBeTruthy();
+    const items = within(screen.getByRole("region", { name: "Languages" })).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent)).toEqual([
+      "NotesReady",
+      "SQLReady",
+      "PythonReady",
+      "RustReady",
+    ]);
+    expect(document.body.textContent).not.toMatch(/optional/i);
+  });
+
+  it("shows missing languages as 'Not detected' and still lets the user continue", () => {
+    const { onContinue } = show(statuses("missing", "missing"));
+    expect(screen.getAllByText("Not detected")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(onContinue).toHaveBeenCalledWith("starter", true);
+  });
+
+  it("offers Set up only for a missing language that has a setup", () => {
+    const { onSetUp } = show(statuses("missing", "ready"));
+    const buttons = screen.getAllByRole("button", { name: "Set up" });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(onSetUp).toHaveBeenCalledWith("python");
+  });
+
+  it("shows a language being configured, and reruns the checks on request", () => {
+    const { onCheck } = show(statuses("ready", "configuring"));
+    expect(screen.getByText("Configuring…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Set up" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Check Environment" }));
+    expect(onCheck).toHaveBeenCalledOnce();
+  });
+
+  it("passes the chosen workspace and the trust switch to Continue", () => {
+    const { onContinue } = show();
+    fireEvent.click(screen.getByRole("switch", { name: "Trust this new folder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(onContinue).toHaveBeenLastCalledWith("starter", false);
+
+    fireEvent.click(screen.getByRole("radio", { name: /Open Existing Folder/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(onContinue).toHaveBeenLastCalledWith("open", false);
+  });
+
+  it("reminds the real palette shortcut", () => {
+    show();
+    expect(screen.getByText("⌘P")).toBeTruthy();
+  });
+});

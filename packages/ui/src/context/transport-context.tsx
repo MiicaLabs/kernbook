@@ -5,6 +5,7 @@ import type {
   NotebookDocument,
   OpenedNotebook,
   RecentNotebook,
+  RecentWorkspace,
   SecretMeta,
   VariableInfo,
 } from "../ports";
@@ -32,6 +33,16 @@ let mockRecents: RecentNotebook[] = [
     last_opened_at: Math.floor(Date.now() / 1000) - 3600,
   },
 ];
+let mockWorkspaces: RecentWorkspace[] = [
+  {
+    path: "/Users/demo/notebooks",
+    name: "notebooks",
+    dir: "~/notebooks",
+    last_opened_at: Math.floor(Date.now() / 1000) - 3600,
+    trusted: false,
+  },
+];
+let mockOnboarded = true;
 let mockKernel: string | null = null;
 let mockTrusted = false;
 let mockSql = false;
@@ -108,6 +119,14 @@ export const mockTransport: KernbookTransport = {
   listRecentNotebooks: async () => mockRecents,
   removeRecentNotebook: async (path) =>
     void (mockRecents = mockRecents.filter((r) => r.path !== path)),
+  listRecentWorkspaces: async () => mockWorkspaces,
+  openWorkspace: async () => {},
+  removeRecentWorkspace: async (path) =>
+    void (mockWorkspaces = mockWorkspaces.filter((w) => w.path !== path)),
+  getOnboardingCompleted: async () => mockOnboarded,
+  setOnboardingCompleted: async () => void (mockOnboarded = true),
+  getDefaultFolder: async () => "/Users/demo/Documents/Kernbook",
+  chooseDefaultFolder: async () => null,
   getRuntimeStatus: async () => ({
     workspace_dir: "/Users/demo/notebooks",
     rustc_version: "rustc (mock)",
@@ -195,6 +214,14 @@ export const mockTransport: KernbookTransport = {
   resetSql: async () => void (mockSql = false),
   stopKernel: async () => void (mockKernel = null),
   setWorkspaceTrust: async (trusted) => (mockTrusted = trusted),
+  createStarterWorkspace: async (trust) => {
+    mockTrusted = trust;
+    return {
+      ...OPENED_DOC,
+      path: "/Users/demo/Documents/Kernbook/welcome.md",
+      cells: [{ kind: "markdown", id: "w1", source: "# Welcome to kernbook" }],
+    };
+  },
   syncCrates: async () => false,
   setCloseHandler: () => {},
   quitApp: async () => {},
