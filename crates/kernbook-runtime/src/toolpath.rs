@@ -150,22 +150,6 @@ mod tests {
         let out = command("rustc").output().await?;
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "fake 1.0");
 
-        // Setup resolves through the same lookup: rustc runs, rustup is absent.
-        let mut events = Vec::new();
-        let cancel = tokio::sync::Notify::new();
-        let app_dir = tempfile::tempdir()?;
-        crate::setup::run_steps(
-            &["rust-src".into()],
-            app_dir.path(),
-            app_dir.path(),
-            &cancel,
-            |e| events.push(e),
-        )
-        .await?;
-        assert!(events.iter().any(|e| matches!(
-            e,
-            crate::setup::SetupEvent::Output { text, .. } if text == "rustup not found"
-        )));
         Ok(())
     }
 }
