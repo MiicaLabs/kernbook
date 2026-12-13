@@ -9,7 +9,7 @@ const LANGUAGE_PILL: Record<string, string> = {
   python: "bg-primary-container text-on-primary-container",
 };
 
-export function RuntimesView({ onKernelChange }: { onKernelChange: () => void }) {
+export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; onKernelChange: () => void }) {
   const transport = useTransport();
   const [kernels, setKernels] = useState<KernelDescriptor[] | null>(null);
   const [active, setActive] = useState<string | null>(null);
@@ -174,7 +174,8 @@ export function RuntimesView({ onKernelChange }: { onKernelChange: () => void })
               ) : (
                 <Button
                   size="sm"
-                  disabled={busy}
+                  disabled={busy || !trusted}
+                  title={trusted ? undefined : "Trust this folder to start a kernel"}
                   onClick={() => void act(kernel.name, () => transport.startKernel(kernel.name))}
                   className="h-7 rounded-full bg-primary text-on-primary text-[11px]"
                 >

@@ -194,6 +194,7 @@ Setup: Inspector open (right panel), Rust kernel.
 | RT-6 Cargo cache | In the Inspector, note "Shared Cargo Cache • N", click `Clean`. | The size drops to ~0 and a toast reports the bytes freed. Cells still run (they rebuild). |
 | RT-7 Header status | Compare the header with `rustc --version`. | The version matches. |
 | RT-8 Auto discovery | Quit, relaunch, open Runtimes without pressing anything. | Installed kernels are listed at once; `Discover Kernels` only refreshes. The subtitle names no single folder. |
+| RT-9 Restricted Mode | In a folder that is not trusted, open Runtimes. | While it searches the page says "Looking for kernels…", never "No kernel detected". Every Start button is disabled with the tooltip "Trust this folder to start a kernel"; after trusting, Start works. |
 
 ## DOC — Doctor and Auto-Configure
 
@@ -223,6 +224,7 @@ Setup: Inspector open (right panel), Rust kernel.
 | SET-9 Responsive titlebar | Open a notebook, then Welcome and Settings. Resize from 1440 wide down to the 900×640 minimum. | No overlap or clipping at any size. Below 1024 the search is an icon next to the right-hand buttons (the empty middle stays draggable) and `Save` / `Run All` lose their labels; below 1280 the kernel badge, Saved badge and `Save As…` hide. The logo, sidebar toggle, Run All, theme and inspector buttons stay visible and clickable. |
 | SET-10 Traffic lights | Open any view at 1440×900. | The red, yellow and green buttons sit on the same horizontal axis as the sidebar button, the logo and the right-hand controls; the window drags from the empty middle of the titlebar. |
 | SET-11 Default folder | Settings → Storage. Click Change…, pick a folder, relaunch. | The path shows and survives the relaunch. Without a choice it reads `~/Documents/Kernbook` (with your home path). Save As on a new notebook opens in that folder. |
+| SET-12 Pickers open in the default folder | Click Open Folder… on Home, then Open Notebook…. | Both pickers start in the default folder from SET-11 (the nearest existing parent if it is missing), not in the last temporary folder. |
 
 ## PAL — Command palette and shortcuts
 

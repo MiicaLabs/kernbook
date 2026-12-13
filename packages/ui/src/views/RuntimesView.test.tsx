@@ -7,10 +7,10 @@ import { RuntimesView } from "./RuntimesView";
 
 afterEach(cleanup);
 
-const renderWith = (transport: KernbookTransport) =>
+const renderWith = (transport: KernbookTransport, trusted = true) =>
   render(
     <TransportProvider transport={transport}>
-      <RuntimesView onKernelChange={() => {}} />
+      <RuntimesView trusted={trusted} onKernelChange={() => {}} />
     </TransportProvider>,
   );
 
@@ -22,5 +22,17 @@ describe("RuntimesView", () => {
     expect(screen.queryByText(/No kernel detected/)).toBeNull();
     release([]);
     await waitFor(() => expect(screen.getByText(/No kernel detected/)).toBeTruthy());
+  });
+
+  it("keeps Start disabled until the folder is trusted", async () => {
+    const kernel: KernelDescriptor = {
+      name: "python3",
+      display_name: "Python 3",
+      language: "python",
+      spec_dir: "/k/python3",
+    };
+    renderWith({ ...mockTransport, discoverKernels: async () => [kernel] }, false);
+    const start = await screen.findByRole("button", { name: "Start" });
+    expect((start as HTMLButtonElement).disabled).toBe(true);
   });
 });

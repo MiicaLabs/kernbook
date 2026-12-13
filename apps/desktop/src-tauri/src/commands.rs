@@ -1083,6 +1083,9 @@ pub async fn cmd_execute_cell(
 /// Starts the `name` kernel, replacing any other running kernel.
 #[tauri::command]
 pub async fn cmd_start_kernel(state: State<'_, AppState>, name: String) -> Result<(), String> {
+    if !state.trusted.load(Ordering::Relaxed) {
+        return Err("workspace is in Restricted Mode: trust it to start a kernel".into());
+    }
     ready_session(&state, &name).await.map(|_| ())
 }
 

@@ -892,6 +892,7 @@ function KernbookShell() {
           )}
           {view === "runtimes" && (
             <RuntimesView
+              trusted={trusted}
               onKernelChange={() => {
                 // A kernel started or restarted now has the current secrets; a stopped one has none.
                 setSecretsStale(false);
