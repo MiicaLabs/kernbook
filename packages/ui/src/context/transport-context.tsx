@@ -54,10 +54,17 @@ let mockPrefs: AppPreferences = {
   showCounters: true,
 };
 
-// The demo's Python starts unconfigured so Configure has something to do; finishing its steps makes it ready.
-let mockPythonReady = false;
+// The demo starts with neither kernel configured so Configure has something to do; finishing a language's
+// steps makes its checks and its kernel ready.
+const mockReady = { python: false, rustc: false, rustSrc: false, evcxr: false };
+/** Puts the demo back to its start, with nothing configured, so tests do not depend on each other. */
+export const resetMockSetup = () => Object.assign(mockReady, { python: false, rustc: false, rustSrc: false, evcxr: false });
 let mockSetupCancelled = false;
 const MOCK_LOG_DELAY_MS = 120;
+/** Verified downloads of the demo run, with the size the real host would read from Content-Length. */
+const MOCK_DOWNLOAD_BYTES: Record<string, number> = { "rustup-install": 19_100_000, "uv-install": 19_300_000 };
+const MOCK_DOWNLOAD_PARTS = 8;
+const MOCK_DOWNLOAD_DELAY_MS = 250;
 const MOCK_STEP_LOG: Record<string, string[]> = {
   "xcode-clt": ["Opening Apple's installer…", "Waiting for the installation to finish…", "The Command Line Tools are installed."],
   "rustup-install": [
@@ -82,44 +89,87 @@ const MOCK_STEP_LOG: Record<string, string[]> = {
 
 export const mockTransport: KernbookTransport = {
   discoverKernels: async () => [
-    {
-      name: "rust",
-      display_name: "Rust",
-      language: "rust",
-      spec_dir: "/Users/macbook/Library/Jupyter/kernels/rust",
-    },
-    {
-      name: "python3",
-      display_name: "Python 3",
-      language: "python",
-      spec_dir: "/opt/homebrew/Cellar/jupyterlab/libexec/share/jupyter/kernels/python3",
-    },
+    ...(mockReady.evcxr
+      ? [
+          {
+            name: "rust",
+            display_name: "Rust",
+            language: "rust",
+            spec_dir: "/Users/macbook/Library/Application Support/dev.kernbook.app/kernels/rust",
+          },
+        ]
+      : []),
+    ...(mockReady.python
+      ? [
+          {
+            name: "python3",
+            display_name: "Python 3",
+            language: "python",
+            spec_dir: "/Users/macbook/Library/Application Support/dev.kernbook.app/kernels/python3",
+          },
+        ]
+      : []),
   ],
   runDoctor: async () => [
-    {
-      id: "rustc",
-      title: "rustc 1.98.0",
-      detail: "/Users/macbook/.rustup/toolchains/stable-aarch64-apple-darwin",
-      badge: "Verified",
-      severity: "ok",
-      language: "rust",
-    },
-    {
-      id: "rust-src",
-      title: "rust-src component",
-      detail: "Required for EvCxR & completions",
-      badge: "Installed",
-      severity: "ok",
-      language: "rust",
-    },
-    {
-      id: "evcxr",
-      title: "evcxr_jupyter v0.23.0",
-      detail: "ZeroMQ handshake 34 ms",
-      badge: "Ready",
-      severity: "ok",
-      language: "rust",
-    },
+    mockReady.rustc
+      ? {
+          id: "rustc",
+          title: "rustc 1.98.0",
+          detail: "/Users/demo/.rustup/toolchains/stable-aarch64-apple-darwin",
+          badge: "Verified",
+          severity: "ok",
+          language: "rust",
+        }
+      : {
+          id: "rustc",
+          title: "rustc not found",
+          detail: "Install Rust toolchain via rustup",
+          badge: "Missing",
+          severity: "error",
+          language: "rust",
+          remediation_cmd: "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh",
+          fix_steps: ["rustup-install"],
+        },
+    mockReady.rustSrc
+      ? {
+          id: "rust-src",
+          title: "rust-src component",
+          detail: "Required for EvCxR & completions",
+          badge: "Installed",
+          severity: "ok",
+          language: "rust",
+        }
+      : {
+          id: "rust-src",
+          title: "rust-src component",
+          detail: "Required for EvCxR & completions",
+          badge: "Missing",
+          severity: "warning",
+          language: "rust",
+          requires: mockReady.rustc ? null : "rustc",
+          remediation_cmd: "rustup component add rust-src",
+          fix_steps: ["rust-src"],
+        },
+    mockReady.evcxr
+      ? {
+          id: "evcxr",
+          title: "evcxr_jupyter",
+          detail: "Rust ZeroMQ kernel registered",
+          badge: "Ready",
+          severity: "ok",
+          language: "rust",
+        }
+      : {
+          id: "evcxr",
+          title: "evcxr_jupyter",
+          detail: "Rust Jupyter kernel not installed",
+          badge: "Missing",
+          severity: "error",
+          language: "rust",
+          requires: mockReady.rustc ? null : "rustc",
+          remediation_cmd: "cargo install --locked evcxr_jupyter && evcxr_jupyter --install",
+          fix_steps: ["evcxr-install", "evcxr-register"],
+        },
     {
       id: "xcode-clt",
       title: "Xcode Command Line Tools",
@@ -128,7 +178,7 @@ export const mockTransport: KernbookTransport = {
       severity: "ok",
       language: "rust",
     },
-    mockPythonReady
+    mockReady.python
       ? {
           id: "python",
           title: "Python kernel",
@@ -272,18 +322,30 @@ export const mockTransport: KernbookTransport = {
   quitApp: async () => {},
   autoConfigure: async (steps, onEvent) => {
     mockSetupCancelled = false;
+    const cancelNow = (step: string) => {
+      if (!mockSetupCancelled) return false;
+      onEvent({ type: "step_finished", step, ok: false });
+      onEvent({ type: "done", ok: false, cancelled: true });
+      return true;
+    };
     for (const step of steps) {
       onEvent({ type: "step_started", step });
+      const total = MOCK_DOWNLOAD_BYTES[step];
+      for (let part = 1; total && part <= MOCK_DOWNLOAD_PARTS; part++) {
+        await new Promise((r) => setTimeout(r, MOCK_DOWNLOAD_DELAY_MS));
+        if (cancelNow(step)) return;
+        const received = Math.round((total * part) / MOCK_DOWNLOAD_PARTS);
+        onEvent({ type: "progress", step, current_bytes: received, total_bytes: total });
+      }
       for (const text of MOCK_STEP_LOG[step] ?? [`${step}: done`]) {
         await new Promise((r) => setTimeout(r, MOCK_LOG_DELAY_MS));
-        if (mockSetupCancelled) {
-          onEvent({ type: "step_finished", step, ok: false });
-          onEvent({ type: "done", ok: false, cancelled: true });
-          return;
-        }
+        if (cancelNow(step)) return;
         onEvent({ type: "output", step, stream: "stdout", text });
       }
-      if (step === "python-register") mockPythonReady = true;
+      if (step === "python-register") mockReady.python = true;
+      if (step === "rustup-install") mockReady.rustc = mockReady.rustSrc = true;
+      if (step === "rust-src") mockReady.rustSrc = true;
+      if (step === "evcxr-register") mockReady.evcxr = true;
       onEvent({ type: "step_finished", step, ok: true });
     }
     onEvent({ type: "done", ok: true, cancelled: false });
