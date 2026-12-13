@@ -56,6 +56,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - name: Fetch the bundled uv and evcxr_jupyter sidecars
+        run: scripts/fetch-sidecars.sh
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 
@@ -98,6 +101,9 @@ jobs:
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Fetch the bundled uv and evcxr_jupyter sidecars
+        run: scripts/fetch-sidecars.sh
 
       - name: Build Tauri app (unsigned CI check)
         uses: tauri-apps/tauri-action@v0

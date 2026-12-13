@@ -33,11 +33,11 @@ Secrets live in the Keychain, never in notebooks.
 - Node 22+ and [pnpm](https://pnpm.io) (a single root workspace)
 - Rust (stable) and the [Tauri v2 prerequisites](https://tauri.app/start/prerequisites/)
 - Kernels, all optional:
-  - Rust: `evcxr_jupyter`
-  - Python: `ipykernel`
+  - Rust: `evcxr_jupyter` (bundled with the app; it still needs a Rust toolchain)
+  - Python: `ipykernel` (installed in an app-managed environment by `uv`, also bundled)
   - Other Jupyter kernels (TypeScript/Deno, Go, Julia, R…): roadmap, cells only run Rust and Python in v1
 
-The Doctor view reports what is missing, and Auto-Configure installs the Rust pieces it can (`rust-src`, EvCxR, Xcode Command Line Tools).
+The Doctor view reports what is missing, and Configure sets up Python and Rust from the app (`rustup`, `rust-src`, the Rust and Python kernels, Xcode Command Line Tools).
 
 ## Develop
 

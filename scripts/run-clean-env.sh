@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 
 if [ -z "${KERNBOOK_SKIP_BUILD:-}" ]; then
   pnpm install --frozen-lockfile
+  scripts/fetch-sidecars.sh
   cargo tauri build --debug --bundles app
 fi
 

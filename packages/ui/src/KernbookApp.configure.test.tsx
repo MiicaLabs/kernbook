@@ -26,23 +26,21 @@ const openDoctor = async () => {
 describe("Configure in Environment Doctor", () => {
   it("shows a real percentage during the download, then cancels from the row's drawer", async () => {
     await openDoctor();
-    fireEvent.click(await screen.findByRole("button", { name: "Configure Python kernel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Configure rustc not found" }));
     const drawer = await screen.findByRole("group", { name: "Setup progress" });
-    expect(within(drawer.parentElement as HTMLElement).getByText("Python kernel")).toBeTruthy();
+    expect(within(drawer.parentElement as HTMLElement).getByText("rustc not found")).toBeTruthy();
     await within(drawer).findByText(/^Downloading \d+%$/, {}, { timeout: 4000 });
-    expect(within(drawer).getByText("Step 1 of 3")).toBeTruthy();
 
     fireEvent.click(within(drawer).getByRole("button", { name: "Cancel" }));
     await within(drawer).findByText("Cancelled", { selector: "span.font-medium" }, { timeout: 3000 });
-    expect(screen.getByRole("button", { name: "Configure Python kernel" })).toBeTruthy();
-    expect(screen.queryByText(/Registered the python3 kernel/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Configure rustc not found" })).toBeTruthy();
   });
 
-  it("configures Python with no percentage once the download is over, then Doctor shows it ready", async () => {
+  it("configures Python with no download, then Doctor shows it ready", async () => {
     await openDoctor();
     fireEvent.click(await screen.findByRole("button", { name: "Configure Python kernel" }));
 
-    await screen.findByText("Step 2 of 3", {}, { timeout: 8000 });
+    await screen.findByText("Step 2 of 2", {}, { timeout: 8000 });
     expect(screen.queryByText(/Downloading \d+%/)).toBeNull();
     await waitFor(() => expect(screen.queryByRole("group", { name: "Setup progress" })).toBeNull(), {
       timeout: 8000,
@@ -51,13 +49,14 @@ describe("Configure in Environment Doctor", () => {
     expect(within(screen.getByRole("region", { name: "Python" })).getByText("Ready")).toBeTruthy();
   }, 20000);
 
-  it("configures Rust one item at a time: the items that need rustc wait, and nothing chains", async () => {
+  it("configures Rust one item at a time: rust-src waits for rustc, and nothing chains", async () => {
     await openDoctor();
     const rust = await screen.findByRole("region", { name: "Rust" });
     const button = (name: string) => within(rust).getByRole("button", { name }) as HTMLButtonElement;
-    expect(within(rust).getAllByText("Requires rustc")).toHaveLength(2);
+    expect(within(rust).getAllByText("Requires rustc")).toHaveLength(1);
     expect(button("Configure rust-src component").disabled).toBe(true);
-    expect(button("Configure evcxr_jupyter").disabled).toBe(true);
+    // The bundled kernel only has to be registered, which needs no compiler.
+    expect(button("Configure evcxr_jupyter").disabled).toBe(false);
 
     fireEvent.click(button("Configure rustc not found"));
     const drawer = await within(rust).findByRole("group", { name: "Setup progress" });
@@ -98,9 +97,8 @@ describe("Configure in Environment Doctor", () => {
     });
     expect(within(rowOf("rustc not found")).getAllByRole("listitem")).toHaveLength(1);
     expect(within(rowOf("rust-src component")).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(rowOf("evcxr_jupyter")).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(rowOf("evcxr_jupyter")).getAllByRole("listitem")).toHaveLength(1);
     expect(within(rowOf("rustc not found")).getByText("Install the Rust toolchain")).toBeTruthy();
-    expect(within(rowOf("evcxr_jupyter")).getByText("Build the Rust kernel")).toBeTruthy();
     expect(within(rowOf("evcxr_jupyter")).getByText("Register the Rust kernel")).toBeTruthy();
 
     // Every drawer closes once its item is ready.

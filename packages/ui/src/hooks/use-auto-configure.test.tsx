@@ -14,10 +14,10 @@ const check = (
 ): DoctorCheck => ({ id, title: id, detail: "", badge: "", severity, language, fix_steps });
 
 const checks = [
-  check("python", "python", ["uv-install", "python-env", "python-register"]),
+  check("python", "python", ["python-env", "python-register"]),
   check("rustc", "rust", ["rustup-install"]),
   check("rust-src", "rust", ["rustup-install", "rust-src"], "warning"),
-  check("evcxr", "rust", ["evcxr-install", "evcxr-register"]),
+  check("evcxr", "rust", ["evcxr-register"]),
   check("xcode-clt", "rust", ["xcode-clt"], "ok"),
 ];
 
@@ -26,13 +26,13 @@ describe("languageItems", () => {
     expect(languageItems(checks, "rust")).toEqual([
       { owner: "rustc", steps: ["rustup-install"] },
       { owner: "rust-src", steps: ["rust-src"] },
-      { owner: "evcxr", steps: ["evcxr-install", "evcxr-register"] },
+      { owner: "evcxr", steps: ["evcxr-register"] },
     ]);
   });
 
   it("scopes the items to one language and skips what is ready or has no step", () => {
     expect(languageItems(checks, "python")).toEqual([
-      { owner: "python", steps: ["uv-install", "python-env", "python-register"] },
+      { owner: "python", steps: ["python-env", "python-register"] },
     ]);
     expect(languageItems([check("rustc", "rust", [])], "rust")).toEqual([]);
   });
@@ -46,32 +46,31 @@ const withTransport = (transport: KernbookTransport) =>
 describe("useAutoConfigure", () => {
   it("runs the steps in order, follows the live log and refreshes at the end", async () => {
     const autoConfigure = vi.fn(async (_steps: string[], onEvent: (e: SetupEvent) => void) => {
-      onEvent({ type: "step_started", step: "uv-install" });
-      onEvent({ type: "output", step: "uv-install", stream: "stdout", text: "Downloading uv" });
-      onEvent({ type: "output", step: "uv-install", stream: "stdout", text: "SHA-256 verified" });
-      onEvent({ type: "step_finished", step: "uv-install", ok: true });
       onEvent({ type: "step_started", step: "python-env" });
-      onEvent({ type: "output", step: "python-env", stream: "stderr", text: "warning: something" });
+      onEvent({ type: "output", step: "python-env", stream: "stdout", text: "Creating the Python environment" });
+      onEvent({ type: "output", step: "python-env", stream: "stdout", text: "Installing ipykernel" });
+      onEvent({ type: "step_finished", step: "python-env", ok: true });
+      onEvent({ type: "step_started", step: "python-register" });
+      onEvent({ type: "output", step: "python-register", stream: "stderr", text: "warning: something" });
     });
     const onFinished = vi.fn();
     const { result } = renderHook(() => useAutoConfigure(onFinished), {
       wrapper: withTransport({ ...mockTransport, autoConfigure }),
     });
 
-    await act(() => result.current.start([{ owner: "python", steps: ["python-register", "uv-install", "python-env"] }]));
+    await act(() => result.current.start([{ owner: "python", steps: ["python-register", "python-env"] }]));
 
-    expect(autoConfigure.mock.calls[0][0]).toEqual(["uv-install", "python-env", "python-register"]);
+    expect(autoConfigure.mock.calls[0][0]).toEqual(["python-env", "python-register"]);
     expect(result.current.run.language).toBe("python");
     // A host that never closed the running step leaves it failed, not spinning.
     expect(result.current.run.steps.map((s) => [s.id, s.state, s.owner])).toEqual([
-      ["uv-install", "ok", "python"],
-      ["python-env", "failed", "python"],
-      ["python-register", "pending", "python"],
+      ["python-env", "ok", "python"],
+      ["python-register", "failed", "python"],
     ]);
     expect(result.current.run.logs.map((l) => [l.step, l.text])).toEqual([
-      ["uv-install", "Downloading uv"],
-      ["uv-install", "SHA-256 verified"],
-      ["python-env", "warning: something"],
+      ["python-env", "Creating the Python environment"],
+      ["python-env", "Installing ipykernel"],
+      ["python-register", "warning: something"],
     ]);
     expect(onFinished).toHaveBeenCalledOnce();
   });
@@ -93,14 +92,14 @@ describe("useAutoConfigure", () => {
       () =>
         void result.current.start([
           { owner: "rustc", steps: ["rustup-install"] },
-          { owner: "evcxr", steps: ["evcxr-install", "evcxr-register"] },
+          { owner: "evcxr", steps: ["rust-src", "evcxr-register"] },
         ]),
     );
     await waitFor(() => expect(result.current.run.running).toBe(true));
     const owners = () => result.current.run.steps.map((s) => `${s.id}:${s.owner}:${s.state}`);
     expect(owners()).toEqual([
       "rustup-install:rustc:pending",
-      "evcxr-install:evcxr:pending",
+      "rust-src:evcxr:pending",
       "evcxr-register:evcxr:pending",
     ]);
     expect(result.current.run.steps.every((s) => s.startedAt === null)).toBe(true);
@@ -114,17 +113,17 @@ describe("useAutoConfigure", () => {
     act(() => emit({ type: "step_finished", step: "rustup-install", ok: true }));
     expect(result.current.run.progress).toBeNull();
     expect(result.current.run.steps[0].endedAt).not.toBeNull();
-    act(() => emit({ type: "step_started", step: "evcxr-install" }));
-    act(() => emit({ type: "output", step: "evcxr-install", stream: "stdout", text: "Compiling evcxr" }));
-    expect(result.current.run.logs).toEqual([{ step: "evcxr-install", stream: "stdout", text: "Compiling evcxr" }]);
+    act(() => emit({ type: "step_started", step: "rust-src" }));
+    act(() => emit({ type: "output", step: "rust-src", stream: "stdout", text: "component is up to date" }));
+    expect(result.current.run.logs).toEqual([{ step: "rust-src", stream: "stdout", text: "component is up to date" }]);
 
-    act(() => emit({ type: "step_finished", step: "evcxr-install", ok: false }));
+    act(() => emit({ type: "step_finished", step: "rust-src", ok: false }));
     act(() => emit({ type: "done", ok: false, cancelled: false }));
     await act(async () => finish());
     await waitFor(() => expect(result.current.run.running).toBe(false));
     expect(owners()).toEqual([
       "rustup-install:rustc:ok",
-      "evcxr-install:evcxr:failed",
+      "rust-src:evcxr:failed",
       "evcxr-register:evcxr:pending",
     ]);
   });
@@ -139,7 +138,7 @@ describe("useAutoConfigure", () => {
       wrapper: withTransport({ ...mockTransport, autoConfigure: async () => {} }),
     });
     await act(() => result.current.start([
-        { owner: "python", steps: ["uv-install"] },
+        { owner: "python", steps: ["python-env"] },
         { owner: "rustc", steps: ["rustup-install"] },
       ]));
     expect(result.current.run.language).toBeNull();

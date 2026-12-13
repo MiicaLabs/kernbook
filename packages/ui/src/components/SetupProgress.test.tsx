@@ -22,7 +22,7 @@ const step = (id: string, state: StepState, owner = "python", over: Partial<Setu
 const run = (over: Partial<SetupRun> = {}): SetupRun => ({
   running: true,
   language: "python",
-  steps: [step("uv-install", "running")],
+  steps: [step("python-env", "running")],
   logs: [],
   progress: null,
   outcome: null,
@@ -39,31 +39,30 @@ describe("clock", () => {
 });
 
 describe("SetupProgress", () => {
-  const python = [step("uv-install", "ok"), step("python-env", "running"), step("python-register", "pending")];
+  const python = [step("python-env", "running"), step("python-register", "pending")];
 
   it("shows the state of every step of the item and which one is current", () => {
     view(run({ steps: python }));
-    expect(screen.getByText("Step 2 of 3")).toBeTruthy();
+    expect(screen.getByText("Step 1 of 2")).toBeTruthy();
     const items = screen.getAllByRole("listitem");
     expect(items.map((li) => li.querySelector("div")?.textContent)).toEqual([
-      "Download uvDone",
       "Create the Python environmentIn progress",
       "Register the Python kernelWaiting",
     ]);
-    expect(items[1].getAttribute("aria-current")).toBe("step");
-    expect(items[0].getAttribute("aria-current")).toBeNull();
+    expect(items[0].getAttribute("aria-current")).toBe("step");
+    expect(items[1].getAttribute("aria-current")).toBeNull();
   });
 
   it("shows only the steps and the log lines of its own item", () => {
     const steps = [
       step("rustup-install", "ok", "rustc"),
       step("rust-src", "ok", "rust-src"),
-      step("evcxr-install", "running", "evcxr"),
+      step("evcxr-register", "running", "evcxr"),
       step("evcxr-register", "pending", "evcxr"),
     ];
     const logs = [
       { step: "rustup-install", stream: "stdout" as const, text: "info: installed rustc" },
-      { step: "evcxr-install", stream: "stdout" as const, text: "Compiling evcxr_jupyter v0.23.0" },
+      { step: "evcxr-register", stream: "stdout" as const, text: "Compiling evcxr_jupyter v0.23.0" },
     ];
     view(run({ steps, logs, language: "rust" }), "evcxr");
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
@@ -76,8 +75,8 @@ describe("SetupProgress", () => {
   it("shows a percentage only for a download of known size, on that step", () => {
     view(
       run({
-        steps: [step("uv-install", "running")],
-        progress: { step: "uv-install", currentBytes: 42, totalBytes: 100 },
+        steps: [step("python-env", "running")],
+        progress: { step: "python-env", currentBytes: 42, totalBytes: 100 },
       }),
     );
     expect(screen.getByText("Downloading 42%")).toBeTruthy();
@@ -90,7 +89,7 @@ describe("SetupProgress", () => {
     view(
       run({
         steps: [step("python-env", "running")],
-        progress: { step: "uv-install", currentBytes: 42, totalBytes: 100 },
+        progress: { step: "rustup-install", currentBytes: 42, totalBytes: 100 },
       }),
     );
     expect(screen.queryByText(/%/)).toBeNull();
@@ -108,7 +107,7 @@ describe("SetupProgress", () => {
   });
 
   it("queues an item whose steps have not started, with no clock and no Cancel", () => {
-    view(run({ steps: [step("rust-src", "pending", "rust-src"), step("uv-install", "running")] }), "rust-src");
+    view(run({ steps: [step("rust-src", "pending", "rust-src"), step("python-env", "running")] }), "rust-src");
     expect(screen.getByText("Queued")).toBeTruthy();
     expect(screen.queryByLabelText("Elapsed time")).toBeNull();
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
@@ -116,7 +115,7 @@ describe("SetupProgress", () => {
   });
 
   it("says Done for an item that finished while another is still going", () => {
-    view(run({ steps: [step("rust-src", "ok", "rust-src"), step("evcxr-install", "running", "evcxr")] }), "rust-src");
+    view(run({ steps: [step("rust-src", "ok", "rust-src"), step("evcxr-register", "running", "evcxr")] }), "rust-src");
     expect(screen.getByText("Done", { selector: "span.font-medium" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
   });
@@ -126,7 +125,7 @@ describe("SetupProgress", () => {
       run({
         running: false,
         outcome: "failed",
-        steps: [step("uv-install", "ok"), step("python-env", "failed"), step("python-register", "pending")],
+        steps: [step("python-env", "ok"), step("python-env", "failed"), step("python-register", "pending")],
         logs: [{ step: "python-env", stream: "stderr", text: "error: no interpreter found" }],
       }),
     );
@@ -143,8 +142,8 @@ describe("SetupProgress", () => {
       run({
         running: false,
         outcome: "cancelled",
-        steps: [step("uv-install", "failed")],
-        logs: [{ step: "uv-install", stream: "stdout", text: "uv 0.13.15 installed" }],
+        steps: [step("python-env", "failed")],
+        logs: [{ step: "python-env", stream: "stdout", text: "uv 0.13.15 installed" }],
       }),
     );
     expect(screen.getAllByText("Cancelled")).toHaveLength(2); // the title and the step
@@ -153,11 +152,11 @@ describe("SetupProgress", () => {
 
   it("counts the item's own elapsed time and freezes it once its steps end", () => {
     const t0 = Date.now();
-    const { rerender } = view(run({ steps: [step("uv-install", "running", "python", { startedAt: t0 })] }));
+    const { rerender } = view(run({ steps: [step("python-env", "running", "python", { startedAt: t0 })] }));
     expect(screen.getByLabelText("Elapsed time").textContent).toBe("0:00");
     act(() => void vi.advanceTimersByTime(14_000));
     expect(screen.getByLabelText("Elapsed time").textContent).toBe("0:14");
-    const ended = step("uv-install", "ok", "python", { startedAt: t0, endedAt: t0 + 14_000 });
+    const ended = step("python-env", "ok", "python", { startedAt: t0, endedAt: t0 + 14_000 });
     rerender(<SetupProgress run={run({ steps: [ended, step("rust-src", "running", "rust-src")] })} owner="python" onCancel={() => {}} />);
     act(() => void vi.advanceTimersByTime(30_000));
     expect(screen.getByLabelText("Elapsed time").textContent).toBe("0:14");
@@ -171,7 +170,7 @@ describe("SetupProgress", () => {
   });
 
   it("hides and shows the log", () => {
-    view(run({ logs: [{ step: "uv-install", stream: "stdout", text: "line one" }] }));
+    view(run({ logs: [{ step: "python-env", stream: "stdout", text: "line one" }] }));
     expect(screen.queryByRole("log")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show log" }));
     expect(screen.getByRole("log").textContent).toContain("line one");
@@ -180,7 +179,7 @@ describe("SetupProgress", () => {
   });
 
   it("follows the newest line until the reader scrolls up", () => {
-    const line = (n: number) => ({ step: "uv-install", stream: "stdout" as const, text: `line ${n}` });
+    const line = (n: number) => ({ step: "python-env", stream: "stdout" as const, text: `line ${n}` });
     const { rerender } = view(run({ logs: [line(1)] }));
     fireEvent.click(screen.getByRole("button", { name: "Show log" }));
     const log = screen.getByRole("log");
@@ -204,7 +203,7 @@ describe("SetupProgress", () => {
 });
 
 describe("showsDrawer", () => {
-  const steps = [step("rust-src", "ok", "rust-src"), step("evcxr-install", "running", "evcxr")];
+  const steps = [step("rust-src", "ok", "rust-src"), step("evcxr-register", "running", "evcxr")];
 
   it("opens only on rows that own a step of the run", () => {
     expect(showsDrawer(run({ steps }), "evcxr")).toBe(true);
@@ -213,7 +212,7 @@ describe("showsDrawer", () => {
   });
 
   it("after the run, keeps only the rows that stopped or never started, and none on success", () => {
-    const failed = [step("rust-src", "ok", "rust-src"), step("evcxr-install", "failed", "evcxr")];
+    const failed = [step("rust-src", "ok", "rust-src"), step("evcxr-register", "failed", "evcxr")];
     expect(showsDrawer(run({ running: false, outcome: "failed", steps: failed }), "evcxr")).toBe(true);
     expect(showsDrawer(run({ running: false, outcome: "failed", steps: failed }), "rust-src")).toBe(false);
     const ok = [step("rust-src", "ok", "rust-src")];
