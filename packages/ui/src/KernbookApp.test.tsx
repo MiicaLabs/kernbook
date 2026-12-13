@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { mockTransport } from "./context/transport-context";
 import { KernbookApp } from "./KernbookApp";
@@ -33,5 +33,17 @@ describe("shell without a workspace", () => {
     render(<KernbookApp transport={withWorkspace("/Users/demo/notebooks")} />);
     await screen.findByRole("navigation", { name: "Workspace files" });
     expect(screen.getByText(/No active kernel|Kernel:/)).toBeTruthy();
+  });
+});
+
+describe("a new notebook", () => {
+  it("shows where Save will put it, and the folder that is restricted", async () => {
+    render(<KernbookApp transport={withWorkspace("/Users/demo/notebooks")} />);
+    expect((await screen.findByRole("region", { name: "Restricted Mode" })).textContent).toContain(
+      "/Users/demo/notebooks is not trusted",
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /^New notebook/ }));
+    const notice = await screen.findByRole("region", { name: "Draft notebook" });
+    expect(notice.textContent).toContain("/Users/demo/Documents/Kernbook");
   });
 });

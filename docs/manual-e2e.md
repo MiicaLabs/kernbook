@@ -54,6 +54,7 @@ Start each scenario from a blank state (see Setup), except where it says otherwi
 | ONB-13 Environment notice | Break a Rust check (for example hide `rustc` from `PATH`), relaunch. | An amber notice with `Check Environment` appears on Home, and nowhere when every check passes. |
 | ONB-14 Reduced motion | Repeat ONB-1 and ONB-12 with the OS "Reduce motion" setting, then with the in-app setting. | The reveal and the row transitions are instant. |
 | ONB-15 Themes and width | Repeat ONB-1 and ONB-12 in light and dark, at 1280px and at 900px. | No overlap in the titlebar, no horizontal scroll, the cards stack at narrow width. |
+| ONB-16 Quiet chrome | On "Welcome to kernbook", look at the titlebar and the left edge. | No sidebar, no sidebar toggle and no search field; the kernbook mark and the theme toggle remain. `⌘P` still opens the palette. Leaving the screen brings the sidebar back. |
 
 ## NB — Notebooks and files
 
@@ -76,6 +77,7 @@ Start each scenario from a blank state (see Setup), except where it says otherwi
 | NB-15 External changes | With `~/kb-e2e` open and `one.md` edited but unsaved, in a terminal run `echo '# x' > ~/kb-e2e/ext.md`, then `mv ~/kb-e2e/ext.md ~/kb-e2e/ext2.md`, then `rm ~/kb-e2e/ext2.md`. Also create `~/kb-e2e/.git/a.md`. | Within about a second each step shows in the sidebar (added, renamed, removed). `.git/a.md` changes nothing. `one.md` keeps its unsaved edits and "Unsaved" header. Switching to another window and back also refreshes the list. |
 | NB-16 Open file removed | With `one.md` open and edited, run `rm ~/kb-e2e/one.md`. | A warning toast says the file was removed from disk. The cells and edits stay, the header reads "Unsaved", and `⌘S` writes `one.md` again. |
 | NB-17 Empty shell | Blank state, launch the app, stay on Welcome or Setup. | The sidebar shows only Runtimes, Secrets, Doctor and Settings: no workspace title, no file actions, no "No notebooks in this folder." The status bar is absent. `⌘N` or opening a folder brings the file list and the status bar back without a jump. |
+| NB-18 Draft location | Open a folder that is not trusted, press `⌘N`. | The Restricted Mode banner names the folder. An amber "Not saved yet" notice names the folder Save will use and offers "Change folder…". It disappears after Save. |
 
 ## CELL — Code cells and kernels
 
@@ -220,6 +222,7 @@ Setup: Inspector open (right panel), Rust kernel.
 | SET-8 Dark editors | Open a notebook with a Rust, a Python and a SQL cell, in a trusted and a restricted workspace. `⇧⌘L`, then again. | Editor background, gutter, caret, selection and syntax colors follow the theme at once, without reload. Text stays readable in dark mode (comments, punctuation, keywords, strings). |
 | SET-9 Responsive titlebar | Open a notebook, then Welcome and Settings. Resize from 1440 wide down to the 900×640 minimum. | No overlap or clipping at any size. Below 1024 the search is an icon next to the right-hand buttons (the empty middle stays draggable) and `Save` / `Run All` lose their labels; below 1280 the kernel badge, Saved badge and `Save As…` hide. The logo, sidebar toggle, Run All, theme and inspector buttons stay visible and clickable. |
 | SET-10 Traffic lights | Open any view at 1440×900. | The red, yellow and green buttons sit on the same horizontal axis as the sidebar button, the logo and the right-hand controls; the window drags from the empty middle of the titlebar. |
+| SET-11 Default folder | Settings → Storage. Click Change…, pick a folder, relaunch. | The path shows and survives the relaunch. Without a choice it reads `~/Documents/Kernbook` (with your home path). Save As on a new notebook opens in that folder. |
 
 ## PAL — Command palette and shortcuts
 

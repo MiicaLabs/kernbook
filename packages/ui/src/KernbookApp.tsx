@@ -24,6 +24,7 @@ import { BrandMonogram } from "./components/BrandMonogram";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CommandPalette } from "./components/CommandPalette";
 import { InspectorDrawer } from "./components/InspectorDrawer";
+import { DraftNotice } from "./components/DraftNotice";
 import { RestrictedBanner } from "./components/RestrictedBanner";
 import { TransportProvider, useTransport } from "./context/transport-context";
 import { languageStatuses } from "./lib/language-status";
@@ -765,9 +766,14 @@ function KernbookShell() {
       {/* Trust applies to a folder: with none open there is nothing to restrict or trust. */}
       {!trusted && status?.workspace_dir && (
         <RestrictedBanner
+          folder={status.workspace_dir}
           onInspect={inspectFiles}
           onTrust={() => void handleToggleTrust(true)}
         />
+      )}
+
+      {view === "notebook" && doc && !doc.path && (
+        <DraftNotice folder={defaultFolder} onChooseFolder={() => void chooseDefaultFolder()} />
       )}
 
       {/* 2. Studio 3-Column Body */}
