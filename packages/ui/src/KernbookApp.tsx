@@ -29,6 +29,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { InspectorDrawer } from "./components/InspectorDrawer";
 import { DraftNotice } from "./components/DraftNotice";
 import { RestrictedBanner } from "./components/RestrictedBanner";
+import { SidebarStart } from "./components/SidebarStart";
 import { TransportProvider, useTransport } from "./context/transport-context";
 import { languageStatuses, type LanguageId } from "./lib/language-status";
 import { shortcutLabel, shortcutOf, type ShortcutId } from "./lib/shortcuts";
@@ -813,6 +814,14 @@ function KernbookShell() {
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {sidebarOpen && (
           <aside className="w-[230px] shrink-0 bg-surface-panel border-r border-divider flex flex-col justify-between select-none">
+            {emptyShell && (
+              <SidebarStart
+                workspaces={workspaces}
+                onOpenWorkspace={(path) => void openWorkspace(path)}
+                onOpenFolder={() => void openFolder()}
+                onNewNotebook={newNotebook}
+              />
+            )}
             {!emptyShell && (
               <div className="p-3 flex flex-col gap-4 min-h-0 overflow-y-auto">
                 <div className="flex items-center justify-between gap-2 px-1">
