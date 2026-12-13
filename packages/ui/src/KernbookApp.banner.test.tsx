@@ -36,3 +36,14 @@ describe("Restricted Mode banner", () => {
     await screen.findByRole("region", { name: "Restricted Mode" });
   });
 });
+
+describe("first-launch screen", () => {
+  it("has no sidebar and no search, only the theme toggle", async () => {
+    render(<KernbookApp transport={withWorkspace("", { getOnboardingCompleted: async () => false })} />);
+    await screen.findByText(SETUP_TITLE);
+    expect(screen.queryByRole("button", { name: /Doctor/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Toggle workspace sidebar" })).toBeNull();
+    expect(screen.queryByText("Search notebooks or commands...")).toBeNull();
+    expect(screen.getByRole("button", { name: "Toggle Light and Dark mode" })).toBeTruthy();
+  });
+});

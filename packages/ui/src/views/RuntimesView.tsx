@@ -9,9 +9,9 @@ const LANGUAGE_PILL: Record<string, string> = {
   python: "bg-primary-container text-on-primary-container",
 };
 
-export function RuntimesView({ onKernelChange }: { onKernelChange: () => void }) {
+export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; onKernelChange: () => void }) {
   const transport = useTransport();
-  const [kernels, setKernels] = useState<KernelDescriptor[]>([]);
+  const [kernels, setKernels] = useState<KernelDescriptor[] | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [sqlReady, setSqlReady] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
@@ -63,7 +63,13 @@ export function RuntimesView({ onKernelChange }: { onKernelChange: () => void })
         </Button>
       </div>
 
-      {kernels.length === 0 && (
+      {kernels === null && (
+        <p role="status" className="text-[13px] text-on-surface-variant">
+          Looking for kernels…
+        </p>
+      )}
+
+      {kernels?.length === 0 && (
         <section className="rounded-[14px] bg-surface-inset border border-divider p-4 text-[13px] text-on-surface-variant">
           No kernel detected. Install one, for example{" "}
           <code className="font-mono text-[11px] text-on-surface">evcxr_jupyter --install</code>,
@@ -106,7 +112,7 @@ export function RuntimesView({ onKernelChange }: { onKernelChange: () => void })
         </Button>
       </article>
 
-      {kernels.map((kernel) => {
+      {(kernels ?? []).map((kernel) => {
         const running = active === kernel.name;
         const busy = pending === kernel.name;
         return (
@@ -168,7 +174,8 @@ export function RuntimesView({ onKernelChange }: { onKernelChange: () => void })
               ) : (
                 <Button
                   size="sm"
-                  disabled={busy}
+                  disabled={busy || !trusted}
+                  title={trusted ? undefined : "Trust this folder to start a kernel"}
                   onClick={() => void act(kernel.name, () => transport.startKernel(kernel.name))}
                   className="h-7 rounded-full bg-primary text-on-primary text-[11px]"
                 >

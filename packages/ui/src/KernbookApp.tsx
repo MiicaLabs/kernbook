@@ -3,9 +3,11 @@ import {
   Cpu,
   FilePlus2,
   FileText,
+  FileX,
   FileUp,
   FolderOpen,
   KeyRound,
+  LogOut,
   Lock,
   Moon,
   PanelLeft,
@@ -14,6 +16,7 @@ import {
   Save,
   Search,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   Square,
   Sun,
@@ -24,6 +27,7 @@ import { BrandMonogram } from "./components/BrandMonogram";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CommandPalette } from "./components/CommandPalette";
 import { InspectorDrawer } from "./components/InspectorDrawer";
+import { DraftNotice } from "./components/DraftNotice";
 import { RestrictedBanner } from "./components/RestrictedBanner";
 import { TransportProvider, useTransport } from "./context/transport-context";
 import { languageStatuses } from "./lib/language-status";
@@ -46,14 +50,6 @@ import type {
 } from "./ports";
 import { Badge } from "./primitives/badge";
 import { Button } from "./primitives/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "./primitives/dialog";
 import { Kbd } from "./primitives/kbd";
 import { Toaster } from "./primitives/sonner";
 import { DoctorView } from "./views/DoctorView";
@@ -361,7 +357,7 @@ function KernbookShell() {
         if (!dir) return;
         // An unsaved draft belongs to the folder it was made in; it would otherwise show as a phantom file here.
         if (doc && !doc.path) closeNotebook();
-        return Promise.all([refreshFiles(), refreshStatus()]);
+        return Promise.all([refreshFiles(), refreshStatus(), refreshWorkspaces()]);
       }),
     );
 
@@ -596,6 +592,11 @@ function KernbookShell() {
   const autoSteps = pendingFixSteps(checks);
   const isNotebook = view === "notebook";
   const showInspector = isNotebook && rightOpen;
+  // Nothing to browse or run yet: the file list and the status bar would only be noise.
+  // The first-launch screen stands alone: no file list and no search, the palette stays on its shortcut.
+  const focusView = view === "onboarding";
+  const sidebarOpen = leftOpen && !focusView;
+  const emptyShell = status !== null && !status.workspace_dir && !doc;
   const workspaceName = basename(status?.workspace_dir ?? "") || "Workspace";
   const rustc = status?.rustc_version?.split(" ").slice(0, 2).join(" ") ?? "rustc not found";
 
@@ -620,7 +621,7 @@ function KernbookShell() {
       >
         {/* 142px = the 230px sidebar minus the 88px left padding, so the toggle ends on the sidebar edge;
            with the sidebar hidden it sits next to the logo. */}
-        <div className={`flex shrink-0 items-center ${leftOpen ? "w-[142px] justify-between" : "gap-3"}`}>
+        <div className={`flex shrink-0 items-center ${sidebarOpen ? "w-[142px] justify-between" : "gap-3"}`}>
           <Button
             variant="ghost"
             onClick={() => setRoute("welcome")}
@@ -632,19 +633,22 @@ function KernbookShell() {
             </span>
           </Button>
 
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => setLeftOpen((v) => !v)}
-            aria-label="Toggle workspace sidebar"
-            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
-          >
-            <PanelLeft className="w-4 h-4" />
-          </Button>
+          {!focusView && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setLeftOpen((v) => !v)}
+              aria-label="Toggle workspace sidebar"
+              className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
+            >
+              <PanelLeft className="w-4 h-4" />
+            </Button>
+          )}
         </div>
 
         {/* The empty middle stays a drag region; below lg the search moves to the right-hand icons. */}
         <div data-tauri-drag-region className="flex min-w-0 flex-1 justify-center">
+          {!focusView && (
           <Button
             variant="outline"
             onClick={() => setPaletteOpen(true)}
@@ -656,18 +660,21 @@ function KernbookShell() {
             </span>
             <Kbd>{shortcutLabel("palette")}</Kbd>
           </Button>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => setPaletteOpen(true)}
-            aria-label="Search notebooks or commands"
-            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface lg:hidden"
-          >
-            <Search className="w-4 h-4" />
-          </Button>
+          {!focusView && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Search notebooks or commands"
+              className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface lg:hidden"
+            >
+              <Search className="w-4 h-4" />
+            </Button>
+          )}
           {isNotebook && (
             <>
           <Badge
@@ -762,72 +769,79 @@ function KernbookShell() {
       {/* Trust applies to a folder: with none open there is nothing to restrict or trust. */}
       {!trusted && status?.workspace_dir && (
         <RestrictedBanner
+          folder={status.workspace_dir}
           onInspect={inspectFiles}
           onTrust={() => void handleToggleTrust(true)}
         />
       )}
 
+      {view === "notebook" && doc && !doc.path && (
+        <DraftNotice folder={defaultFolder} onChooseFolder={() => void chooseDefaultFolder()} />
+      )}
+
       {/* 2. Studio 3-Column Body */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {leftOpen && (
+        {sidebarOpen && (
           <aside className="w-[230px] shrink-0 bg-surface-panel border-r border-divider flex flex-col justify-between select-none">
-            <div className="p-3 flex flex-col gap-4 min-h-0 overflow-y-auto">
-              <div className="flex items-center justify-between gap-2 px-1">
-                <span className="text-[14px] font-medium truncate">{workspaceName}</span>
-                <div className="flex items-center gap-0.5 shrink-0">
-                  {[
-                    { label: `New notebook (${shortcutLabel("newNotebook")})`, icon: FilePlus2, onClick: newNotebook },
-                    { label: "Open folder", icon: FolderOpen, onClick: openFolder },
-                    { label: `Open notebook (${shortcutLabel("openNotebook")})`, icon: FileUp, onClick: openDialog },
-                  ].map(({ label, icon: Icon, onClick }) => (
-                    <Button
-                      key={label}
-                      variant="ghost"
-                      size="icon-xs"
-                      onClick={() => void onClick()}
-                      aria-label={label}
-                      title={label}
-                      className="rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                    </Button>
-                  ))}
+            {!emptyShell && (
+              <div className="p-3 flex flex-col gap-4 min-h-0 overflow-y-auto">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <span className="text-[14px] font-medium truncate">{workspaceName}</span>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    {[
+                      { label: `New notebook (${shortcutLabel("newNotebook")})`, icon: FilePlus2, onClick: newNotebook },
+                      { label: "Open folder", icon: FolderOpen, onClick: openFolder },
+                      { label: `Open notebook (${shortcutLabel("openNotebook")})`, icon: FileUp, onClick: openDialog },
+                    ].map(({ label, icon: Icon, onClick }) => (
+                      <Button
+                        key={label}
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={() => void onClick()}
+                        aria-label={label}
+                        title={label}
+                        className="rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                      </Button>
+                    ))}
+                  </div>
                 </div>
-              </div>
 
-              <nav aria-label="Workspace files" className="flex flex-col gap-1">
-                {/* A draft or a file outside the folder is not in the list: show it once, on top. */}
-                {doc && !files.some((f) => f.path === doc.path) && (
-                  <NotebookRow
-                    name={basename(doc.path) || "Untitled"}
-                    active={view === "notebook"}
-                    open
-                    unsaved={dirty || !doc.path}
-                    onOpen={() => setRoute("notebook")}
-                    onClose={closeNotebook}
-                  />
-                )}
-                {files.length === 0 && !doc && (
-                  <p className="px-1 text-xs text-on-surface-muted">No notebooks in this folder.</p>
-                )}
-                {files.map((file) => {
-                  const open = doc?.path === file.path;
-                  return (
+                <nav aria-label="Workspace files" className="flex flex-col gap-1">
+                  {/* A draft or a file outside the folder is not in the list: show it once, on top. */}
+                  {doc && !files.some((f) => f.path === doc.path) && (
                     <NotebookRow
-                      key={file.path}
-                      name={file.name}
-                      active={open && view === "notebook"}
-                      open={open}
-                      unsaved={open && (dirty || !doc?.path)}
-                      onOpen={() => void openFile(file.path)}
+                      name={basename(doc.path) || "Untitled"}
+                      active={view === "notebook"}
+                      open
+                      unsaved={dirty || !doc.path}
+                      onOpen={() => setRoute("notebook")}
                       onClose={closeNotebook}
                     />
-                  );
-                })}
-              </nav>
-            </div>
+                  )}
+                  {files.length === 0 && !doc && (
+                    <p className="px-1 text-xs text-on-surface-muted">No notebooks in this folder.</p>
+                  )}
+                  {files.map((file) => {
+                    const open = doc?.path === file.path;
+                    return (
+                      <NotebookRow
+                        key={file.path}
+                        name={file.name}
+                        active={open && view === "notebook"}
+                        open={open}
+                        unsaved={open && (dirty || !doc?.path)}
+                        onOpen={() => void openFile(file.path)}
+                        onClose={closeNotebook}
+                      />
+                    );
+                  })}
+                </nav>
+              </div>
+            )}
 
-            <div className="p-3 border-t border-divider flex flex-col gap-1">
+            <div className="mt-auto p-3 border-t border-divider flex flex-col gap-1">
               <SidebarBtn
                 active={view === "runtimes"}
                 onClick={() => setRoute("runtimes")}
@@ -881,6 +895,7 @@ function KernbookShell() {
           )}
           {view === "runtimes" && (
             <RuntimesView
+              trusted={trusted}
               onKernelChange={() => {
                 // A kernel started or restarted now has the current secrets; a stopped one has none.
                 setSecretsStale(false);
@@ -967,46 +982,47 @@ function KernbookShell() {
       </div>
 
       {/* 3. Slim 28px Status Bar */}
-      <footer className="h-7 shrink-0 bg-surface-panel border-t border-divider px-4 flex items-center justify-between text-[11px] select-none">
-        <span className="font-mono text-on-surface-variant">
-          {status?.active_kernel ? `Kernel: ${status.active_kernel}` : "No active kernel"}
-        </span>
-        {isNotebook && (
-          <div className="flex items-center gap-4">
-            <span className="font-mono text-on-surface-muted">UTF-8</span>
-            <span className="text-on-surface-muted">Markdown (.md)</span>
-          </div>
-        )}
-      </footer>
+      {!emptyShell && (
+        <footer className="h-7 shrink-0 bg-surface-panel border-t border-divider px-4 flex items-center justify-between text-[11px] select-none">
+          <span className="font-mono text-on-surface-variant">
+            {status?.active_kernel ? `Kernel: ${status.active_kernel}` : "No active kernel"}
+          </span>
+          {isNotebook && (
+            <div className="flex items-center gap-4">
+              <span className="font-mono text-on-surface-muted">UTF-8</span>
+              <span className="text-on-surface-muted">Markdown (.md)</span>
+            </div>
+          )}
+        </footer>
+      )}
 
-      <Dialog open={pendingDiscard !== null} onOpenChange={(open) => !open && setPendingDiscard(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Discard unsaved changes?</DialogTitle>
-            <DialogDescription>
-              {basename(doc?.path ?? "") || "Untitled"} has edits that were not saved.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPendingDiscard(null)}>
-              Keep editing
-            </Button>
-            <Button
-              onClick={() => {
-                pendingDiscard?.();
-                setPendingDiscard(null);
-              }}
-            >
-              Discard
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={pendingDiscard !== null}
+        title="Discard unsaved changes?"
+        icon={<FileX />}
+        description={`${basename(doc?.path ?? "") || "Untitled"} has changes that are not saved. If you continue, they are lost.`}
+        cancelLabel="Keep editing"
+        confirmLabel="Discard"
+        onCancel={() => setPendingDiscard(null)}
+        onConfirm={() => {
+          pendingDiscard?.();
+          setPendingDiscard(null);
+        }}
+      />
 
       <ConfirmDialog
         open={broadTrustAsk}
         title="Trust this broad folder?"
-        description={`${status?.workspace_dir ?? "This folder"} is a shared or very wide location. Trusting it lets every notebook and file inside run code with your user's privileges and receive your Keychain secrets. Prefer a dedicated project folder.`}
+        icon={<ShieldAlert />}
+        description={
+          <>
+            <code className="rounded bg-surface-inset px-1.5 py-0.5 font-mono text-[12px] text-on-surface">
+              {status?.workspace_dir ?? "This folder"}
+            </code>{" "}
+            is a shared or very wide location. Every notebook and file in it could run code as you and read your
+            Keychain secrets. A dedicated project folder is safer.
+          </>
+        }
         confirmLabel="Trust anyway"
         onCancel={() => setBroadTrustAsk(false)}
         onConfirm={() => {
@@ -1015,38 +1031,35 @@ function KernbookShell() {
         }}
       />
 
-      <Dialog open={quitAsk} onOpenChange={setQuitAsk}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{dirty ? "Save before quitting?" : "Quit kernbook?"}</DialogTitle>
-            <DialogDescription>
-              {dirty
-                ? `${basename(doc?.path ?? "") || "Untitled"} has edits that were not saved.`
-                : "Running kernels are stopped."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setQuitAsk(false)}>
-              Cancel
+      <ConfirmDialog
+        open={quitAsk}
+        title={dirty ? "Save before quitting?" : "Quit kernbook?"}
+        icon={<LogOut />}
+        description={
+          dirty
+            ? `${basename(doc?.path ?? "") || "Untitled"} has changes that are not saved. Save them, or quit and lose them.`
+            : "Anything still running is stopped."
+        }
+        confirmLabel={dirty ? "Quit without saving" : "Quit"}
+        destructive={dirty}
+        onCancel={() => setQuitAsk(false)}
+        onConfirm={() => void transport.quitApp()}
+        extra={
+          dirty && (
+            <Button
+              className="h-9 rounded-full px-4 text-[13px] font-medium"
+              onClick={() =>
+                void save().then((saved) => {
+                  if (saved) return transport.quitApp();
+                  setQuitAsk(false);
+                })
+              }
+            >
+              Save and quit
             </Button>
-            <Button variant="outline" onClick={() => void transport.quitApp()}>
-              {dirty ? "Quit without saving" : "Quit"}
-            </Button>
-            {dirty && (
-              <Button
-                onClick={() =>
-                  void save().then((saved) => {
-                    if (saved) return transport.quitApp();
-                    setQuitAsk(false);
-                  })
-                }
-              >
-                Save and quit
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          )
+        }
+      />
 
       <CommandPalette
         open={paletteOpen}

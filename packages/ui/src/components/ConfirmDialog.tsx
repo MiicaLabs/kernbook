@@ -7,15 +7,26 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
+  AlertDialogMedia,
   AlertDialogTitle,
 } from "../primitives/alert-dialog";
 
-/** Asks before an irreversible or risky action. Escape and Cancel dismiss it without acting. */
+const PILL = "h-9 rounded-full px-4 text-[13px] font-medium";
+
+/**
+ * Asks before an irreversible or risky action. Escape and the cancel button dismiss it without acting.
+ * `icon` sits left of the title, tinted by the action's tone. `extra` adds a primary action after the confirm
+ * one; `destructive` false drops the error styling.
+ */
 export function ConfirmDialog({
   open,
   title,
   description,
   confirmLabel,
+  cancelLabel = "Cancel",
+  destructive = true,
+  icon,
+  extra,
   onConfirm,
   onCancel,
 }: {
@@ -23,24 +34,51 @@ export function ConfirmDialog({
   title: string;
   description: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+  icon?: ReactNode;
+  extra?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
+      <AlertDialogContent className="gap-6 rounded-2xl bg-surface-card p-6 shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35)] ring-divider data-[size=default]:sm:max-w-[26rem]">
+        <AlertDialogHeader className="grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
+          {icon && (
+            <AlertDialogMedia
+              className={`mb-0 size-10 rounded-full [&_svg]:size-5 ${
+                destructive
+                  ? "bg-error-container text-on-error-container"
+                  : "bg-primary-container text-on-primary-container"
+              }`}
+            >
+              {icon}
+            </AlertDialogMedia>
+          )}
+          <AlertDialogTitle className="text-[17px] font-semibold tracking-[-0.2px] text-on-surface">
+            {title}
+          </AlertDialogTitle>
+          <AlertDialogDescription className="text-[13px] leading-5 text-on-surface-variant">
+            {description}
+          </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+        <AlertDialogFooter className="mx-0 mb-0 flex-wrap gap-2 rounded-none border-t-0 bg-transparent p-0 sm:justify-end">
+          <AlertDialogCancel variant="ghost" className={`${PILL} text-on-surface-variant hover:text-on-surface`}>
+            {cancelLabel}
+          </AlertDialogCancel>
           <AlertDialogAction
             onClick={onConfirm}
-            className="bg-error-container text-on-error-container hover:bg-error-container hover:opacity-90"
+            variant={destructive ? "default" : "outline"}
+            className={`${PILL} ${
+              destructive
+                ? "bg-error-container text-on-error-container hover:bg-error-container hover:opacity-90"
+                : "border-divider"
+            }`}
           >
             {confirmLabel}
           </AlertDialogAction>
+          {extra}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
