@@ -354,7 +354,7 @@ function KernbookShell() {
         if (!dir) return;
         // An unsaved draft belongs to the folder it was made in; it would otherwise show as a phantom file here.
         if (doc && !doc.path) closeNotebook();
-        return Promise.all([refreshFiles(), refreshStatus()]);
+        return Promise.all([refreshFiles(), refreshStatus(), refreshWorkspaces()]);
       }),
     );
 
