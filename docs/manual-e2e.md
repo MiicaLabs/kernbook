@@ -173,7 +173,7 @@ Setup: Inspector open (right panel), Rust kernel.
 
 | Id | Steps | Expected |
 |----|-------|----------|
-| TRUST-1 Default | Open a folder never trusted. | Amber "Restricted Mode" banner; running a Rust, Python or SQL cell is refused. |
+| TRUST-1 Default | Open a folder never trusted. | Amber "Restricted Mode" banner that names the folder and says execution stays paused until you trust it; running a Rust, Python or SQL cell is refused. |
 | TRUST-2 Trust | Banner `Trust Workspace`. | Toast "Workspace trusted — code execution enabled"; banner gone; cells run. |
 | TRUST-3 Persist | Relaunch. | The folder is still trusted. A different, new folder is Restricted. |
 | TRUST-4 Revoke | Settings, Workspace Trust, turn the switch off. | Toast "Switched to Restricted Mode"; the banner returns; cells are refused; a running kernel is stopped and the SQL tables are dropped. |

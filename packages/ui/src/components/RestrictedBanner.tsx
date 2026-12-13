@@ -19,7 +19,7 @@ export function RestrictedBanner({
       <div className="flex items-center gap-2.5 min-w-0">
         <ShieldAlert className="w-4 h-4 text-on-amber-container shrink-0" />
         <p className="text-[13px] text-on-amber-container truncate">
-          Restricted Mode — {folder} is not trusted. Code execution and Cargo build scripts are paused in kernbook.
+          Restricted Mode — {folder} is not trusted. Code execution and Cargo build scripts stay paused until you trust it.
         </p>
       </div>
       <div className="flex items-center gap-2 shrink-0">
