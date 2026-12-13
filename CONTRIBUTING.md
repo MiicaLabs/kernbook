@@ -25,10 +25,9 @@ kernbook uses a lean 4-crate Rust workspace paired with a Tauri v2 desktop shell
 - **Rust** `1.96+` (`rustup update stable` and `rustup component add rust-src`)
 - **Xcode Command Line Tools** (`xcode-select --install`)
 - **Node.js** `22+` and **pnpm** `10+`
-- **EvCxR Jupyter kernel** (for live Rust cell testing):
+- **Bundled sidecars** (`uv` and `evcxr_jupyter`, needed to build the desktop app and run its Rust checks):
   ```bash
-  cargo install --locked evcxr_jupyter
-  evcxr_jupyter --install
+  scripts/fetch-sidecars.sh   # host architecture; takes a few minutes on Intel, where evcxr_jupyter is compiled
   ```
 - **Tauri CLI**:
   ```bash

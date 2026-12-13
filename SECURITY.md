@@ -52,22 +52,28 @@ kernbook runs code that lives in notebooks, so its defaults are conservative.
   UI and again by the host), because it becomes an environment variable. Deleting a secret or a cell
   with content asks for confirmation first.
 - **Auto-Configure.** Configure in the Doctor only runs a fixed allowlist of steps, each tied to a
-  language: Xcode Command Line Tools, the Rust toolchain (`rustup-install`), `rust-src`, EvCxR
-  install and registration, and for Python `uv`, the Python environment and its registration. The UI
+  language: Xcode Command Line Tools, the Rust toolchain (`rustup-install`), `rust-src` and the
+  registration of the Rust kernel, and for Python the Python environment and its registration. The UI
   sends step ids, not commands or URLs, and unknown ids are rejected. No step starts a shell
   (`sh -c` and `curl | sh` are never used): programs run directly with fixed arguments.
   Everything stays in the user's scope. No step asks for administrator rights or writes outside
   the home folder, and none edits a shell profile (`rustup-init` runs with `--no-modify-path`).
-  The app writes its own files under `~/Library/Application Support/dev.kernbook.app/`: `tools/`
-  (`uv`), `python/` (a virtual environment, the Python interpreter `uv` downloads and its cache),
+  The app writes its own files under `~/Library/Application Support/dev.kernbook.app/`: `python/`
+  (a virtual environment, the Python interpreter `uv` downloads and its cache),
   `kernels/` (the kernelspecs kernbook registers, searched after the standard Jupyter folders; nothing
   is written to `~/Library/Jupyter/kernels`), and a short-lived `tmp/`.
-- **Downloads.** Two files are fetched, from the host process (the webview's content security policy
-  is unchanged): `rustup-init` from `static.rust-lang.org` and `uv` from `github.com/astral-sh/uv`
-  releases, both HTTPS only and pinned to a version and a SHA-256 per CPU architecture in the code.
-  A file is kept only when its digest matches: the digest is logged, a mismatch deletes the file and
-  stops the run, and a cancelled download leaves nothing behind. `uv` then downloads a standalone Python
-  itself (its own checksum verification) into the app's folder. Updating a pinned version is a code change.
+- **Bundled tools.** `uv` and `evcxr_jupyter` ship inside the app bundle (Tauri `externalBin`), so they
+  are signed and notarized with it and nothing downloads or compiles them on the user's machine. The
+  kernelspec of the Rust kernel points at the copy in the bundle; when the app moves, Doctor shows it as
+  not registered and Configure rewrites it. `scripts/fetch-sidecars.sh` pins a version and a SHA-256 per
+  CPU architecture for `uv` and for the Apple silicon build of `evcxr_jupyter`. evcxr publishes no Intel
+  macOS build, so the script compiles that one from the pinned crate version with `cargo install --locked`.
+- **Downloads.** One file is fetched at setup, from the host process (the webview's content security
+  policy is unchanged): `rustup-init` from `static.rust-lang.org`, HTTPS only and pinned to a version and
+  a SHA-256 per CPU architecture in the code. A file is kept only when its digest matches: the digest is
+  logged, a mismatch deletes the file and stops the run, and a cancelled download leaves nothing behind.
+  `uv` then downloads a standalone Python itself (its own checksum verification) into the app's folder.
+  Updating a pinned version is a code change.
   Run steps are cancellable: Cancel stops the running process or download and ends the run.
 - **Desktop shell.** The Tauri shell keeps business logic out of `src-tauri` and uses per-window
   capabilities (least privilege) with a strict content security policy.
