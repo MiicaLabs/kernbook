@@ -33,6 +33,7 @@ export const tauriTransport: KernbookTransport = {
   },
   openNotebookDialog: async () => {
     const selected = await open({
+      defaultPath: await invoke<string>("cmd_get_default_folder"),
       multiple: false,
       filters: [{ name: "Notebooks", extensions: ["md"] }],
     });
@@ -52,7 +53,7 @@ export const tauriTransport: KernbookTransport = {
   restoreSession: () => invoke<OpenedNotebook | null>("cmd_restore_session"),
   closeNotebook: () => invoke("cmd_forget_notebook"),
   openFolderDialog: async () => {
-    const path = await open({ directory: true });
+    const path = await open({ directory: true, defaultPath: await invoke<string>("cmd_get_default_folder") });
     if (typeof path !== "string") return null;
     await invoke("cmd_set_workspace_dir", { path });
     return path;
