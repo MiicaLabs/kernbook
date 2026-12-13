@@ -50,6 +50,15 @@ pub fn is_executable(path: &Path) -> bool {
         .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
+/// Whether `program args` runs and exits with success.
+pub async fn succeeds(program: &str, args: &[&str]) -> bool {
+    command(program)
+        .args(args)
+        .output()
+        .await
+        .is_ok_and(|out| out.status.success())
+}
+
 /// A command for `program` that runs with [`augmented_path`], resolved through it when it is a bare name.
 pub fn command(program: impl AsRef<Path>) -> Command {
     let program = program.as_ref();
@@ -136,7 +145,11 @@ mod tests {
         // Setup resolves through the same lookup: rustc runs, evcxr_jupyter is absent.
         let mut events = Vec::new();
         let cancel = tokio::sync::Notify::new();
-        crate::setup::run_steps(&["evcxr-register".into()], &cancel, |e| events.push(e)).await?;
+        let app_dir = tempfile::tempdir()?;
+        crate::setup::run_steps(&["evcxr-register".into()], app_dir.path(), &cancel, |e| {
+            events.push(e)
+        })
+        .await?;
         assert!(events.iter().any(|e| matches!(
             e,
             crate::setup::SetupEvent::Output { text, .. } if text == "evcxr_jupyter not found"

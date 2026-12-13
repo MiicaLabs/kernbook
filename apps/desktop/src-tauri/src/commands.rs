@@ -380,13 +380,22 @@ async fn output_secret_values(state: &AppState) -> Option<Vec<Zeroizing<String>>
 /// Kernelspecs of the standard Jupyter folders, then the `kernels` folder the app manages in its data directory.
 fn kernel_search(app: &tauri::AppHandle) -> kernbook_runtime::kernels::KernelSearch {
     let search = kernbook_runtime::kernels::KernelSearch::new();
-    match app.path().app_data_dir() {
-        Ok(dir) => search.with_managed_dir(dir.join("kernels")),
-        Err(e) => {
-            tracing::warn!("could not locate the app data folder: {e}");
-            search
-        }
+    match managed_kernels_dir(app) {
+        Some(dir) => search.with_managed_dir(dir),
+        None => search,
     }
+}
+
+/// The app's data folder, where Auto-Configure puts its tools, its Python environment and its kernelspecs.
+fn app_data_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .map_err(|e| tracing::warn!("could not locate the app data folder: {e}"))
+        .ok()
+}
+
+fn managed_kernels_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app_data_dir(app).map(|dir| dir.join("kernels"))
 }
 
 /// Prefix of the error a run or a start returns when no kernel of a language is installed. The webview
@@ -1024,6 +1033,7 @@ pub async fn cmd_export_doctor_report(dest_path: String) -> Result<String, Strin
 /// Runs the whitelisted setup `steps` and streams their output over `on_event`. One run at a time.
 #[tauri::command]
 pub async fn cmd_auto_configure(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     steps: Vec<String>,
     on_event: Channel<SetupEvent>,
@@ -1036,11 +1046,18 @@ pub async fn cmd_auto_configure(
         }
         *slot = Some(cancel.clone());
     }
-    let result = kernbook_runtime::setup::run_steps(&steps, &cancel, |event| {
-        // A closed channel means the webview went away; the run still finishes.
-        on_event.send(event).unwrap_or_default();
-    })
-    .await;
+    let result = match app_data_dir(&app) {
+        Some(app_dir) => {
+            kernbook_runtime::setup::run_steps(&steps, &app_dir, &cancel, |event| {
+                // A closed channel means the webview went away; the run still finishes.
+                on_event.send(event).unwrap_or_default();
+            })
+            .await
+        }
+        None => Err(kernbook_runtime::Error::Kernel(
+            "the app data folder is not available".into(),
+        )),
+    };
     *state.setup_cancel.lock().unwrap_or_else(|e| e.into_inner()) = None;
     result.map_err(|e| e.to_string())
 }
