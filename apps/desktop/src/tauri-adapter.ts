@@ -2,21 +2,29 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type {
-  AppPreferences,
-  DoctorCheck,
-  ExecutionEvent,
-  KernbookTransport,
-  KernelDescriptor,
-  OpenedNotebook,
-  RecentNotebook,
-  RecentWorkspace,
-  RuntimeStatusSummary,
-  SecretMeta,
-  SetupEvent,
-  VariableInfo,
-  WorkspaceFile,
+import {
+  RuntimeMissingError,
+  type AppPreferences,
+  type DoctorCheck,
+  type ExecutionEvent,
+  type KernbookTransport,
+  type KernelDescriptor,
+  type MissingRuntime,
+  type OpenedNotebook,
+  type RecentNotebook,
+  type RecentWorkspace,
+  type RuntimeStatusSummary,
+  type SecretMeta,
+  type SetupEvent,
+  type VariableInfo,
+  type WorkspaceFile,
 } from "@kernbook/ui/ports";
+
+/** The backend reports a missing Python or Rust kernel as `runtime-missing:<language>`. */
+const asRunError = (err: unknown) => {
+  const match = /^runtime-missing:(python|rust)$/.exec(String(err));
+  return match ? new RuntimeMissingError(match[1] as MissingRuntime) : err;
+};
 
 const loadNotebook = (path: string) => invoke<OpenedNotebook>("cmd_load_notebook", { path });
 
@@ -100,12 +108,17 @@ export const tauriTransport: KernbookTransport = {
       notebookPath: cell?.notebookPath,
       cellIndex: cell?.cellIndex,
       onEvent: channel,
+    }).catch((err) => {
+      throw asRunError(err);
     });
   },
   clearCellOutput: (notebookPath, cellIndex) =>
     invoke("cmd_clear_cell_output", { notebookPath, cellIndex }),
   interruptKernel: () => invoke("cmd_interrupt_kernel"),
-  startKernel: (name) => invoke("cmd_start_kernel", { name }),
+  startKernel: (name) =>
+    invoke<void>("cmd_start_kernel", { name }).catch((err) => {
+      throw asRunError(err);
+    }),
   restartKernel: () => invoke("cmd_restart_kernel"),
   listVariables: () => invoke<VariableInfo[]>("cmd_list_variables"),
   resetSql: () => invoke("cmd_reset_sql"),

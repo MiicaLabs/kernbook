@@ -389,6 +389,19 @@ fn kernel_search(app: &tauri::AppHandle) -> kernbook_runtime::kernels::KernelSea
     }
 }
 
+/// Prefix of the error a run or a start returns when no kernel of a language is installed. The webview
+/// adapter turns `runtime-missing:python` and `runtime-missing:rust` into a typed error.
+const RUNTIME_MISSING: &str = "runtime-missing:";
+
+/// The error for a kernel that is not installed: a machine-readable code for Python and Rust, a sentence otherwise.
+fn missing_kernel(name: &str) -> String {
+    match name {
+        "rust" => format!("{RUNTIME_MISSING}rust"),
+        n if n.starts_with("python") => format!("{RUNTIME_MISSING}python"),
+        _ => format!("The '{name}' kernel is not available on this machine."),
+    }
+}
+
 /// Takes the running session out of `slot` only once the new kernelspec is known: a failed lookup leaves it running.
 fn take_after_lookup<S, V, E>(
     slot: &mut Option<S>,
@@ -413,7 +426,7 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
         .await
         .ok()
         .flatten()
-        .ok_or_else(|| format!("kernel '{name}' is not installed in any Jupyter kernels folder"));
+        .ok_or_else(|| missing_kernel(name));
     let (spec, old) = take_after_lookup(&mut slot, spec)?;
     if let Some(old) = old {
         old.stop().await;
@@ -1337,13 +1350,23 @@ mod tests {
     #[test]
     fn a_failed_kernel_lookup_leaves_the_running_session_in_place() {
         let mut slot = Some("rust session");
-        let missing = take_after_lookup::<_, (), _>(&mut slot, Err("not installed".to_string()));
-        assert_eq!(missing, Err("not installed".to_string()));
+        let missing = take_after_lookup::<_, (), _>(&mut slot, Err(missing_kernel("python3")));
+        assert_eq!(missing, Err("runtime-missing:python".to_string()));
         assert_eq!(slot, Some("rust session"));
 
         let found = take_after_lookup::<_, _, String>(&mut slot, Ok("spec"));
         assert_eq!(found, Ok(("spec", Some("rust session"))));
         assert_eq!(slot, None);
+    }
+
+    #[test]
+    fn a_missing_kernel_is_reported_by_language() {
+        assert_eq!(missing_kernel("rust"), "runtime-missing:rust");
+        assert_eq!(missing_kernel("python3"), "runtime-missing:python");
+        assert_eq!(
+            missing_kernel("julia"),
+            "The 'julia' kernel is not available on this machine."
+        );
     }
 
     #[test]

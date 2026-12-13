@@ -3,7 +3,7 @@ import { CodeCell, type CellLanguage } from "../components/CodeCell";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MarkdownCell } from "../components/MarkdownCell";
 import { Button } from "../primitives/button";
-import type { CachedCellOutput, NotebookDocument } from "../ports";
+import type { CachedCellOutput, MissingRuntime, NotebookDocument } from "../ports";
 
 /** What the insert bar can add: a code cell in a language, or a Markdown note. */
 export type NewCellKind = CellLanguage | "markdown";
@@ -51,6 +51,7 @@ export function NotebookView({
   onDeleteCell,
   onRunEnd,
   registerRun,
+  onSetUpRuntime,
 }: {
   trusted: boolean;
   doc: NotebookDocument;
@@ -64,6 +65,7 @@ export function NotebookView({
   onDeleteCell: (id: string) => void;
   onRunEnd: (ok: boolean) => void;
   registerRun: (id: string, run: (() => Promise<boolean>) | null) => void;
+  onSetUpRuntime: (language: MissingRuntime) => void;
 }) {
   const [focusedId, setFocusedId] = useState("");
   // The cell just added opens in edit mode (note) or takes focus (code).
@@ -106,6 +108,7 @@ export function NotebookView({
               onFocus={() => setFocusedId(cell.id)}
               onRunEnd={onRunEnd}
               registerRun={registerRun}
+              onSetUpRuntime={onSetUpRuntime}
               onChangeCode={(source) => onUpdateCell(cell.id, { source })}
               onChangeLanguage={(language) => onUpdateCell(cell.id, { language })}
               onDelete={() => requestDelete(cell.id, cell.source)}

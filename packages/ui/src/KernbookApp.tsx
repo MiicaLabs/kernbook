@@ -915,6 +915,7 @@ function KernbookShell() {
                   if (ok) void refreshVariables();
                 }}
                 registerRun={registerRun}
+                onSetUpRuntime={setUpLanguage}
               />
             </div>
           )}

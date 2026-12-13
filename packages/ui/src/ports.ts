@@ -7,6 +7,18 @@ export type ExecutionEvent =
   | { type: "error"; ename: string; evalue: string; traceback: string[] }
   | { type: "completed"; duration_ms: number };
 
+/** A language whose kernel is missing from the machine and that kernbook can set up. */
+export type MissingRuntime = "python" | "rust";
+
+/** What `executeCell` and `startKernel` reject with when no kernel of that language is installed. */
+export class RuntimeMissingError extends Error {
+  language: MissingRuntime;
+  constructor(language: MissingRuntime) {
+    super(`${language} is not set up`);
+    this.language = language;
+  }
+}
+
 export interface KernelDescriptor {
   name: string;
   display_name: string;
