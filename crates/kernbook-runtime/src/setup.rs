@@ -15,7 +15,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::Notify;
 
-use crate::download::fetch_verified;
+use crate::download::{Transfer, fetch_verified};
 use crate::toolpath::{command, find_tool, is_executable, succeeds};
 use crate::{Error, Result};
 
@@ -74,6 +74,12 @@ pub enum SetupEvent {
         step: String,
         stream: &'static str,
         text: String,
+    },
+    /// Bytes of a verified download; only sent while the total size is known.
+    Progress {
+        step: String,
+        current_bytes: u64,
+        total_bytes: u64,
     },
     StepFinished {
         step: String,
@@ -464,11 +470,18 @@ async fn download(ctx: &mut Ctx<'_>, url: &str, sha256: &str, dest: &Path) -> Ou
     }
     let cancel = ctx.cancel;
     let (step, emit) = (ctx.step.to_owned(), &mut *ctx.emit);
-    let result = fetch_verified(url, sha256, dest, cancel, |text| {
-        emit(SetupEvent::Output {
-            step: step.clone(),
-            stream: "stdout",
-            text,
+    let result = fetch_verified(url, sha256, dest, cancel, |transfer| {
+        emit(match transfer {
+            Transfer::Line(text) => SetupEvent::Output {
+                step: step.clone(),
+                stream: "stdout",
+                text,
+            },
+            Transfer::Progress { received, total } => SetupEvent::Progress {
+                step: step.clone(),
+                current_bytes: received,
+                total_bytes: total,
+            },
         });
     })
     .await;
@@ -564,6 +577,45 @@ mod tests {
         std::fs::create_dir_all(path.parent().unwrap_or(Path::new("/")))?;
         std::fs::write(path, "#!/bin/sh\n")?;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+    }
+
+    /// A download step reports byte progress as its own event, next to the log lines.
+    #[tokio::test]
+    async fn a_download_step_reports_progress_events() -> TestResult {
+        use std::io::{Read, Write};
+        let body = b"kernbook".to_vec();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let url = format!("http://127.0.0.1:{}/f", listener.local_addr()?.port());
+        let served = body.clone();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                stream.read(&mut [0; 512]).unwrap_or_default();
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n",
+                    served.len()
+                );
+                stream.write_all(head.as_bytes()).unwrap_or_default();
+                stream.write_all(&served).unwrap_or_default();
+            }
+        });
+        let dir = tempfile::tempdir()?;
+        let sha = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&body));
+        let mut events = Vec::new();
+        let cancel = Notify::new();
+        let mut emit = |e| events.push(e);
+        let mut ctx = Ctx {
+            app: dir.path(),
+            step: "uv-install",
+            cancel: &cancel,
+            emit: &mut emit,
+        };
+        let outcome = download(&mut ctx, &url, &sha, &dir.path().join("f")).await;
+        assert!(matches!(outcome, Outcome::Succeeded));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            SetupEvent::Progress { step, current_bytes: 8, total_bytes: 8 } if step == "uv-install"
+        )));
+        Ok(())
     }
 
     #[test]

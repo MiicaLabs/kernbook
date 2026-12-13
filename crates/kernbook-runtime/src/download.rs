@@ -15,19 +15,32 @@ use crate::{Error, Result};
 const CHUNK: usize = 64 * 1024;
 /// A progress line every this many bytes.
 const LOG_EVERY: u64 = 8 * 1024 * 1024;
+/// A progress report every this many bytes, so the UI bar moves without flooding the channel.
+const REPORT_EVERY: u64 = 256 * 1024;
+
+/// What a download reports while it runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Transfer {
+    Line(String),
+    /// Bytes received so far, sent only when the server announced the total size.
+    Progress {
+        received: u64,
+        total: u64,
+    },
+}
 
 /// Downloads `url` to `dest` and keeps it only if its SHA-256 equals `sha256` (hex).
 /// Returns `Ok(false)` when `cancel` fired: the transfer stops and nothing is left on disk.
-/// Progress, the computed digest and the verdict go to `log`, one line at a time.
+/// Log lines, byte progress (when the size is known), the computed digest and the verdict go to `log`.
 pub async fn fetch_verified(
     url: &str,
     sha256: &str,
     dest: &Path,
     cancel: &Notify,
-    mut log: impl FnMut(String),
+    mut log: impl FnMut(Transfer),
 ) -> Result<bool> {
     let stop = Arc::new(AtomicBool::new(false));
-    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+    let (tx, mut rx) = mpsc::unbounded_channel::<Transfer>();
     let job = Job {
         url: url.to_owned(),
         sha256: sha256.to_ascii_lowercase(),
@@ -58,12 +71,20 @@ struct Job {
     sha256: String,
     dest: PathBuf,
     stop: Arc<AtomicBool>,
-    log: mpsc::UnboundedSender<String>,
+    log: mpsc::UnboundedSender<Transfer>,
 }
 
 impl Job {
     fn say(&self, line: String) {
-        self.log.send(line).unwrap_or_default();
+        self.log.send(Transfer::Line(line)).unwrap_or_default();
+    }
+
+    fn report(&self, received: u64, total: Option<u64>) {
+        if let Some(total) = total {
+            self.log
+                .send(Transfer::Progress { received, total })
+                .unwrap_or_default();
+        }
     }
 
     fn run(&self) -> Result<bool> {
@@ -95,7 +116,7 @@ impl Job {
         let mut file = std::fs::File::create(part)?;
         let mut hasher = Sha256::new();
         let mut buf = vec![0; CHUNK];
-        let (mut received, mut logged) = (0u64, 0u64);
+        let (mut received, mut logged, mut reported) = (0u64, 0u64, 0u64);
         loop {
             if self.stop.load(Ordering::Relaxed) {
                 return Ok(false);
@@ -109,6 +130,10 @@ impl Job {
             hasher.update(&buf[..n]);
             file.write_all(&buf[..n])?;
             received += n as u64;
+            if received - reported >= REPORT_EVERY {
+                reported = received;
+                self.report(received, total);
+            }
             if received - logged >= LOG_EVERY {
                 logged = received;
                 self.say(progress(received, total));
@@ -116,6 +141,7 @@ impl Job {
         }
         file.flush()?;
         drop(file);
+        self.report(received, total);
         self.say(progress(received, total));
 
         let actual = format!("{:x}", hasher.finalize());
@@ -150,7 +176,7 @@ mod tests {
     type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
 
     /// Serves `body` once over plain HTTP on loopback; `slow` sends it in pieces so a cancel can land.
-    fn serve(body: Vec<u8>, slow: bool) -> std::io::Result<String> {
+    fn serve(body: Vec<u8>, slow: bool, announce_size: bool) -> std::io::Result<String> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let url = format!("http://127.0.0.1:{}/file", listener.local_addr()?.port());
         std::thread::spawn(move || {
@@ -159,10 +185,12 @@ mod tests {
             };
             let mut request = [0; 1024];
             stream.read(&mut request).unwrap_or_default();
-            let head = format!(
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                body.len()
-            );
+            let length = if announce_size {
+                format!("Content-Length: {}\r\n", body.len())
+            } else {
+                String::new()
+            };
+            let head = format!("HTTP/1.1 200 OK\r\n{length}Connection: close\r\n\r\n");
             stream.write_all(head.as_bytes()).unwrap_or_default();
             for piece in body.chunks(if slow { 1024 } else { body.len().max(1) }) {
                 if stream.write_all(piece).is_err() {
@@ -176,6 +204,16 @@ mod tests {
         Ok(url)
     }
 
+    fn lines_of(events: &[Transfer]) -> Vec<&str> {
+        events
+            .iter()
+            .filter_map(|e| match e {
+                Transfer::Line(l) => Some(l.as_str()),
+                Transfer::Progress { .. } => None,
+            })
+            .collect()
+    }
+
     fn digest(bytes: &[u8]) -> String {
         format!("{:x}", Sha256::digest(bytes))
     }
@@ -185,20 +223,44 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let dest = dir.path().join("tool");
         let body = b"hello kernbook".to_vec();
-        let url = serve(body.clone(), false)?;
-        let mut lines = Vec::new();
+        let url = serve(body.clone(), false, true)?;
+        let mut events = Vec::new();
         let done = fetch_verified(
             &url,
             &digest(&body).to_uppercase(),
             &dest,
             &Notify::new(),
-            |l| lines.push(l),
+            |e| events.push(e),
         )
         .await?;
         assert!(done);
         assert_eq!(std::fs::read(&dest)?, body);
-        assert!(lines.iter().any(|l| l.starts_with("SHA-256 verified")));
+        assert!(
+            lines_of(&events)
+                .iter()
+                .any(|l| l.starts_with("SHA-256 verified"))
+        );
+        let size = body.len() as u64;
+        assert!(events.contains(&Transfer::Progress {
+            received: size,
+            total: size
+        }));
         assert!(!dir.path().join("tool.part").exists());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn reports_no_progress_when_the_size_is_unknown() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let body = b"size not announced".to_vec();
+        let url = serve(body.clone(), false, false)?;
+        let mut events = Vec::new();
+        let dest = dir.path().join("tool");
+        fetch_verified(&url, &digest(&body), &dest, &Notify::new(), |e| {
+            events.push(e)
+        })
+        .await?;
+        assert!(events.iter().all(|e| matches!(e, Transfer::Line(_))));
         Ok(())
     }
 
@@ -206,16 +268,20 @@ mod tests {
     async fn rejects_and_removes_a_file_whose_digest_differs() -> TestResult {
         let dir = tempfile::tempdir()?;
         let dest = dir.path().join("tool");
-        let url = serve(b"tampered".to_vec(), false)?;
-        let mut lines = Vec::new();
-        let err = fetch_verified(&url, &digest(b"expected"), &dest, &Notify::new(), |l| {
-            lines.push(l)
+        let url = serve(b"tampered".to_vec(), false, true)?;
+        let mut events = Vec::new();
+        let err = fetch_verified(&url, &digest(b"expected"), &dest, &Notify::new(), |e| {
+            events.push(e)
         })
         .await
         .err()
         .ok_or("a mismatch must fail")?;
         assert!(err.to_string().contains("SHA-256"));
-        assert!(lines.iter().any(|l| l.starts_with("SHA-256 mismatch")));
+        assert!(
+            lines_of(&events)
+                .iter()
+                .any(|l| l.starts_with("SHA-256 mismatch"))
+        );
         assert!(!dest.exists() && !dir.path().join("tool.part").exists());
         Ok(())
     }
@@ -225,7 +291,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let dest = dir.path().join("tool");
         let body = vec![7u8; 512 * 1024];
-        let url = serve(body.clone(), true)?;
+        let url = serve(body.clone(), true, true)?;
         let cancel = Arc::new(Notify::new());
         let trigger = cancel.clone();
         tokio::spawn(async move {
