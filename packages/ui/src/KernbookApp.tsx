@@ -33,7 +33,7 @@ import { SidebarStart } from "./components/SidebarStart";
 import { TransportProvider, useTransport } from "./context/transport-context";
 import { languageStatuses, type LanguageId } from "./lib/language-status";
 import { shortcutLabel, shortcutOf, type ShortcutId } from "./lib/shortcuts";
-import { pendingFixSteps, useAutoConfigure } from "./hooks/use-auto-configure";
+import { languageItems, useAutoConfigure } from "./hooks/use-auto-configure";
 import { useWorkspaceWatch } from "./hooks/use-workspace-watch";
 import type {
   CachedCellOutput,
@@ -603,8 +603,9 @@ function KernbookShell() {
   // Configures one language, and opens Doctor where its steps and live log show; with nothing Auto-Configure
   // can run for it, Doctor still shows what is missing.
   const setUpLanguage = (id: LanguageId) => {
-    const steps = pendingFixSteps(checks, id);
-    if (steps.length > 0) void setup.start(steps);
+    // Each item keeps its own steps, shown on its own row; the cell and onboarding entry points chain by design.
+    const items = languageItems(checks, id);
+    if (items.length > 0) void setup.start(items);
     setRoute("doctor");
   };
   const languages = languageStatuses({
