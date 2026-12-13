@@ -33,7 +33,9 @@ describe("Restricted Mode banner", () => {
 
   it("is shown for an open folder that is not trusted", async () => {
     render(<KernbookApp transport={withWorkspace("/Users/demo/notebooks")} />);
-    await screen.findByRole("region", { name: "Restricted Mode" });
+    const banner = await screen.findByRole("region", { name: "Restricted Mode" });
+    expect(banner.textContent).toContain("/Users/demo/notebooks is not trusted");
+    expect(banner.textContent).toContain("paused until you trust it");
   });
 });
 
