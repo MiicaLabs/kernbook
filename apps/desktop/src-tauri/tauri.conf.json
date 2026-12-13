@@ -41,6 +41,7 @@
     ],
     "macOS": {
       "minimumSystemVersion": "13.0",
+      "entitlements": "Entitlements.plist",
       "dmg": {
         "background": "../../../assets/brand/installers/installer-macos-dmg-bg.png",
         "windowSize": { "width": 660, "height": 400 },
