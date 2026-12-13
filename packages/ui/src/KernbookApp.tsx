@@ -3,9 +3,11 @@ import {
   Cpu,
   FilePlus2,
   FileText,
+  FileX,
   FileUp,
   FolderOpen,
   KeyRound,
+  LogOut,
   Lock,
   Moon,
   PanelLeft,
@@ -14,6 +16,7 @@ import {
   Save,
   Search,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   Square,
   Sun,
@@ -996,7 +999,8 @@ function KernbookShell() {
       <ConfirmDialog
         open={pendingDiscard !== null}
         title="Discard unsaved changes?"
-        description={`${basename(doc?.path ?? "") || "Untitled"} has edits that were not saved.`}
+        icon={<FileX />}
+        description={`${basename(doc?.path ?? "") || "Untitled"} has changes that are not saved. If you continue, they are lost.`}
         cancelLabel="Keep editing"
         confirmLabel="Discard"
         onCancel={() => setPendingDiscard(null)}
@@ -1009,7 +1013,16 @@ function KernbookShell() {
       <ConfirmDialog
         open={broadTrustAsk}
         title="Trust this broad folder?"
-        description={`${status?.workspace_dir ?? "This folder"} is a shared or very wide location. Trusting it lets every notebook and file inside run code with your user's privileges and receive your Keychain secrets. Prefer a dedicated project folder.`}
+        icon={<ShieldAlert />}
+        description={
+          <>
+            <code className="rounded bg-surface-inset px-1.5 py-0.5 font-mono text-[12px] text-on-surface">
+              {status?.workspace_dir ?? "This folder"}
+            </code>{" "}
+            is a shared or very wide location. Every notebook and file in it could run code as you and read your
+            Keychain secrets. A dedicated project folder is safer.
+          </>
+        }
         confirmLabel="Trust anyway"
         onCancel={() => setBroadTrustAsk(false)}
         onConfirm={() => {
@@ -1021,9 +1034,10 @@ function KernbookShell() {
       <ConfirmDialog
         open={quitAsk}
         title={dirty ? "Save before quitting?" : "Quit kernbook?"}
+        icon={<LogOut />}
         description={
           dirty
-            ? `${basename(doc?.path ?? "") || "Untitled"} has edits that were not saved.`
+            ? `${basename(doc?.path ?? "") || "Untitled"} has changes that are not saved. Save them, or quit and lose them.`
             : "Anything still running is stopped."
         }
         confirmLabel={dirty ? "Quit without saving" : "Quit"}
@@ -1033,6 +1047,7 @@ function KernbookShell() {
         extra={
           dirty && (
             <Button
+              className="h-9 rounded-full px-4 text-[13px] font-medium"
               onClick={() =>
                 void save().then((saved) => {
                   if (saved) return transport.quitApp();

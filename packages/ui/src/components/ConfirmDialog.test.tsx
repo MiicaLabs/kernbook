@@ -47,4 +47,11 @@ describe("ConfirmDialog", () => {
       "Save and quit",
     ]);
   });
+
+  it("shows the icon beside the title and draws no separator above the actions", () => {
+    show({ icon: <svg data-testid="intent" /> });
+    expect(screen.getByTestId("intent")).toBeTruthy();
+    const footer = screen.getByRole("alertdialog").querySelector('[data-slot="alert-dialog-footer"]');
+    expect(footer?.className).toContain("border-t-0");
+  });
 });
