@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::ipc::Channel;
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State};
 use tokio::sync::Notify;
 use zeroize::Zeroizing;
 
@@ -377,6 +377,18 @@ async fn output_secret_values(state: &AppState) -> Option<Vec<Zeroizing<String>>
     Some(values)
 }
 
+/// Kernelspecs of the standard Jupyter folders, then the `kernels` folder the app manages in its data directory.
+fn kernel_search(app: &tauri::AppHandle) -> kernbook_runtime::kernels::KernelSearch {
+    let search = kernbook_runtime::kernels::KernelSearch::new();
+    match app.path().app_data_dir() {
+        Ok(dir) => search.with_managed_dir(dir.join("kernels")),
+        Err(e) => {
+            tracing::warn!("could not locate the app data folder: {e}");
+            search
+        }
+    }
+}
+
 /// Returns the running session for `name`; starts it, stopping any other kernel, when needed.
 async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, String> {
     let mut slot = state.active_session.lock().await;
@@ -396,13 +408,12 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
         .unwrap_or_else(|e| e.into_inner())
         .clear();
     let wanted = name.to_string();
-    let spec = tauri::async_runtime::spawn_blocking(move || {
-        kernbook_runtime::kernels::KernelSearch::new().spec(&wanted)
-    })
-    .await
-    .ok()
-    .flatten()
-    .ok_or_else(|| format!("kernel '{name}' is not installed in any Jupyter kernels folder"))?;
+    let app = state.app.clone();
+    let spec = tauri::async_runtime::spawn_blocking(move || kernel_search(&app).spec(&wanted))
+        .await
+        .ok()
+        .flatten()
+        .ok_or_else(|| format!("kernel '{name}' is not installed in any Jupyter kernels folder"))?;
     let secrets = kernel_secrets(state).await;
     let env: Vec<_> = secrets
         .iter()
@@ -506,13 +517,11 @@ pub async fn cmd_run_doctor() -> Vec<DoctorCheck> {
 }
 
 #[tauri::command]
-pub async fn cmd_discover_kernels() -> Vec<KernelDescriptor> {
+pub async fn cmd_discover_kernels(app: tauri::AppHandle) -> Vec<KernelDescriptor> {
     // Asking `jupyter` for its kernelspecs blocks, so it stays off the async threads.
-    tauri::async_runtime::spawn_blocking(|| {
-        kernbook_runtime::kernels::KernelSearch::new().discover()
-    })
-    .await
-    .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(move || kernel_search(&app).discover())
+        .await
+        .unwrap_or_default()
 }
 
 #[tauri::command]

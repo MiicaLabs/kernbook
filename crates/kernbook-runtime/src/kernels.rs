@@ -35,6 +35,13 @@ impl KernelSearch {
         }
     }
 
+    /// Also searches `dir`, the kernelspec folder the app manages, after the standard ones: a kernel
+    /// the user registered under the same name keeps priority.
+    pub fn with_managed_dir(mut self, dir: PathBuf) -> Self {
+        self.dirs.push(dir);
+        self
+    }
+
     /// The kernelspecs of the standard directories, plus the listed ones whose name is not already taken.
     pub fn discover(&self) -> Vec<KernelDescriptor> {
         let mut kernels = discover_kernels(&self.dirs);
@@ -251,6 +258,44 @@ mod tests {
         assert_eq!(shown, ["Python 3", "Rust (first)"]);
         assert_eq!(rust, Some(first.join("rust")));
         assert_eq!(python, Some(second.join("python3")));
+    }
+
+    #[tokio::test]
+    async fn managed_dir_kernel_is_discovered_and_launched()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let managed = tempfile::tempdir()?;
+        let spec = managed.path().join("managed-test");
+        std::fs::create_dir_all(&spec)?;
+        std::fs::write(
+            spec.join("kernel.json"),
+            r#"{"argv":["/bin/sh","-c","exit 0"],"display_name":"Managed","language":"python"}"#,
+        )?;
+        let search = KernelSearch {
+            dirs: Vec::new(),
+            listed: Vec::new(),
+        }
+        .with_managed_dir(managed.path().to_path_buf());
+        let names: Vec<_> = search.discover().into_iter().map(|k| k.name).collect();
+        assert_eq!(names, ["managed-test"]);
+
+        // The kernel process spawns and exits at once: a startup failure, not a missing kernelspec.
+        let found = search.spec("managed-test").ok_or("kernelspec not found")?;
+        let err = crate::session::Session::start("managed-test", found, &[])
+            .await
+            .err()
+            .ok_or("the kernel should have exited")?;
+        assert!(err.to_string().contains("exited during startup"), "{err}");
+
+        // A kernelspec of the same name in a standard directory wins over the managed one.
+        let standard = tempfile::tempdir()?;
+        write_spec(standard.path(), "managed-test", "Standard");
+        let search = KernelSearch {
+            dirs: vec![standard.path().to_path_buf()],
+            listed: Vec::new(),
+        }
+        .with_managed_dir(managed.path().to_path_buf());
+        assert_eq!(search.discover()[0].display_name, "Standard");
+        Ok(())
     }
 
     #[test]
