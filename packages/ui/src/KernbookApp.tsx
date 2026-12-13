@@ -589,6 +589,9 @@ function KernbookShell() {
   const isNotebook = view === "notebook";
   const showInspector = isNotebook && rightOpen;
   // Nothing to browse or run yet: the file list and the status bar would only be noise.
+  // The first-launch screen stands alone: no file list and no search, the palette stays on its shortcut.
+  const focusView = view === "onboarding";
+  const sidebarOpen = leftOpen && !focusView;
   const emptyShell = status !== null && !status.workspace_dir && !doc;
   const workspaceName = basename(status?.workspace_dir ?? "") || "Workspace";
   const rustc = status?.rustc_version?.split(" ").slice(0, 2).join(" ") ?? "rustc not found";
@@ -614,7 +617,7 @@ function KernbookShell() {
       >
         {/* 142px = the 230px sidebar minus the 88px left padding, so the toggle ends on the sidebar edge;
            with the sidebar hidden it sits next to the logo. */}
-        <div className={`flex shrink-0 items-center ${leftOpen ? "w-[142px] justify-between" : "gap-3"}`}>
+        <div className={`flex shrink-0 items-center ${sidebarOpen ? "w-[142px] justify-between" : "gap-3"}`}>
           <Button
             variant="ghost"
             onClick={() => setRoute("welcome")}
@@ -626,19 +629,22 @@ function KernbookShell() {
             </span>
           </Button>
 
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => setLeftOpen((v) => !v)}
-            aria-label="Toggle workspace sidebar"
-            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
-          >
-            <PanelLeft className="w-4 h-4" />
-          </Button>
+          {!focusView && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setLeftOpen((v) => !v)}
+              aria-label="Toggle workspace sidebar"
+              className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
+            >
+              <PanelLeft className="w-4 h-4" />
+            </Button>
+          )}
         </div>
 
         {/* The empty middle stays a drag region; below lg the search moves to the right-hand icons. */}
         <div data-tauri-drag-region className="flex min-w-0 flex-1 justify-center">
+          {!focusView && (
           <Button
             variant="outline"
             onClick={() => setPaletteOpen(true)}
@@ -650,18 +656,21 @@ function KernbookShell() {
             </span>
             <Kbd>{shortcutLabel("palette")}</Kbd>
           </Button>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => setPaletteOpen(true)}
-            aria-label="Search notebooks or commands"
-            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface lg:hidden"
-          >
-            <Search className="w-4 h-4" />
-          </Button>
+          {!focusView && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Search notebooks or commands"
+              className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface lg:hidden"
+            >
+              <Search className="w-4 h-4" />
+            </Button>
+          )}
           {isNotebook && (
             <>
           <Badge
@@ -763,7 +772,7 @@ function KernbookShell() {
 
       {/* 2. Studio 3-Column Body */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {leftOpen && (
+        {sidebarOpen && (
           <aside className="w-[230px] shrink-0 bg-surface-panel border-r border-divider flex flex-col justify-between select-none">
             {!emptyShell && (
               <div className="p-3 flex flex-col gap-4 min-h-0 overflow-y-auto">
