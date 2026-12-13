@@ -1360,7 +1360,41 @@ mod tests {
             })
             .collect();
         languages.sort_unstable();
+        languages.dedup();
         assert_eq!(languages, ["python", "rust", "sql"]);
+    }
+
+    #[test]
+    fn starter_sql_cells_build_a_table_and_query_it() -> Result<(), Box<dyn std::error::Error>> {
+        let doc = parse_markdown_notebook("welcome.md", STARTER_NOTEBOOK);
+        let engine = SqlEngine::default();
+        let mut tables = Vec::new();
+        tokio::runtime::Builder::new_current_thread()
+            .build()?
+            .block_on(async {
+                for cell in &doc.cells {
+                    let Cell::Code {
+                        language, source, ..
+                    } = cell
+                    else {
+                        continue;
+                    };
+                    if language != "sql" {
+                        continue;
+                    }
+                    let mut events = Vec::new();
+                    engine.execute(source, |e| events.push(e)).await?;
+                    tables.extend(events.into_iter().filter_map(|e| match e {
+                        ExecutionEvent::Table { rows, .. } => Some(Ok(rows.len())),
+                        ExecutionEvent::Error { evalue, .. } => Some(Err(evalue)),
+                        _ => None,
+                    }));
+                }
+                Ok::<_, kernbook_runtime::Error>(())
+            })?;
+        // Row counts of each result: the greeting, the empty CREATE, the INSERT count, then one total per item.
+        assert_eq!(tables, [Ok(1), Ok(0), Ok(1), Ok(3)]);
+        Ok(())
     }
 
     #[test]
