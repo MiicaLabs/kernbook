@@ -125,6 +125,8 @@ export const mockTransport: KernbookTransport = {
     void (mockWorkspaces = mockWorkspaces.filter((w) => w.path !== path)),
   getOnboardingCompleted: async () => mockOnboarded,
   setOnboardingCompleted: async () => void (mockOnboarded = true),
+  getDefaultFolder: async () => "/Users/demo/Documents/Kernbook",
+  chooseDefaultFolder: async () => null,
   getRuntimeStatus: async () => ({
     workspace_dir: "/Users/demo/notebooks",
     rustc_version: "rustc (mock)",

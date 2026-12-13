@@ -177,6 +177,10 @@ export interface KernbookTransport {
   /** Whether the first-launch screen is done with; true for an install that predates it. */
   getOnboardingCompleted(): Promise<boolean>;
   setOnboardingCompleted(): Promise<void>;
+  /** The folder where Save opens for a new notebook: the user's choice, else `~/Documents/Kernbook`. */
+  getDefaultFolder(): Promise<string>;
+  /** Asks for a folder and keeps it as the default; null when the user cancels. */
+  chooseDefaultFolder(): Promise<string | null>;
   getRuntimeStatus(): Promise<RuntimeStatusSummary>;
   /** Returns the bytes freed. */
   cleanCargoCache(): Promise<number>;

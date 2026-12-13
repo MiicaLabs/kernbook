@@ -89,6 +89,8 @@ pub fn run() {
             commands::cmd_remove_recent_workspace,
             commands::cmd_get_onboarding_completed,
             commands::cmd_set_onboarding_completed,
+            commands::cmd_get_default_folder,
+            commands::cmd_set_default_folder,
             commands::cmd_remove_recent_notebook,
             commands::cmd_clear_cell_output,
             commands::cmd_restore_session,

@@ -260,6 +260,12 @@ function KernbookShell() {
   // Nothing is drawn until the host has answered: the notebook left open at the last quit is reopened, and a
   // first launch with no folder goes to the setup screen, without either flashing the wrong screen first.
   const [booted, setBooted] = useState(false);
+  const [defaultFolder, setDefaultFolder] = useState("");
+  useEffect(() => {
+    transport.getDefaultFolder().then(setDefaultFolder, () => {});
+  }, [transport]);
+  const chooseDefaultFolder = () =>
+    guard(transport.chooseDefaultFolder().then((dir) => dir && setDefaultFolder(dir)));
   useEffect(() => {
     const answer = <T,>(task: Promise<T>) => task.then((value) => value, () => undefined);
     void Promise.all([
@@ -905,6 +911,8 @@ function KernbookShell() {
               onUpdate={updatePrefs}
               trusted={trusted}
               onToggleTrust={(next) => void handleToggleTrust(next)}
+              defaultFolder={defaultFolder}
+              onChooseFolder={() => void chooseDefaultFolder()}
             />
           )}
           {view === "onboarding" && (

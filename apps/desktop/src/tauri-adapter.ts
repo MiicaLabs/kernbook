@@ -41,8 +41,9 @@ export const tauriTransport: KernbookTransport = {
   loadNotebook,
   saveNotebook: async (doc) => void (await invoke<string>("cmd_save_notebook", { doc })),
   saveNotebookAs: async (doc) => {
+    const folder = await invoke<string>("cmd_get_default_folder", { create: true });
     const picked = await save({
-      defaultPath: "untitled.md",
+      defaultPath: `${folder}/untitled.md`,
       filters: [{ name: "Notebooks", extensions: ["md"] }],
     });
     // The backend adds `.md` to a name typed without an extension and returns the path it wrote.
@@ -64,6 +65,16 @@ export const tauriTransport: KernbookTransport = {
   removeRecentWorkspace: (path) => invoke("cmd_remove_recent_workspace", { path }),
   getOnboardingCompleted: () => invoke<boolean>("cmd_get_onboarding_completed"),
   setOnboardingCompleted: () => invoke("cmd_set_onboarding_completed"),
+  getDefaultFolder: () => invoke<string>("cmd_get_default_folder"),
+  chooseDefaultFolder: async () => {
+    const path = await open({
+      directory: true,
+      defaultPath: await invoke<string>("cmd_get_default_folder", { create: true }),
+    });
+    if (typeof path !== "string") return null;
+    await invoke("cmd_set_default_folder", { path });
+    return path;
+  },
   getRuntimeStatus: () => invoke<RuntimeStatusSummary>("cmd_get_runtime_status"),
   cleanCargoCache: () => invoke<number>("cmd_clean_cargo_cache"),
   listSecrets: () => invoke<SecretMeta[]>("cmd_list_secrets"),

@@ -681,6 +681,41 @@ pub async fn cmd_set_onboarding_completed(state: State<'_, AppState>) -> Result<
     state.db.set_onboarding_completed().await
 }
 
+const DEFAULT_FOLDER_KEY: &str = "default_folder";
+
+/// The folder new notebooks are saved into: the user's choice, else `~/Documents/Kernbook`.
+fn default_folder(stored: Option<String>, home: &std::ffi::OsStr) -> PathBuf {
+    stored.filter(|path| !path.is_empty()).map_or_else(
+        || PathBuf::from(home).join("Documents").join("Kernbook"),
+        PathBuf::from,
+    )
+}
+
+/// With `create`, the folder is made when missing so the save dialog can open in it.
+#[tauri::command]
+pub async fn cmd_get_default_folder(
+    state: State<'_, AppState>,
+    create: Option<bool>,
+) -> Result<String, String> {
+    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
+    let dir = default_folder(state.db.get_setting(DEFAULT_FOLDER_KEY).await?, &home);
+    if create == Some(true) {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    }
+    Ok(dir.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub async fn cmd_set_default_folder(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<(), String> {
+    if !Path::new(&path).is_dir() {
+        return Err(format!("{path} is not a folder"));
+    }
+    state.db.set_setting(DEFAULT_FOLDER_KEY, &path).await
+}
+
 /// Shows the workspace folder in Finder. Only lists it: nothing in the folder is run, so Restricted Mode allows it.
 #[tauri::command]
 pub async fn cmd_open_workspace_folder(state: State<'_, AppState>) -> Result<(), String> {
@@ -1262,6 +1297,23 @@ pub async fn cmd_create_starter_workspace(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_folder_is_the_choice_or_documents_kernbook() {
+        let home = std::ffi::OsStr::new("/Users/me");
+        assert_eq!(
+            default_folder(None, home),
+            PathBuf::from("/Users/me/Documents/Kernbook")
+        );
+        assert_eq!(
+            default_folder(Some(String::new()), home),
+            PathBuf::from("/Users/me/Documents/Kernbook")
+        );
+        assert_eq!(
+            default_folder(Some("/work/notes".into()), home),
+            PathBuf::from("/work/notes")
+        );
+    }
 
     #[test]
     fn starter_is_created_once_and_never_overwritten() -> std::io::Result<()> {
