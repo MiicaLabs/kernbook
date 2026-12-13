@@ -103,4 +103,4 @@ Only a plain ⌘ chord (with ⇧ where listed) triggers a shortcut; ⌃ and ⌥ 
 
 ## Contributing and licence
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). kernbook is dual-licensed under `MIT OR Apache-2.0`: [MIT](LICENCE-MIT) or [Apache 2.0](LICENCE-APACHE), at your option.
+See [CONTRIBUTING.md](CONTRIBUTING.md). kernbook is dual-licensed under `MIT OR Apache-2.0`: [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at your option.
