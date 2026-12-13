@@ -1280,15 +1280,29 @@ fn ensure_starter(dir: &Path) -> std::io::Result<(PathBuf, bool)> {
     Ok((file, existed))
 }
 
-/// Opens `~/Documents/Kernbook/welcome.md`, creating it when missing. The folder is trusted only when `trust`
+/// `welcome.md` lives in the folder new notebooks are saved into (Settings → Storage).
+async fn starter_dir(state: &AppState) -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
+    Ok(default_folder(
+        state.db.get_setting(DEFAULT_FOLDER_KEY).await?,
+        &home,
+    ))
+}
+
+/// Whether `welcome.md` is already there, so Home can offer to open it or to create it.
+#[tauri::command]
+pub async fn cmd_starter_exists(state: State<'_, AppState>) -> Result<bool, String> {
+    Ok(starter_dir(&state).await?.join("welcome.md").is_file())
+}
+
+/// Opens `welcome.md` in the default folder, creating it when missing. The folder is trusted only when `trust`
 /// is set and this call created it: a folder that was already there stays in Restricted Mode.
 #[tauri::command]
 pub async fn cmd_create_starter_workspace(
     state: State<'_, AppState>,
     trust: bool,
 ) -> Result<OpenedNotebook, String> {
-    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
-    let dir = PathBuf::from(home).join("Documents").join("Kernbook");
+    let dir = starter_dir(&state).await?;
     let (file, existed) = ensure_starter(&dir).map_err(|e| e.to_string())?;
     let opened = cmd_load_notebook(state.clone(), file.to_string_lossy().into_owned()).await?;
     if trust && !existed {

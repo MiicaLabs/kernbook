@@ -45,6 +45,7 @@ let mockWorkspaces: RecentWorkspace[] = [
 let mockOnboarded = true;
 let mockKernel: string | null = null;
 let mockTrusted = false;
+let mockStarter = false;
 let mockSql = false;
 let mockPrefs: AppPreferences = {
   dark: false,
@@ -214,8 +215,10 @@ export const mockTransport: KernbookTransport = {
   resetSql: async () => void (mockSql = false),
   stopKernel: async () => void (mockKernel = null),
   setWorkspaceTrust: async (trusted) => (mockTrusted = trusted),
+  starterExists: async () => mockStarter,
   createStarterWorkspace: async (trust) => {
     mockTrusted = trust;
+    mockStarter = true;
     return {
       ...OPENED_DOC,
       path: "/Users/demo/Documents/Kernbook/welcome.md",

@@ -220,8 +220,10 @@ export interface KernbookTransport {
   stopKernel(): Promise<void>;
   /** Trusts or distrusts the current workspace folder for good; rejects when no folder is open. */
   setWorkspaceTrust(trusted: boolean, confirmBroad?: boolean): Promise<boolean>;
+  /** Whether `welcome.md` already exists in the default folder (Settings → Storage). */
+  starterExists(): Promise<boolean>;
   /**
-   * Opens `welcome.md` in `~/Documents/Kernbook`, creating it when missing. With `trust`, the folder is trusted
+   * Opens `welcome.md` in the default folder (Settings → Storage), creating it when missing. With `trust`, the folder is trusted
    * only if this call created it; a folder that already existed stays in Restricted Mode.
    */
   createStarterWorkspace(trust: boolean): Promise<OpenedNotebook>;

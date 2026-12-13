@@ -51,6 +51,7 @@ Start each scenario from a blank state (see Setup), except where it says otherwi
 | ONB-10 Update | Start from a profile with a remembered folder or recent notebooks but no onboarding flag (a build from before this feature). | No setup screen; Home or the reopened notebook shows. |
 | ONB-11 Reopen | Press `⌘P` and run "Show Welcome Setup". | The setup screen shows. Quit and relaunch: it does not come back by itself. |
 | ONB-12 Home | Relaunch with no notebook open. | "Pick up where you left off": recent workspaces on the left, quick actions (New Notebook, Open Notebook…, Open Starter Notebook) with their shortcuts on the right, and a hint for `⌘P`. |
+| ONB-12a Home, no starter | Delete `welcome.md` from the default folder (Settings → Storage), relaunch with no notebook open. | The quick action reads "Create Starter Notebook". Clicking it writes `welcome.md` there and opens it; the folder stays Restricted unless it is already Trusted. |
 | ONB-13 Environment notice | Break a Rust check (for example hide `rustc` from `PATH`), relaunch. | An amber notice with `Check Environment` appears on Home, and nowhere when every check passes. |
 | ONB-14 Reduced motion | Repeat ONB-1 and ONB-12 with the OS "Reduce motion" setting, then with the in-app setting. | The reveal and the row transitions are instant. |
 | ONB-15 Themes and width | Repeat ONB-1 and ONB-12 in light and dark, at 1280px and at 900px. | No overlap in the titlebar, no horizontal scroll, the cards stack at narrow width. |
