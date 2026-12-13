@@ -112,6 +112,9 @@ pub struct DoctorCheck {
     /// The language this check belongs to (`python`, `rust`), which groups checks and scopes Configure.
     #[serde(default)]
     pub language: Option<String>,
+    /// Short name of the check that must be fixed first (for example `rustc`); Configure waits for it.
+    #[serde(default)]
+    pub requires: Option<String>,
     pub remediation_cmd: Option<String>,
     /// Auto-Configure step ids (see `kernbook_runtime::setup`) that repair this check, in run order.
     #[serde(default)]

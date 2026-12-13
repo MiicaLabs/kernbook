@@ -21,6 +21,7 @@ pub async fn run_environment_checks(managed_kernels: Option<PathBuf>) -> Vec<Doc
             badge: "Verified".into(),
             severity: CheckSeverity::Ok,
             language: Some("rust".into()),
+            requires: None,
             remediation_cmd: None,
             fix_steps: Vec::new(),
         }),
@@ -31,6 +32,7 @@ pub async fn run_environment_checks(managed_kernels: Option<PathBuf>) -> Vec<Doc
             badge: "Missing".into(),
             severity: CheckSeverity::Error,
             language: Some("rust".into()),
+            requires: None,
             remediation_cmd: Some(
                 "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh".into(),
             ),
@@ -66,6 +68,7 @@ pub async fn run_environment_checks(managed_kernels: Option<PathBuf>) -> Vec<Doc
             CheckSeverity::Error
         },
         language: Some("rust".into()),
+        requires: None,
         remediation_cmd: (!has_clt).then(|| "xcode-select --install".into()),
         fix_steps: if has_clt {
             vec![]
@@ -110,6 +113,7 @@ fn python_check(kernel: Option<String>) -> DoctorCheck {
             CheckSeverity::Error
         },
         language: Some("python".into()),
+        requires: None,
         remediation_cmd: (!ready).then(|| {
             "python3 -m pip install --user ipykernel && python3 -m ipykernel install --user".into()
         }),
@@ -125,7 +129,7 @@ fn python_check(kernel: Option<String>) -> DoctorCheck {
     }
 }
 
-/// The rust-src component comes with `rustup`; without `rustc` the Rust toolchain install brings it along.
+/// The rust-src component is added by `rustup`, so it waits for `rustc`.
 fn rust_src_check(installed: bool, has_rustc: bool) -> DoctorCheck {
     DoctorCheck {
         id: "rust-src".into(),
@@ -138,11 +142,12 @@ fn rust_src_check(installed: bool, has_rustc: bool) -> DoctorCheck {
             CheckSeverity::Warning
         },
         language: Some("rust".into()),
+        requires: (!installed && !has_rustc).then(|| "rustc".into()),
         remediation_cmd: (!installed).then(|| "rustup component add rust-src".into()),
-        fix_steps: match (installed, has_rustc) {
-            (true, _) => vec![],
-            (false, true) => vec!["rust-src".into()],
-            (false, false) => vec!["rustup-install".into()],
+        fix_steps: if installed {
+            vec![]
+        } else {
+            vec!["rust-src".into()]
         },
     }
 }
@@ -166,13 +171,13 @@ fn registered_binary(kernel_dirs: &[PathBuf]) -> Option<PathBuf> {
 }
 
 /// Ready: kernelspec points at a working binary. Not Registered: binary only. Missing: neither.
-/// Without `rustc`, installing the kernel starts with the Rust toolchain.
+/// Building or registering the kernel needs `rustc` first.
 fn evcxr_check(
     registered: Option<PathBuf>,
     binary: Option<PathBuf>,
     has_rustc: bool,
 ) -> DoctorCheck {
-    let (detail, badge, severity, remediation_cmd, mut fix_steps) = match (registered, binary) {
+    let (detail, badge, severity, remediation_cmd, fix_steps) = match (registered, binary) {
         (Some(path), _) => (
             format!("Rust ZeroMQ kernel registered • {}", path.display()),
             "Ready",
@@ -195,9 +200,6 @@ fn evcxr_check(
             vec!["evcxr-install".into(), "evcxr-register".into()],
         ),
     };
-    if !has_rustc && !fix_steps.is_empty() {
-        fix_steps.insert(0, "rustup-install".into());
-    }
     DoctorCheck {
         id: "evcxr".into(),
         title: "evcxr_jupyter".into(),
@@ -205,6 +207,8 @@ fn evcxr_check(
         badge: badge.into(),
         severity,
         language: Some("rust".into()),
+        requires: (!has_rustc && fix_steps.iter().any(|s| s == "evcxr-install"))
+            .then(|| "rustc".into()),
         remediation_cmd,
         fix_steps,
     }
@@ -237,18 +241,22 @@ mod tests {
     }
 
     #[test]
-    fn without_rustc_the_toolchain_install_comes_first() {
+    fn without_rustc_item_fixes_wait_for_it() {
         let missing = evcxr_check(None, None, false);
-        assert_eq!(
-            missing.fix_steps,
-            ["rustup-install", "evcxr-install", "evcxr-register"]
-        );
+        assert_eq!(missing.fix_steps, ["evcxr-install", "evcxr-register"]);
+        assert_eq!(missing.requires.as_deref(), Some("rustc"));
+        assert_eq!(evcxr_check(None, None, true).requires, None);
+        // Registering an installed binary needs no compiler.
+        let bin = Some(PathBuf::from("/x/evcxr_jupyter"));
+        assert_eq!(evcxr_check(None, bin, false).requires, None);
         // A ready kernel has nothing to fix, whatever the toolchain.
         let bin = || Some(PathBuf::from("/x/evcxr_jupyter"));
         assert!(evcxr_check(bin(), bin(), false).fix_steps.is_empty());
 
-        assert_eq!(rust_src_check(false, false).fix_steps, ["rustup-install"]);
-        assert_eq!(rust_src_check(false, true).fix_steps, ["rust-src"]);
+        let blocked = rust_src_check(false, false);
+        assert_eq!(blocked.fix_steps, ["rust-src"]);
+        assert_eq!(blocked.requires.as_deref(), Some("rustc"));
+        assert_eq!(rust_src_check(false, true).requires, None);
         assert!(rust_src_check(true, true).fix_steps.is_empty());
     }
 
