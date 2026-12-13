@@ -54,6 +54,32 @@ let mockPrefs: AppPreferences = {
   showCounters: true,
 };
 
+// The demo's Python starts unconfigured so Configure has something to do; finishing its steps makes it ready.
+let mockPythonReady = false;
+let mockSetupCancelled = false;
+const MOCK_LOG_DELAY_MS = 120;
+const MOCK_STEP_LOG: Record<string, string[]> = {
+  "xcode-clt": ["Opening Apple's installer…", "Waiting for the installation to finish…", "The Command Line Tools are installed."],
+  "rustup-install": [
+    "Downloading https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-apple-darwin/rustup-init",
+    "  18.2 of 18.2 MB",
+    "SHA-256 verified: 63752a19…",
+    "Running rustup-init for the current user.",
+    "info: installing component 'rust-src'",
+  ],
+  "rust-src": ["info: component 'rust-src' is up to date"],
+  "evcxr-install": ["    Updating crates.io index", "   Compiling evcxr_jupyter v0.23.0", "    Finished `release` profile"],
+  "evcxr-register": ["Registered the rust kernel in the app's kernels folder"],
+  "uv-install": [
+    "Downloading https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-apple-darwin.tar.gz",
+    "  18.4 of 18.4 MB",
+    "SHA-256 verified: fd5de59c…",
+    "uv 0.13.15 installed",
+  ],
+  "python-env": ["Creating the Python environment", "Using CPython 3.13", "Installing ipykernel"],
+  "python-register": ["Registered the python3 kernel in the app's kernels folder"],
+};
+
 export const mockTransport: KernbookTransport = {
   discoverKernels: async () => [
     {
@@ -76,6 +102,7 @@ export const mockTransport: KernbookTransport = {
       detail: "/Users/macbook/.rustup/toolchains/stable-aarch64-apple-darwin",
       badge: "Verified",
       severity: "ok",
+      language: "rust",
     },
     {
       id: "rust-src",
@@ -83,6 +110,7 @@ export const mockTransport: KernbookTransport = {
       detail: "Required for EvCxR & completions",
       badge: "Installed",
       severity: "ok",
+      language: "rust",
     },
     {
       id: "evcxr",
@@ -90,6 +118,7 @@ export const mockTransport: KernbookTransport = {
       detail: "ZeroMQ handshake 34 ms",
       badge: "Ready",
       severity: "ok",
+      language: "rust",
     },
     {
       id: "xcode-clt",
@@ -97,15 +126,27 @@ export const mockTransport: KernbookTransport = {
       detail: "Apple clang linker ready",
       badge: "Verified",
       severity: "ok",
+      language: "rust",
     },
-    {
-      id: "uv-venv",
-      title: "Python uv virtual environment",
-      detail: "No local .venv found in rust-experiments",
-      badge: "Optional Warning",
-      severity: "warning",
-      remediation_cmd: "uv venv",
-    },
+    mockPythonReady
+      ? {
+          id: "python",
+          title: "Python kernel",
+          detail: "Python 3 • Jupyter kernel found",
+          badge: "Ready",
+          severity: "ok",
+          language: "python",
+        }
+      : {
+          id: "python",
+          title: "Python kernel",
+          detail: "No Python kernel (ipykernel) found",
+          badge: "Missing",
+          severity: "error",
+          language: "python",
+          remediation_cmd: "python3 -m pip install --user ipykernel && python3 -m ipykernel install --user",
+          fix_steps: ["uv-install", "python-env", "python-register"],
+        },
   ],
   listWorkspaceFiles: async () => [{ name: "http-latency.md", path: MOCK_DOC.path, kind: "md" }],
   onWorkspaceFilesChanged: () => () => {},
@@ -230,15 +271,26 @@ export const mockTransport: KernbookTransport = {
   setCloseHandler: () => {},
   quitApp: async () => {},
   autoConfigure: async (steps, onEvent) => {
+    mockSetupCancelled = false;
     for (const step of steps) {
       onEvent({ type: "step_started", step });
-      await new Promise((r) => setTimeout(r, 200));
-      onEvent({ type: "output", step, stream: "stdout", text: `${step}: done (mock)` });
+      for (const text of MOCK_STEP_LOG[step] ?? [`${step}: done`]) {
+        await new Promise((r) => setTimeout(r, MOCK_LOG_DELAY_MS));
+        if (mockSetupCancelled) {
+          onEvent({ type: "step_finished", step, ok: false });
+          onEvent({ type: "done", ok: false, cancelled: true });
+          return;
+        }
+        onEvent({ type: "output", step, stream: "stdout", text });
+      }
+      if (step === "python-register") mockPythonReady = true;
       onEvent({ type: "step_finished", step, ok: true });
     }
     onEvent({ type: "done", ok: true, cancelled: false });
   },
-  cancelAutoConfigure: async () => {},
+  cancelAutoConfigure: async () => {
+    mockSetupCancelled = true;
+  },
 };
 
 const TransportContext = createContext<KernbookTransport>(mockTransport);
