@@ -1268,7 +1268,7 @@ pub async fn cmd_trust_workspace(
     Ok(trusted)
 }
 
-const STARTER_NOTEBOOK: &str = "# Welcome to kernbook\n\nA notebook is a plain Markdown file. Each code cell runs in the language of its fence, and one file can mix them.\n\n```python\nprint(\"Hello from Python\")\n```\n\n```rust\nprintln!(\"Hello from Rust\");\n```\n\n```sql\nSELECT 'Hello from SQL' AS greeting;\n```\n";
+const STARTER_NOTEBOOK: &str = include_str!("welcome.md");
 
 /// Writes `welcome.md` in `dir` unless it already exists; returns its path and whether `dir` existed before.
 fn ensure_starter(dir: &Path) -> std::io::Result<(PathBuf, bool)> {
@@ -1346,6 +1346,21 @@ mod tests {
         assert!(existed);
         assert_eq!(std::fs::read_to_string(&file)?, "mine");
         Ok(())
+    }
+
+    #[test]
+    fn starter_guide_has_a_runnable_cell_per_language() {
+        let doc = parse_markdown_notebook("welcome.md", STARTER_NOTEBOOK);
+        let mut languages: Vec<_> = doc
+            .cells
+            .iter()
+            .filter_map(|cell| match cell {
+                Cell::Code { language, .. } => Some(language.as_str()),
+                _ => None,
+            })
+            .collect();
+        languages.sort_unstable();
+        assert_eq!(languages, ["python", "rust", "sql"]);
     }
 
     #[test]
