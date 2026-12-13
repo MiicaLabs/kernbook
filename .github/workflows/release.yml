@@ -36,22 +36,54 @@ jobs:
       - name: Fetch and merge the bundled uv and evcxr_jupyter sidecars
         run: scripts/fetch-sidecars.sh universal-apple-darwin
 
-      - name: Build, sign & notarize Universal macOS bundle
-        uses: tauri-apps/tauri-action@v0
+      # Without the Apple secrets the build is signed ad hoc ("-"): enough for Apple silicon to run it, but
+      # Gatekeeper still asks the user to approve it. With the secrets it is signed and notarized. The Apple
+      # variables are only exported when set, so tauri-action never sees an empty certificate.
+      - name: Select the signing mode
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$APPLE_CERTIFICATE" ]; then
+            for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+              printf '%s<<EOF_SECRET\n%s\nEOF_SECRET\n' "$name" "${!name}" >> "$GITHUB_ENV"
+            done
+            echo "RELEASE_BODY=See CHANGELOG.md for release notes. Built as a Universal macOS binary (Apple Silicon + Intel), signed and notarized." >> "$GITHUB_ENV"
+          else
+            {
+              echo "APPLE_SIGNING_IDENTITY=-"
+              echo "RELEASE_BODY<<EOF_BODY"
+              echo "See CHANGELOG.md for release notes. Built as a Universal macOS binary (Apple Silicon + Intel)."
+              echo
+              echo "**This build is not signed or notarized**, so macOS Gatekeeper blocks the first launch. To open it on macOS 15 or later:"
+              echo
+              echo "1. Drag kernbook to Applications and try to open it once."
+              echo "2. Open System Settings, then Privacy & Security, scroll down and click **Open Anyway** next to kernbook."
+              echo
+              echo "Or remove the quarantine flag from a terminal:"
+              echo
+              echo '```sh'
+              echo "xattr -dr com.apple.quarantine /Applications/kernbook.app"
+              echo '```'
+              echo "EOF_BODY"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Build, sign & notarize Universal macOS bundle
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
           releaseName: "kernbook v__VERSION__"
-          releaseBody: "See CHANGELOG.md for release notes. Built as a Universal macOS binary (Apple Silicon + Intel)."
+          releaseBody: ${{ env.RELEASE_BODY }}
           releaseDraft: true
-          prerelease: false
+          # A tag with a suffix (v0.1.0-beta.1, v1.0.0-rc.1) is published as a pre-release, so it never becomes Latest.
+          prerelease: ${{ contains(github.ref_name, '-') }}
           args: --target universal-apple-darwin --bundles dmg,app
 
       - name: Generate CycloneDX SBOM
