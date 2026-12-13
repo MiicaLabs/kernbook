@@ -62,7 +62,7 @@ export const resetMockSetup = () => Object.assign(mockReady, { python: false, ru
 let mockSetupCancelled = false;
 const MOCK_LOG_DELAY_MS = 120;
 /** Verified downloads of the demo run, with the size the real host would read from Content-Length. */
-const MOCK_DOWNLOAD_BYTES: Record<string, number> = { "rustup-install": 19_100_000, "uv-install": 19_300_000 };
+const MOCK_DOWNLOAD_BYTES: Record<string, number> = { "rustup-install": 19_100_000 };
 const MOCK_DOWNLOAD_PARTS = 8;
 const MOCK_DOWNLOAD_DELAY_MS = 250;
 const MOCK_STEP_LOG: Record<string, string[]> = {
@@ -75,14 +75,7 @@ const MOCK_STEP_LOG: Record<string, string[]> = {
     "info: installing component 'rust-src'",
   ],
   "rust-src": ["info: component 'rust-src' is up to date"],
-  "evcxr-install": ["    Updating crates.io index", "   Compiling evcxr_jupyter v0.23.0", "    Finished `release` profile"],
   "evcxr-register": ["Registered the rust kernel in the app's kernels folder"],
-  "uv-install": [
-    "Downloading https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-apple-darwin.tar.gz",
-    "  18.4 of 18.4 MB",
-    "SHA-256 verified: fd5de59c…",
-    "uv 0.13.15 installed",
-  ],
   "python-env": ["Creating the Python environment", "Using CPython 3.13", "Installing ipykernel"],
   "python-register": ["Registered the python3 kernel in the app's kernels folder"],
 };
@@ -162,13 +155,12 @@ export const mockTransport: KernbookTransport = {
       : {
           id: "evcxr",
           title: "evcxr_jupyter",
-          detail: "Rust Jupyter kernel not installed",
-          badge: "Missing",
-          severity: "error",
+          detail: "Bundled with the app, no Rust kernelspec registered",
+          badge: "Not Registered",
+          severity: "warning",
           language: "rust",
-          requires: mockReady.rustc ? null : "rustc",
-          remediation_cmd: "cargo install --locked evcxr_jupyter && evcxr_jupyter --install",
-          fix_steps: ["evcxr-install", "evcxr-register"],
+          remediation_cmd: "evcxr_jupyter --install",
+          fix_steps: ["evcxr-register"],
         },
     {
       id: "xcode-clt",
@@ -195,7 +187,7 @@ export const mockTransport: KernbookTransport = {
           severity: "error",
           language: "python",
           remediation_cmd: "python3 -m pip install --user ipykernel && python3 -m ipykernel install --user",
-          fix_steps: ["uv-install", "python-env", "python-register"],
+          fix_steps: ["python-env", "python-register"],
         },
   ],
   listWorkspaceFiles: async () => [{ name: "http-latency.md", path: MOCK_DOC.path, kind: "md" }],

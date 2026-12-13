@@ -257,7 +257,7 @@ export interface KernbookTransport {
   setCloseHandler(handler: (() => void) | null): void;
   quitApp(): Promise<void>;
 
-  // Auto-Configure: runs the whitelisted setup steps (`rust-src`, `evcxr-install`, `evcxr-register`, `xcode-clt`)
+  // Auto-Configure: runs the whitelisted setup steps (`rust-src`, `evcxr-register`, `xcode-clt`)
   autoConfigure(steps: string[], onEvent: (event: SetupEvent) => void): Promise<void>;
   cancelAutoConfigure(): Promise<void>;
 }

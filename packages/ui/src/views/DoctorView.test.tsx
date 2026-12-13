@@ -24,7 +24,7 @@ const python: DoctorCheck = {
   severity: "error",
   language: "python",
   remediation_cmd: "python3 -m pip install --user ipykernel",
-  fix_steps: ["uv-install", "python-env", "python-register"],
+  fix_steps: ["python-env", "python-register"],
 };
 const missing: DoctorCheck = {
   language: "rust",
@@ -54,12 +54,10 @@ const running = (over: Partial<SetupRun> = {}): SetupRun => ({
   running: true,
   language: "python",
   steps: [
-    step("uv-install", "ok", "python"),
     step("python-env", "running", "python"),
     step("python-register", "pending", "python"),
   ],
   logs: [
-    { step: "uv-install", stream: "stdout", text: "SHA-256 verified: abc" },
     { step: "python-env", stream: "stderr", text: "Using CPython 3.13" },
   ],
   ...over,
@@ -84,7 +82,7 @@ describe("DoctorView Configure", () => {
     expect(start).toHaveBeenLastCalledWith([{ owner: "rustc", steps: ["rustup-install"] }]);
     fireEvent.click(screen.getByRole("button", { name: "Configure Python kernel" }));
     expect(start).toHaveBeenLastCalledWith([
-      { owner: "python", steps: ["uv-install", "python-env", "python-register"] },
+      { owner: "python", steps: ["python-env", "python-register"] },
     ]);
     expect(start).toHaveBeenCalledTimes(2);
     // Manual fix stays available next to Configure on every check that has a command.
@@ -123,8 +121,8 @@ describe("DoctorView Configure", () => {
     expect(drawers).toHaveLength(1);
     const row = drawers[0].parentElement as HTMLElement;
     expect(within(row).getByText("Python kernel")).toBeTruthy();
-    expect(within(drawers[0]).getByText("Step 2 of 3")).toBeTruthy();
-    expect(within(drawers[0]).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(drawers[0]).getByText("Step 1 of 2")).toBeTruthy();
+    expect(within(drawers[0]).getAllByRole("listitem")).toHaveLength(2);
     expect(within(drawers[0]).getByText("Using CPython 3.13", { selector: "p" })).toBeTruthy();
     // One run at a time: every Configure waits for this one.
     for (const name of ["Configure rustc not found", "Configure Python kernel"]) {
@@ -135,17 +133,17 @@ describe("DoctorView Configure", () => {
   });
 
   it("shows each item's own steps and log under its own row", () => {
-    const rustChecks = [missing, rustSrc, { ...missing, id: "evcxr", title: "evcxr_jupyter", fix_steps: ["evcxr-install"] }];
+    const rustChecks = [missing, rustSrc, { ...missing, id: "evcxr", title: "evcxr_jupyter", fix_steps: ["evcxr-register"] }];
     const run = running({
       language: "rust",
       steps: [
         step("rustup-install", "ok", "rustc"),
         step("rust-src", "ok", "rust-src"),
-        step("evcxr-install", "running", "evcxr"),
+        step("evcxr-register", "running", "evcxr"),
       ],
       logs: [
         { step: "rustup-install", stream: "stdout", text: "installed the toolchain" },
-        { step: "evcxr-install", stream: "stdout", text: "Compiling evcxr_jupyter" },
+        { step: "evcxr-register", stream: "stdout", text: "Registering evcxr_jupyter" },
       ],
     });
     render(
@@ -160,9 +158,9 @@ describe("DoctorView Configure", () => {
     expect(within(own("rustc not found")).getAllByRole("listitem")).toHaveLength(1);
     expect(within(own("rustc not found")).getByText("Install the Rust toolchain")).toBeTruthy();
     expect(within(own("rust-src component")).getByText("Add rust-src")).toBeTruthy();
-    expect(within(own("evcxr_jupyter")).getByText("Build the Rust kernel")).toBeTruthy();
-    expect(within(own("evcxr_jupyter")).getByText("Compiling evcxr_jupyter")).toBeTruthy();
-    expect(within(own("rustc not found")).queryByText("Compiling evcxr_jupyter")).toBeNull();
+    expect(within(own("evcxr_jupyter")).getByText("Register the Rust kernel")).toBeTruthy();
+    expect(within(own("evcxr_jupyter")).getByText("Registering evcxr_jupyter")).toBeTruthy();
+    expect(within(own("rustc not found")).queryByText("Registering evcxr_jupyter")).toBeNull();
   });
 
   it("keeps the drawer open on a failed or cancelled run, and closes it on success", () => {
@@ -170,14 +168,14 @@ describe("DoctorView Configure", () => {
       <DoctorView checks={checks} loading={false} onRerun={() => {}} setup={{ run, start: vi.fn(), cancel: vi.fn() }} />
     );
     const stopped = { running: false };
-    const failed = [step("uv-install", "ok", "python"), step("python-env", "failed", "python")];
+    const failed = [step("python-env", "ok", "python"), step("python-register", "failed", "python")];
     const { rerender } = render(view(running({ ...stopped, steps: failed, outcome: "failed" })));
     expect(screen.getByText("Stopped on an error")).toBeTruthy();
     rerender(view(running({ ...stopped, steps: failed, outcome: "cancelled" })));
     expect(screen.getByText("Cancelled", { selector: "span.font-medium" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
     rerender(
-      view(running({ ...stopped, steps: [step("uv-install", "ok", "python")], outcome: "ok" })),
+      view(running({ ...stopped, steps: [step("python-env", "ok", "python")], outcome: "ok" })),
     );
     expect(screen.queryByRole("group", { name: "Setup progress" })).toBeNull();
   });

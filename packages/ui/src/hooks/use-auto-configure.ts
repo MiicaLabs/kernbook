@@ -8,9 +8,7 @@ export const SETUP_STEPS: Record<string, { label: string; language: LanguageId }
   "xcode-clt": { label: "Apple command line tools", language: "rust" },
   "rustup-install": { label: "Install the Rust toolchain", language: "rust" },
   "rust-src": { label: "Add rust-src", language: "rust" },
-  "evcxr-install": { label: "Build the Rust kernel", language: "rust" },
   "evcxr-register": { label: "Register the Rust kernel", language: "rust" },
-  "uv-install": { label: "Download uv", language: "python" },
   "python-env": { label: "Create the Python environment", language: "python" },
   "python-register": { label: "Register the Python kernel", language: "python" },
 };
