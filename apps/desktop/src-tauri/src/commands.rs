@@ -1052,10 +1052,16 @@ pub async fn cmd_auto_configure(
     }
     let result = match app_data_dir(&app) {
         Some(app_dir) => {
-            kernbook_runtime::setup::run_steps(&steps, &app_dir, &cancel, |event| {
-                // A closed channel means the webview went away; the run still finishes.
-                on_event.send(event).unwrap_or_default();
-            })
+            kernbook_runtime::setup::run_steps(
+                &steps,
+                &app_dir,
+                &kernbook_runtime::toolpath::sidecar_dir(),
+                &cancel,
+                |event| {
+                    // A closed channel means the webview went away; the run still finishes.
+                    on_event.send(event).unwrap_or_default();
+                },
+            )
             .await
         }
         None => Err(kernbook_runtime::Error::Kernel(

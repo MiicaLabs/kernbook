@@ -45,6 +45,14 @@ pub fn find_tool(name: &str) -> Option<PathBuf> {
         .find(|p| is_executable(p))
 }
 
+/// The folder of the running executable, where Tauri puts the bundled `uv` and `evcxr_jupyter`.
+pub fn sidecar_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .unwrap_or_default()
+}
+
 pub fn is_executable(path: &Path) -> bool {
     path.metadata()
         .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
@@ -142,17 +150,21 @@ mod tests {
         let out = command("rustc").output().await?;
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "fake 1.0");
 
-        // Setup resolves through the same lookup: rustc runs, evcxr_jupyter is absent.
+        // Setup resolves through the same lookup: rustc runs, rustup is absent.
         let mut events = Vec::new();
         let cancel = tokio::sync::Notify::new();
         let app_dir = tempfile::tempdir()?;
-        crate::setup::run_steps(&["evcxr-register".into()], app_dir.path(), &cancel, |e| {
-            events.push(e)
-        })
+        crate::setup::run_steps(
+            &["rust-src".into()],
+            app_dir.path(),
+            app_dir.path(),
+            &cancel,
+            |e| events.push(e),
+        )
         .await?;
         assert!(events.iter().any(|e| matches!(
             e,
-            crate::setup::SetupEvent::Output { text, .. } if text == "evcxr_jupyter not found"
+            crate::setup::SetupEvent::Output { text, .. } if text == "rustup not found"
         )));
         Ok(())
     }

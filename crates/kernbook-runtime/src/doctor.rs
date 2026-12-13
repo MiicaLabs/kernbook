@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use kernbook_core::{CheckSeverity, DoctorCheck};
 
 use crate::kernels::{KernelSearch, discover_kernels, search_dirs};
-use crate::toolpath::{command, find_tool, is_executable};
+use crate::toolpath::{command, find_tool, is_executable, sidecar_dir};
 
 /// Every check, each tagged with the language it belongs to. `managed_kernels` is the kernels folder the app
 /// manages, searched with the standard Jupyter folders.
@@ -51,8 +51,7 @@ pub async fn run_environment_checks(managed_kernels: Option<PathBuf>) -> Vec<Doc
     kernel_dirs.extend(managed_kernels.clone());
     checks.push(evcxr_check(
         registered_binary(&kernel_dirs),
-        find_tool("evcxr_jupyter"),
-        has_rustc,
+        Some(sidecar_dir().join("evcxr_jupyter")).filter(|p| is_executable(p)),
     ));
 
     // 4. Xcode Command Line Tools (macOS linker)
@@ -120,11 +119,7 @@ fn python_check(kernel: Option<String>) -> DoctorCheck {
         fix_steps: if ready {
             vec![]
         } else {
-            vec![
-                "uv-install".into(),
-                "python-env".into(),
-                "python-register".into(),
-            ]
+            vec!["python-env".into(), "python-register".into()]
         },
     }
 }
@@ -171,12 +166,7 @@ fn registered_binary(kernel_dirs: &[PathBuf]) -> Option<PathBuf> {
 }
 
 /// Ready: kernelspec points at a working binary. Not Registered: binary only. Missing: neither.
-/// Building or registering the kernel needs `rustc` first.
-fn evcxr_check(
-    registered: Option<PathBuf>,
-    binary: Option<PathBuf>,
-    has_rustc: bool,
-) -> DoctorCheck {
+fn evcxr_check(registered: Option<PathBuf>, binary: Option<PathBuf>) -> DoctorCheck {
     let (detail, badge, severity, remediation_cmd, fix_steps) = match (registered, binary) {
         (Some(path), _) => (
             format!("Rust ZeroMQ kernel registered • {}", path.display()),
@@ -186,18 +176,18 @@ fn evcxr_check(
             vec![],
         ),
         (None, Some(_)) => (
-            "Installed but no Rust kernelspec registered".into(),
+            "Bundled with the app, no Rust kernelspec registered".into(),
             "Not Registered",
             CheckSeverity::Warning,
             Some("evcxr_jupyter --install".into()),
             vec!["evcxr-register".into()],
         ),
         (None, None) => (
-            "Rust Jupyter kernel not installed".into(),
+            "Missing from the app: reinstall Kernbook".into(),
             "Missing",
             CheckSeverity::Error,
             Some("cargo install --locked evcxr_jupyter && evcxr_jupyter --install".into()),
-            vec!["evcxr-install".into(), "evcxr-register".into()],
+            vec![],
         ),
     };
     DoctorCheck {
@@ -207,8 +197,7 @@ fn evcxr_check(
         badge: badge.into(),
         severity,
         language: Some("rust".into()),
-        requires: (!has_rustc && fix_steps.iter().any(|s| s == "evcxr-install"))
-            .then(|| "rustc".into()),
+        requires: None,
         remediation_cmd,
         fix_steps,
     }
@@ -230,28 +219,25 @@ mod tests {
     #[test]
     fn evcxr_states() {
         let bin = || Some(PathBuf::from("/x/evcxr_jupyter"));
-        assert_eq!(evcxr_check(bin(), bin(), true).badge, "Ready");
-        assert_eq!(evcxr_check(bin(), None, true).badge, "Ready");
-        let unregistered = evcxr_check(None, bin(), true);
+        assert_eq!(evcxr_check(bin(), bin()).badge, "Ready");
+        assert_eq!(evcxr_check(bin(), None).badge, "Ready");
+        let unregistered = evcxr_check(None, bin());
         assert_eq!(unregistered.badge, "Not Registered");
         assert_eq!(unregistered.fix_steps, ["evcxr-register"]);
-        let missing = evcxr_check(None, None, true);
+        let missing = evcxr_check(None, None);
         assert_eq!(missing.badge, "Missing");
-        assert_eq!(missing.fix_steps, ["evcxr-install", "evcxr-register"]);
+        // The binary ships in the app: nothing to run when it is gone.
+        assert!(missing.fix_steps.is_empty());
     }
 
     #[test]
     fn without_rustc_item_fixes_wait_for_it() {
-        let missing = evcxr_check(None, None, false);
-        assert_eq!(missing.fix_steps, ["evcxr-install", "evcxr-register"]);
-        assert_eq!(missing.requires.as_deref(), Some("rustc"));
-        assert_eq!(evcxr_check(None, None, true).requires, None);
-        // Registering an installed binary needs no compiler.
+        // Registering the bundled binary needs no compiler.
         let bin = Some(PathBuf::from("/x/evcxr_jupyter"));
-        assert_eq!(evcxr_check(None, bin, false).requires, None);
+        assert_eq!(evcxr_check(None, bin).requires, None);
         // A ready kernel has nothing to fix, whatever the toolchain.
         let bin = || Some(PathBuf::from("/x/evcxr_jupyter"));
-        assert!(evcxr_check(bin(), bin(), false).fix_steps.is_empty());
+        assert!(evcxr_check(bin(), bin()).fix_steps.is_empty());
 
         let blocked = rust_src_check(false, false);
         assert_eq!(blocked.fix_steps, ["rust-src"]);
@@ -269,10 +255,7 @@ mod tests {
 
         let missing = python_check(None);
         assert_eq!(missing.severity, CheckSeverity::Error);
-        assert_eq!(
-            missing.fix_steps,
-            ["uv-install", "python-env", "python-register"]
-        );
+        assert_eq!(missing.fix_steps, ["python-env", "python-register"]);
         assert!(missing.remediation_cmd.is_some());
     }
 

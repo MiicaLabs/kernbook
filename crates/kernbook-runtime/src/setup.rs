@@ -20,14 +20,13 @@ use crate::toolpath::{command, find_tool, is_executable, succeeds};
 use crate::{Error, Result};
 
 /// Every runnable step with the language it sets up, in the order they must run: a step may rely on the
-/// ones before it (`evcxr-register` needs `evcxr-install`, which needs a Rust toolchain and a linker).
-const STEPS: [(&str, &str); 8] = [
+/// ones before it (`rust-src` needs the toolchain `rustup-install` sets up). `uv` and `evcxr_jupyter` ship
+/// inside the app, so no step downloads or builds them.
+const STEPS: [(&str, &str); 6] = [
     ("xcode-clt", "rust"),
     ("rustup-install", "rust"),
     ("rust-src", "rust"),
-    ("evcxr-install", "rust"),
     ("evcxr-register", "rust"),
-    ("uv-install", "python"),
     ("python-env", "python"),
     ("python-register", "python"),
 ];
@@ -42,19 +41,6 @@ const RUSTUP_INIT_SHA256: [(&str, &str); 2] = [
     (
         "x86_64",
         "bc107f1fb0228de7fa32413c89c1b305cea9cd256e94b01150cd054128145429",
-    ),
-];
-
-/// `uv`, pinned: the `.sha256` files of `https://github.com/astral-sh/uv/releases/tag/<version>`.
-const UV_VERSION: &str = "0.13.15";
-const UV_SHA256: [(&str, &str); 2] = [
-    (
-        "aarch64",
-        "fd5de59c5e2bb987ee79ecfc4176973a0ad0befa8a8833e2dbf09a17678a6c21",
-    ),
-    (
-        "x86_64",
-        "75e3ab5a3697d6dcc63c1a164d22e1737b7f3d14f81ee0a139eae6727f95def5",
     ),
 ];
 
@@ -101,6 +87,8 @@ enum Outcome {
 /// What a step is working with: the app's data folder, the cancel signal and where its output goes.
 struct Ctx<'a> {
     app: &'a Path,
+    /// The folder of the bundled `uv` and `evcxr_jupyter`.
+    bin: &'a Path,
     step: &'a str,
     cancel: &'a Notify,
     emit: &'a mut (dyn FnMut(SetupEvent) + Send),
@@ -141,11 +129,13 @@ pub fn plan(requested: &[String]) -> Result<Vec<&'static str>> {
 }
 
 /// Runs the requested steps in order, stopping at the first failure, and reports through `emit`.
-/// `app_dir` is the app's data folder, where tools, the Python environment and kernelspecs go.
+/// `app_dir` is the app's data folder, where the Python environment and kernelspecs go; `bin_dir` holds
+/// the bundled `uv` and `evcxr_jupyter`.
 /// Notifying `cancel` stops the running step and ends the run.
 pub async fn run_steps(
     requested: &[String],
     app_dir: &Path,
+    bin_dir: &Path,
     cancel: &Notify,
     mut emit: impl FnMut(SetupEvent) + Send,
 ) -> Result<()> {
@@ -155,6 +145,7 @@ pub async fn run_steps(
         emit(SetupEvent::StepStarted { step: id.into() });
         let mut ctx = Ctx {
             app: app_dir,
+            bin: bin_dir,
             step: id,
             cancel,
             emit: &mut emit,
@@ -185,21 +176,15 @@ async fn run_step(id: &str, ctx: &mut Ctx<'_>) -> Outcome {
         "xcode-clt" => command_line_tools(ctx).await,
         "rustup-install" => rustup_install(ctx).await,
         "rust-src" => run_tool(ctx, "rustup", &["component", "add", "rust-src"]).await,
-        "evcxr-install" => run_tool(ctx, "cargo", &["install", "--locked", "evcxr_jupyter"]).await,
         "evcxr-register" => evcxr_register(ctx),
-        "uv-install" => uv_install(ctx).await,
         "python-env" => python_env(ctx).await,
         "python-register" => python_register(ctx),
         other => ctx.fail(format!("unknown setup step: {other}")),
     }
 }
 
-fn tools_dir(app: &Path) -> PathBuf {
-    app.join("tools")
-}
-
-fn uv_bin(app: &Path) -> PathBuf {
-    tools_dir(app).join("uv")
+fn uv_bin(bin: &Path) -> PathBuf {
+    bin.join("uv")
 }
 
 fn venv_dir(app: &Path) -> PathBuf {
@@ -311,12 +296,13 @@ fn rustup_url(arch: &str) -> String {
     )
 }
 
-/// Registers the Rust kernel in the app's kernels folder, pointing at the `evcxr_jupyter` binary found
-/// on the tool path. `~/Library/Jupyter/kernels` is left alone.
+/// Registers the Rust kernel in the app's kernels folder, pointing at the bundled `evcxr_jupyter`.
+/// `~/Library/Jupyter/kernels` is left alone.
 fn evcxr_register(ctx: &mut Ctx<'_>) -> Outcome {
-    let Some(binary) = find_tool("evcxr_jupyter") else {
-        return ctx.fail("evcxr_jupyter not found");
-    };
+    let binary = ctx.bin.join("evcxr_jupyter");
+    if !is_executable(&binary) {
+        return ctx.fail("evcxr_jupyter is missing from the app: reinstall Kernbook");
+    }
     register_kernelspec(ctx, "rust", &rust_kernelspec(&binary))
 }
 
@@ -332,64 +318,11 @@ fn rust_kernelspec(binary: &Path) -> Value {
 
 // --- Python -----------------------------------------------------------------------------------
 
-/// Downloads the pinned `uv` into the app's tools folder, checks its SHA-256 and unpacks it.
-async fn uv_install(ctx: &mut Ctx<'_>) -> Outcome {
-    let uv = uv_bin(ctx.app);
-    if is_executable(&uv) {
-        ctx.say(format!("uv is already installed: {}", uv.display()));
-        return Outcome::Succeeded;
-    }
-    let Some(sha256) = for_this_arch(&UV_SHA256) else {
-        return ctx.fail("This Mac's processor is not supported by the Python installer.");
-    };
-    let arch = std::env::consts::ARCH;
-    let archive = ctx.app.join("tmp/uv.tar.gz");
-    let mut outcome = download(ctx, &uv_url(arch), sha256, &archive).await;
-    if matches!(outcome, Outcome::Succeeded) {
-        outcome = unpack_uv(ctx, &archive, arch).await;
-    }
-    std::fs::remove_file(&archive).unwrap_or_default();
-    outcome
-}
-
-fn uv_url(arch: &str) -> String {
-    format!(
-        "https://github.com/astral-sh/uv/releases/download/{UV_VERSION}/uv-{arch}-apple-darwin.tar.gz"
-    )
-}
-
-/// Extracts the `uv` binary of the release archive into the app's tools folder.
-async fn unpack_uv(ctx: &mut Ctx<'_>, archive: &Path, arch: &str) -> Outcome {
-    let tools = tools_dir(ctx.app);
-    if let Err(e) = std::fs::create_dir_all(&tools) {
-        return ctx.fail(e.to_string());
-    }
-    let Some(tar) = find_tool("tar") else {
-        return ctx.fail("tar not found");
-    };
-    let mut extract = command(tar);
-    extract
-        .arg("-xzf")
-        .arg(archive)
-        .arg("-C")
-        .arg(&tools)
-        .args(["--strip-components", "1"])
-        .arg(format!("uv-{arch}-apple-darwin/uv"));
-    match run_command(extract, ctx).await {
-        Outcome::Succeeded if is_executable(&uv_bin(ctx.app)) => {
-            ctx.say(format!("uv {UV_VERSION} installed in {}", tools.display()));
-            Outcome::Succeeded
-        }
-        Outcome::Succeeded => ctx.fail("The uv archive did not contain the uv binary."),
-        other => other,
-    }
-}
-
 /// A `uv` command that keeps everything it installs or caches inside the app's data folder and never
 /// looks at the Pythons of the system.
-fn uv_command(app: &Path) -> Command {
+fn uv_command(bin: &Path, app: &Path) -> Command {
     let python = app.join("python");
-    let mut uv = command(uv_bin(app));
+    let mut uv = command(uv_bin(bin));
     uv.env("UV_PYTHON_INSTALL_DIR", python.join("interpreters"))
         .env("UV_PYTHON_INSTALL_BIN", "0")
         .env("UV_PYTHON_PREFERENCE", "only-managed")
@@ -400,15 +333,15 @@ fn uv_command(app: &Path) -> Command {
 
 /// Creates the app's virtual environment on a Python that `uv` downloads, then installs `ipykernel` in it.
 async fn python_env(ctx: &mut Ctx<'_>) -> Outcome {
-    if !is_executable(&uv_bin(ctx.app)) {
-        return ctx.fail("uv is not installed");
+    if !is_executable(&uv_bin(ctx.bin)) {
+        return ctx.fail("uv is missing from the app: reinstall Kernbook");
     }
     let venv = venv_dir(ctx.app);
     ctx.say(format!(
         "Creating the Python environment in {}",
         venv.display()
     ));
-    let mut create = uv_command(ctx.app);
+    let mut create = uv_command(ctx.bin, ctx.app);
     create
         .args(["venv", "--python", PYTHON_VERSION, "--allow-existing"])
         .arg(&venv);
@@ -417,7 +350,7 @@ async fn python_env(ctx: &mut Ctx<'_>) -> Outcome {
         other => return other,
     }
     ctx.say("Installing ipykernel");
-    let mut install = uv_command(ctx.app);
+    let mut install = uv_command(ctx.bin, ctx.app);
     install
         .args(["pip", "install", "--python"])
         .arg(venv.join("bin/python"))
@@ -555,10 +488,14 @@ mod tests {
         ids.iter().map(|s| s.to_string()).collect()
     }
 
-    /// Runs `ids` against a temporary app folder and returns the events.
-    async fn run(ids: &[&str], app: &Path) -> std::result::Result<Vec<SetupEvent>, Error> {
+    /// Runs `ids` against a temporary app folder and bundled-tools folder and returns the events.
+    async fn run(
+        ids: &[&str],
+        app: &Path,
+        bin: &Path,
+    ) -> std::result::Result<Vec<SetupEvent>, Error> {
         let mut events = Vec::new();
-        run_steps(&ask(ids), app, &Notify::new(), |e| events.push(e)).await?;
+        run_steps(&ask(ids), app, bin, &Notify::new(), |e| events.push(e)).await?;
         Ok(events)
     }
 
@@ -605,7 +542,8 @@ mod tests {
         let mut emit = |e| events.push(e);
         let mut ctx = Ctx {
             app: dir.path(),
-            step: "uv-install",
+            bin: dir.path(),
+            step: "rustup-install",
             cancel: &cancel,
             emit: &mut emit,
         };
@@ -613,7 +551,7 @@ mod tests {
         assert!(matches!(outcome, Outcome::Succeeded));
         assert!(events.iter().any(|e| matches!(
             e,
-            SetupEvent::Progress { step, current_bytes: 8, total_bytes: 8 } if step == "uv-install"
+            SetupEvent::Progress { step, current_bytes: 8, total_bytes: 8 } if step == "rustup-install"
         )));
         Ok(())
     }
@@ -624,8 +562,6 @@ mod tests {
             "python-register",
             "evcxr-register",
             "rust-src",
-            "uv-install",
-            "evcxr-install",
             "rustup-install",
             "rust-src",
             "xcode-clt",
@@ -637,9 +573,7 @@ mod tests {
                 "xcode-clt",
                 "rustup-install",
                 "rust-src",
-                "evcxr-install",
                 "evcxr-register",
-                "uv-install",
                 "python-env",
                 "python-register",
             ])
@@ -660,7 +594,8 @@ mod tests {
 
     #[test]
     fn pinned_checksums_cover_both_mac_architectures() {
-        for table in [&RUSTUP_INIT_SHA256, &UV_SHA256] {
+        let table = &RUSTUP_INIT_SHA256;
+        {
             let archs: Vec<_> = table.iter().map(|(arch, _)| *arch).collect();
             assert_eq!(archs, ["aarch64", "x86_64"]);
             assert!(
@@ -682,6 +617,7 @@ mod tests {
         };
         let mut ctx = Ctx {
             app: Path::new("/"),
+            bin: Path::new("/"),
             step: "t",
             cancel: &cancel,
             emit: &mut emit,
@@ -713,6 +649,7 @@ mod tests {
         let mut emit = |_| {};
         let mut ctx = Ctx {
             app: Path::new("/"),
+            bin: Path::new("/"),
             step: "t",
             cancel: &cancel,
             emit: &mut emit,
@@ -763,8 +700,13 @@ mod tests {
 
     #[test]
     fn kernelspecs_name_the_binary_and_the_connection_file() {
-        let rust = rust_kernelspec(Path::new("/h/.cargo/bin/evcxr_jupyter"));
-        assert_eq!(rust["argv"][0], "/h/.cargo/bin/evcxr_jupyter");
+        let rust = rust_kernelspec(Path::new(
+            "/Applications/kernbook.app/Contents/MacOS/evcxr_jupyter",
+        ));
+        assert_eq!(
+            rust["argv"][0],
+            "/Applications/kernbook.app/Contents/MacOS/evcxr_jupyter"
+        );
         assert_eq!(rust["argv"][1], "--control_file");
         assert_eq!(rust["argv"][2], "{connection_file}");
         assert_eq!(rust["language"], "rust");
@@ -782,7 +724,7 @@ mod tests {
     async fn registering_python_needs_the_environment_and_writes_only_in_the_app_folder()
     -> TestResult {
         let app = tempfile::tempdir()?;
-        let events = run(&["python-register"], app.path()).await?;
+        let events = run(&["python-register"], app.path(), app.path()).await?;
         assert!(output(&events).contains("not set up yet"));
         assert!(matches!(
             events.last(),
@@ -791,7 +733,7 @@ mod tests {
         assert!(!app.path().join("kernels").exists());
 
         fake_executable(&venv_dir(app.path()).join("bin/python"))?;
-        let events = run(&["python-register"], app.path()).await?;
+        let events = run(&["python-register"], app.path(), app.path()).await?;
         assert!(matches!(
             events.last(),
             Some(SetupEvent::Done { ok: true, .. })
@@ -810,68 +752,59 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_python_environment_needs_uv_and_an_installed_uv_is_kept() -> TestResult {
+    async fn the_python_environment_needs_the_bundled_uv() -> TestResult {
         let app = tempfile::tempdir()?;
-        let events = run(&["python-env"], app.path()).await?;
-        assert!(output(&events).contains("uv is not installed"));
+        let bin = tempfile::tempdir()?;
+        let events = run(&["python-env"], app.path(), bin.path()).await?;
+        assert!(output(&events).contains("uv is missing from the app"));
+        assert!(matches!(
+            events.last(),
+            Some(SetupEvent::Done { ok: false, .. })
+        ));
+        Ok(())
+    }
 
-        fake_executable(&uv_bin(app.path()))?;
-        let events = run(&["uv-install"], app.path()).await?;
-        assert!(output(&events).contains("uv is already installed"));
+    #[tokio::test]
+    async fn the_rust_kernel_points_at_the_bundled_evcxr_jupyter() -> TestResult {
+        let app = tempfile::tempdir()?;
+        let bin = tempfile::tempdir()?;
+        let events = run(&["evcxr-register"], app.path(), bin.path()).await?;
+        assert!(output(&events).contains("evcxr_jupyter is missing from the app"));
+        assert!(!app.path().join("kernels").exists());
+
+        fake_executable(&bin.path().join("evcxr_jupyter"))?;
+        let events = run(&["evcxr-register"], app.path(), bin.path()).await?;
         assert!(matches!(
             events.last(),
             Some(SetupEvent::Done { ok: true, .. })
         ));
+        let spec: Value =
+            serde_json::from_slice(&std::fs::read(app.path().join("kernels/rust/kernel.json"))?)?;
+        assert_eq!(
+            spec["argv"][0],
+            bin.path().join("evcxr_jupyter").to_string_lossy().as_ref()
+        );
         Ok(())
     }
 
+    /// Downloads a standalone Python for real with the `uv` fetched by `scripts/fetch-sidecars.sh`, then
+    /// imports ipykernel from the new environment.
     #[tokio::test]
-    async fn unpacking_takes_only_the_uv_binary_out_of_the_release_archive() -> TestResult {
-        let app = tempfile::tempdir()?;
-        let arch = std::env::consts::ARCH;
-        let release = app.path().join(format!("uv-{arch}-apple-darwin"));
-        std::fs::create_dir_all(&release)?;
-        fake_executable(&release.join("uv"))?;
-        fake_executable(&release.join("uvx"))?;
-        let archive = app.path().join("uv.tar.gz");
-        let packed = std::process::Command::new("/usr/bin/tar")
-            .arg("-czf")
-            .arg(&archive)
-            .arg("-C")
-            .arg(app.path())
-            .arg(format!("uv-{arch}-apple-darwin"))
-            .status()?;
-        assert!(packed.success());
-
-        let cancel = Notify::new();
-        let mut emit = |_| {};
-        let mut ctx = Ctx {
-            app: app.path(),
-            step: "uv-install",
-            cancel: &cancel,
-            emit: &mut emit,
-        };
-        assert!(matches!(
-            unpack_uv(&mut ctx, &archive, arch).await,
-            Outcome::Succeeded
-        ));
-        assert!(is_executable(&uv_bin(app.path())));
-        assert!(!tools_dir(app.path()).join("uvx").exists());
-        Ok(())
-    }
-
-    /// Downloads uv and a standalone Python for real, then imports ipykernel from the new environment.
-    #[tokio::test]
-    #[ignore = "downloads uv and Python from the network"]
+    #[ignore = "downloads Python from the network"]
     async fn python_setup_end_to_end() -> TestResult {
         let app = tempfile::tempdir()?;
-        let events = run(&["uv-install", "python-env", "python-register"], app.path()).await?;
+        let bin = tempfile::tempdir()?;
+        let triple = format!("{}-apple-darwin", std::env::consts::ARCH);
+        let sidecar = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../apps/desktop/src-tauri/binaries")
+            .join(format!("uv-{triple}"));
+        std::fs::copy(sidecar, bin.path().join("uv"))?;
+        let events = run(&["python-env", "python-register"], app.path(), bin.path()).await?;
         let log = output(&events);
         assert!(
             matches!(events.last(), Some(SetupEvent::Done { ok: true, .. })),
             "{log}"
         );
-        assert!(log.contains("SHA-256 verified"), "{log}");
         let python = venv_dir(app.path()).join("bin/python");
         let imported = std::process::Command::new(&python)
             .args(["-c", "import ipykernel"])
@@ -888,7 +821,7 @@ mod tests {
 
     /// Every pinned checksum matches the file the pinned URL serves, for both architectures.
     #[tokio::test]
-    #[ignore = "downloads rustup-init and uv for both architectures"]
+    #[ignore = "downloads rustup-init for both architectures"]
     async fn pinned_checksums_match_the_published_files() -> TestResult {
         let dir = tempfile::tempdir()?;
         for (arch, sha) in RUSTUP_INIT_SHA256 {
@@ -897,18 +830,6 @@ mod tests {
                     &rustup_url(arch),
                     sha,
                     &dir.path().join(format!("rustup-{arch}")),
-                    &Notify::new(),
-                    |_| {}
-                )
-                .await?
-            );
-        }
-        for (arch, sha) in UV_SHA256 {
-            assert!(
-                fetch_verified(
-                    &uv_url(arch),
-                    sha,
-                    &dir.path().join(format!("uv-{arch}")),
                     &Notify::new(),
                     |_| {}
                 )
