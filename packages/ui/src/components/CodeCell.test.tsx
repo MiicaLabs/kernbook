@@ -36,18 +36,18 @@ describe("running a cell without its runtime", () => {
     await runMissing("python", onSetUpRuntime);
     await waitFor(() => expect(screen.getByText("Python is not set up on this machine yet.")).toBeTruthy());
     expect(document.body.textContent).not.toMatch(/Jupyter|kernels folder|EvCxR|Execution failed/i);
-    fireEvent.click(screen.getByRole("button", { name: "Set up Python" }));
+    fireEvent.click(screen.getByRole("button", { name: "Configure Python" }));
     expect(onSetUpRuntime).toHaveBeenCalledWith("python");
   });
 
   it("names Rust for a Rust cell", async () => {
     await runMissing("rust", vi.fn());
-    expect(await screen.findByRole("button", { name: "Set up Rust" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Configure Rust" })).toBeTruthy();
   });
 
   it("shows the message without a button when the host cannot set the language up", async () => {
     await runMissing("rust");
     await screen.findByText("Rust is not set up on this machine yet.");
-    expect(screen.queryByRole("button", { name: /^Set up/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Configure/ })).toBeNull();
   });
 });

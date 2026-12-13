@@ -57,8 +57,8 @@ describe("CellOutput", () => {
 
   it("offers the setup action of an error that has one", () => {
     const onClick = vi.fn();
-    show({ title: "Python is not set up", detail: "", setUp: { label: "Set up Python", onClick } });
-    fireEvent.click(screen.getByRole("button", { name: "Set up Python" }));
+    show({ title: "Python is not set up", detail: "", setUp: { label: "Configure Python", onClick } });
+    fireEvent.click(screen.getByRole("button", { name: "Configure Python" }));
     expect(onClick).toHaveBeenCalledOnce();
   });
 

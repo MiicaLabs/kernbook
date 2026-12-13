@@ -85,7 +85,7 @@ export function OnboardingView({
                     </span>
                     {state === "missing" && id !== "notes" && id !== "sql" && (
                       <Button size="sm" onClick={() => onSetUp(id)} className="h-6 rounded-full px-3 text-xs">
-                        Set up
+                        Configure
                       </Button>
                     )}
                     {state === "configuring" && (

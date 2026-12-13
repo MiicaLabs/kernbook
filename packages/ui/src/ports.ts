@@ -32,6 +32,8 @@ export interface DoctorCheck {
   detail: string;
   badge: string;
   severity: "ok" | "warning" | "error";
+  /** The language this check belongs to; Configure for a language runs only the steps of its checks. */
+  language?: "python" | "rust" | null;
   remediation_cmd?: string | null;
   /** Auto-Configure step ids that repair this check, in run order. */
   fix_steps?: string[];

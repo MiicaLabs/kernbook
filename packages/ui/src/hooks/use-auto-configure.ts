@@ -5,16 +5,24 @@ import type { DoctorCheck } from "../ports";
 
 /** Auto-Configure steps in the order the backend runs them, each with the language it sets up. */
 export const SETUP_STEPS: Record<string, { label: string; language: LanguageId }> = {
-  "xcode-clt": { label: "Xcode Command Line Tools", language: "rust" },
-  "rust-src": { label: "rust-src component", language: "rust" },
-  "evcxr-install": { label: "Install evcxr_jupyter", language: "rust" },
-  "evcxr-register": { label: "Register Rust kernel", language: "rust" },
+  "xcode-clt": { label: "Apple command line tools", language: "rust" },
+  "rustup-install": { label: "Install the Rust toolchain", language: "rust" },
+  "rust-src": { label: "Add rust-src", language: "rust" },
+  "evcxr-install": { label: "Build the Rust kernel", language: "rust" },
+  "evcxr-register": { label: "Register the Rust kernel", language: "rust" },
+  "uv-install": { label: "Download uv", language: "python" },
+  "python-env": { label: "Create the Python environment", language: "python" },
+  "python-register": { label: "Register the Python kernel", language: "python" },
 };
 
-/** Distinct Auto-Configure steps that repair the failing checks, only those of `language` when given. */
+/** Distinct Auto-Configure steps that repair the failing checks, only those of `language`'s checks when given. */
 export const pendingFixSteps = (checks: DoctorCheck[], language?: LanguageId) => [
-  ...new Set(checks.filter((c) => c.severity !== "ok").flatMap((c) => c.fix_steps ?? [])),
-].filter((id) => !language || SETUP_STEPS[id]?.language === language);
+  ...new Set(
+    checks
+      .filter((c) => c.severity !== "ok" && (!language || c.language === language))
+      .flatMap((c) => c.fix_steps ?? []),
+  ),
+];
 
 export type StepState = "pending" | "running" | "ok" | "failed";
 

@@ -3,6 +3,13 @@ import type { DoctorCheck, KernelDescriptor } from "../ports";
 export type LanguageId = "notes" | "sql" | "python" | "rust";
 export type LanguageState = "ready" | "missing" | "checking" | "configuring";
 
+export const LANGUAGE_NAMES: Record<LanguageId, string> = {
+  notes: "Notes",
+  sql: "SQL",
+  python: "Python",
+  rust: "Rust",
+};
+
 export interface LanguageStatus {
   id: LanguageId;
   name: string;
@@ -37,9 +44,9 @@ export function languageStatuses({
         ? "ready"
         : "missing";
   return [
-    { id: "notes", name: "Notes", state: "ready" },
-    { id: "sql", name: "SQL", state: "ready" },
-    { id: "python", name: "Python", state: python },
-    { id: "rust", name: "Rust", state: rust },
+    { id: "notes", name: LANGUAGE_NAMES.notes, state: "ready" },
+    { id: "sql", name: LANGUAGE_NAMES.sql, state: "ready" },
+    { id: "python", name: LANGUAGE_NAMES.python, state: python },
+    { id: "rust", name: LANGUAGE_NAMES.rust, state: rust },
   ];
 }

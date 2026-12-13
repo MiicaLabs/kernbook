@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useTransport } from "../context/transport-context";
+import { LANGUAGE_NAMES, type LanguageId } from "../lib/language-status";
 import type { DoctorCheck } from "../ports";
 import { pendingFixSteps, SETUP_STEPS, type StepState, type useAutoConfigure } from "../hooks/use-auto-configure";
 import { Copy, Terminal } from "lucide-react";
@@ -22,6 +23,17 @@ const STEP_MARK: Record<StepState, string> = {
 };
 const STEP_GLYPH: Record<StepState, string> = { pending: "○", running: "◐", ok: "✓", failed: "✕" };
 const OUTCOME_LABEL = { ok: "Done", failed: "Stopped on an error", cancelled: "Cancelled" };
+const GROUP_ORDER: LanguageId[] = ["python", "rust"];
+
+/** The checks of each language, in a fixed language order, then those that belong to none. */
+function groupChecks(checks: DoctorCheck[]) {
+  const groups = GROUP_ORDER.map((language) => ({
+    language: language as LanguageId | null,
+    checks: checks.filter((c) => c.language === language),
+  }));
+  groups.push({ language: null, checks: checks.filter((c) => !c.language || !GROUP_ORDER.includes(c.language)) });
+  return groups.filter((g) => g.checks.length > 0);
+}
 
 export function DoctorView({
   checks,
@@ -90,6 +102,9 @@ export function DoctorView({
       {run.steps.length > 0 && (
         <section className="rounded-[14px] bg-surface-card border border-divider cell-elevation overflow-hidden">
           <div className="px-4 py-3 flex items-center justify-between gap-3 flex-wrap border-b border-divider">
+            {run.language && (
+              <h2 className="text-xs font-medium text-on-surface">Configuring {LANGUAGE_NAMES[run.language]}</h2>
+            )}
             <ul className="flex flex-wrap gap-x-4 gap-y-1">
               {run.steps.map((step) => (
                 <li key={step.id} className="flex items-center gap-1.5 text-xs text-on-surface">
@@ -123,87 +138,113 @@ export function DoctorView({
         </section>
       )}
 
-      <section className="rounded-[14px] bg-surface-card border border-divider cell-elevation divide-y divide-divider overflow-hidden">
-        {checks.map((check) => (
-          <div
-            key={check.id}
-            className="px-4 py-3 flex items-center justify-between gap-3 flex-wrap"
+      {groupChecks(checks).map(({ language, checks: group }) => {
+        const steps = language ? pendingFixSteps(checks, language) : [];
+        return (
+          <section
+            key={language ?? "other"}
+            aria-label={language ? LANGUAGE_NAMES[language] : "Other checks"}
+            className="rounded-[14px] bg-surface-card border border-divider cell-elevation divide-y divide-divider overflow-hidden"
           >
-            <div className="flex flex-col gap-0.5 min-w-0">
-              <span className="font-mono text-xs font-medium text-on-surface">
-                {check.title}
-              </span>
-              <span className="font-mono text-[11px] text-on-surface-muted truncate">
-                {check.detail}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
-                  check.severity === "ok"
-                    ? "bg-emerald-container text-on-emerald-container"
-                    : check.severity === "warning"
-                      ? "bg-amber-container text-on-amber-container"
-                      : "bg-error-container text-on-error-container"
-                }`}
-              >
-                {check.badge}
-              </span>
-
-              {check.severity !== "ok" && check.fix_steps && check.fix_steps.length > 0 && (
-                <Button
-                  variant="outline"
-                  disabled={run.running}
-                  onClick={() => void start(check.fix_steps ?? [])}
-                  className="h-6 rounded-full bg-surface-panel border-divider text-[11px] px-2.5"
-                >
-                  Fix
-                </Button>
-              )}
-
-              {check.remediation_cmd && (
-                <Popover>
-                  <PopoverTrigger
-                    render={
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        className="h-6 gap-1 rounded-full border-divider bg-surface-panel px-2.5 text-[11px]"
-                      />
-                    }
+            {language && (
+              <div className="px-4 py-2.5 flex items-center justify-between gap-3 bg-surface-panel">
+                <h2 className="text-[13px] font-semibold text-on-surface">{LANGUAGE_NAMES[language]}</h2>
+                {steps.length > 0 && (
+                  <Button
+                    size="sm"
+                    disabled={run.running}
+                    aria-label={`Configure ${LANGUAGE_NAMES[language]}`}
+                    onClick={() => void start(steps)}
+                    className="h-6 rounded-full px-3 text-[11px]"
                   >
-                    <Terminal className="size-3" />
-                    Manual fix
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="w-[420px]">
-                    <PopoverHeader>
-                      <PopoverTitle>Fix it yourself</PopoverTitle>
-                      <PopoverDescription>Paste this command in Terminal, then re-run the checks.</PopoverDescription>
-                    </PopoverHeader>
-                    <div className="flex items-start gap-2 rounded-lg border border-divider bg-surface-inset p-2">
-                      <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-on-surface select-text">
-                        {check.remediation_cmd}
-                      </code>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label="Copy command"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(check.remediation_cmd ?? "");
-                          toast.success("Command copied");
-                        }}
+                    Configure
+                  </Button>
+                )}
+              </div>
+            )}
+            {group.map((check) => (
+              <div
+                key={check.id}
+                className="px-4 py-3 flex items-center justify-between gap-3 flex-wrap"
+              >
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <span className="font-mono text-xs font-medium text-on-surface">
+                    {check.title}
+                  </span>
+                  <span className="font-mono text-[11px] text-on-surface-muted truncate">
+                    {check.detail}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
+                      check.severity === "ok"
+                        ? "bg-emerald-container text-on-emerald-container"
+                        : check.severity === "warning"
+                          ? "bg-amber-container text-on-amber-container"
+                          : "bg-error-container text-on-error-container"
+                    }`}
+                  >
+                    {check.badge}
+                  </span>
+
+                  {check.severity !== "ok" && check.fix_steps && check.fix_steps.length > 0 && (
+                    <Button
+                      variant="outline"
+                      disabled={run.running}
+                      aria-label={`Configure ${check.title}`}
+                      onClick={() => void start(check.fix_steps ?? [])}
+                      className="h-6 rounded-full bg-surface-panel border-divider text-[11px] px-2.5"
+                    >
+                      Configure
+                    </Button>
+                  )}
+
+                  {check.remediation_cmd && (
+                    <Popover>
+                      <PopoverTrigger
+                        render={
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            className="h-6 gap-1 rounded-full border-divider bg-surface-panel px-2.5 text-[11px]"
+                          />
+                        }
                       >
-                        <Copy className="size-3.5" />
-                      </Button>
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              )}
-            </div>
-          </div>
-        ))}
-      </section>
+                        <Terminal className="size-3" />
+                        Manual fix
+                      </PopoverTrigger>
+                      <PopoverContent align="end" className="w-[420px]">
+                        <PopoverHeader>
+                          <PopoverTitle>Fix it yourself</PopoverTitle>
+                          <PopoverDescription>Paste this command in Terminal, then re-run the checks.</PopoverDescription>
+                        </PopoverHeader>
+                        <div className="flex items-start gap-2 rounded-lg border border-divider bg-surface-inset p-2">
+                          <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-on-surface select-text">
+                            {check.remediation_cmd}
+                          </code>
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label="Copy command"
+                            onClick={() => {
+                              void navigator.clipboard.writeText(check.remediation_cmd ?? "");
+                              toast.success("Command copied");
+                            }}
+                          >
+                            <Copy className="size-3.5" />
+                          </Button>
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  )}
+                </div>
+              </div>
+            ))}
+          </section>
+        );
+      })}
     </div>
   );
 }

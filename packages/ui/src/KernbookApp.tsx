@@ -600,11 +600,12 @@ function KernbookShell() {
 
   // Without an open notebook the notebook route falls back to the welcome screen.
   const view: ActiveRoute = route === "notebook" && !doc ? "welcome" : route;
-  // Starts the setup of one language; with nothing Auto-Configure can run for it, Doctor shows what is missing.
+  // Configures one language, and opens Doctor where its steps and live log show; with nothing Auto-Configure
+  // can run for it, Doctor still shows what is missing.
   const setUpLanguage = (id: LanguageId) => {
     const steps = pendingFixSteps(checks, id);
     if (steps.length > 0) void setup.start(steps);
-    else setRoute("doctor");
+    setRoute("doctor");
   };
   const languages = languageStatuses({
     kernels,

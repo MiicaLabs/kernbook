@@ -40,9 +40,9 @@ describe("OnboardingView", () => {
     expect(onContinue).toHaveBeenCalledWith("starter", true);
   });
 
-  it("offers Set up only for a missing language that has a setup", () => {
+  it("offers Configure only for a missing language that has a setup", () => {
     const { onSetUp } = show(statuses("missing", "ready"));
-    const buttons = screen.getAllByRole("button", { name: "Set up" });
+    const buttons = screen.getAllByRole("button", { name: "Configure" });
     expect(buttons).toHaveLength(1);
     fireEvent.click(buttons[0]);
     expect(onSetUp).toHaveBeenCalledWith("python");
@@ -51,7 +51,7 @@ describe("OnboardingView", () => {
   it("shows a language being configured", () => {
     show(statuses("ready", "configuring"));
     expect(screen.getByText("Configuring…")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Set up" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Configure" })).toBeNull();
   });
 
   it("re-reads the environment when the window regains focus, with no check button", () => {

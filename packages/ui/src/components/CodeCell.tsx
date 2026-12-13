@@ -201,12 +201,12 @@ export function CodeCell({
       if (err instanceof RuntimeMissingError) {
         const name = LANGUAGE_META[err.language].label;
         const setUp = onSetUpRuntime && {
-          label: `Set up ${name}`,
+          label: `Configure ${name}`,
           onClick: () => onSetUpRuntime(err.language),
         };
         setErrorBlock({
           title: `${name} is not set up on this machine yet.`,
-          detail: "Set it up, then run the cell again.",
+          detail: "Configure it, then run the cell again.",
           setUp,
         });
       } else {
