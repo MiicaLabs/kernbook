@@ -153,6 +153,7 @@ export const mockTransport: KernbookTransport = {
   revealSecret: async (scope, key) => mockSecrets.get(`${scope}/${key}`)?.value ?? "",
   deleteSecret: async (scope, key) => void mockSecrets.delete(`${scope}/${key}`),
   exportRedactedDoctorReport: async () => null,
+  getAppVersion: async () => "0.0.0-dev",
   getPreferences: async () => mockPrefs,
   setPreferences: async (prefs) => void (mockPrefs = prefs),
   executeCell: async (kernelName, _code, onEvent) => {

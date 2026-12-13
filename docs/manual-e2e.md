@@ -231,6 +231,7 @@ Setup: Inspector open (right panel), Rust kernel.
 | SET-10 Traffic lights | Open any view at 1440×900. | The red, yellow and green buttons sit on the same horizontal axis as the sidebar button, the logo and the right-hand controls; the window drags from the empty middle of the titlebar. |
 | SET-11 Default folder | Settings → Storage. Click Change…, pick a folder, relaunch. | The path shows and survives the relaunch. Without a choice it reads `~/Documents/Kernbook` (with your home path). Save As on a new notebook opens in that folder. |
 | SET-12 Pickers open in the default folder | Click Open Folder… on Home, then Open Notebook…. | Both pickers start in the default folder from SET-11 (the nearest existing parent if it is missing), not in the last temporary folder. |
+| SET-13 Version | Settings → About. | `Version` shows the app's `major.minor.patch` from `tauri.conf.json` (for example `0.1.0`), and no version appears on the onboarding screen. |
 
 ## PAL — Command palette and shortcuts
 

@@ -206,6 +206,8 @@ export interface KernbookTransport {
   /** Returns the written path, or null when the user cancels the save dialog. */
   exportRedactedDoctorReport(): Promise<string | null>;
 
+  /** The app's version as `major.minor.patch`, read from the host. */
+  getAppVersion(): Promise<string>;
   getPreferences(): Promise<AppPreferences>;
   setPreferences(prefs: AppPreferences): Promise<void>;
 
