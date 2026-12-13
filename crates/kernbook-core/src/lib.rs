@@ -109,6 +109,9 @@ pub struct DoctorCheck {
     pub detail: String,
     pub badge: String,
     pub severity: CheckSeverity,
+    /// The language this check belongs to (`python`, `rust`), which groups checks and scopes Configure.
+    #[serde(default)]
+    pub language: Option<String>,
     pub remediation_cmd: Option<String>,
     /// Auto-Configure step ids (see `kernbook_runtime::setup`) that repair this check, in run order.
     #[serde(default)]

@@ -544,8 +544,8 @@ pub async fn stop_active_session(state: &AppState) {
 }
 
 #[tauri::command]
-pub async fn cmd_run_doctor() -> Vec<DoctorCheck> {
-    kernbook_runtime::doctor::run_environment_checks().await
+pub async fn cmd_run_doctor(app: tauri::AppHandle) -> Vec<DoctorCheck> {
+    kernbook_runtime::doctor::run_environment_checks(managed_kernels_dir(&app)).await
 }
 
 #[tauri::command]
@@ -1000,19 +1000,23 @@ pub async fn cmd_delete_secret(
 
 /// Writes the Doctor checks, with the home directory replaced by `~`, to `dest_path`.
 #[tauri::command]
-pub async fn cmd_export_doctor_report(dest_path: String) -> Result<String, String> {
+pub async fn cmd_export_doctor_report(
+    app: tauri::AppHandle,
+    dest_path: String,
+) -> Result<String, String> {
     let home = std::env::var("HOME").unwrap_or_default();
-    let checks: Vec<DoctorCheck> = kernbook_runtime::doctor::run_environment_checks()
-        .await
-        .into_iter()
-        .map(|mut c| {
-            if !home.is_empty() {
-                c.title = c.title.replace(&home, "~");
-                c.detail = c.detail.replace(&home, "~");
-            }
-            c
-        })
-        .collect();
+    let checks: Vec<DoctorCheck> =
+        kernbook_runtime::doctor::run_environment_checks(managed_kernels_dir(&app))
+            .await
+            .into_iter()
+            .map(|mut c| {
+                if !home.is_empty() {
+                    c.title = c.title.replace(&home, "~");
+                    c.detail = c.detail.replace(&home, "~");
+                }
+                c
+            })
+            .collect();
 
     let payload = serde_json::to_string_pretty(&serde_json::json!({
         "app": "kernbook",

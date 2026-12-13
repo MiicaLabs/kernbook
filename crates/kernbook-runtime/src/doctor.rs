@@ -2,10 +2,12 @@ use std::path::{Path, PathBuf};
 
 use kernbook_core::{CheckSeverity, DoctorCheck};
 
-use crate::kernels::{discover_kernels, search_dirs};
+use crate::kernels::{KernelSearch, discover_kernels, search_dirs};
 use crate::toolpath::{command, find_tool, is_executable};
 
-pub async fn run_environment_checks() -> Vec<DoctorCheck> {
+/// Every check, each tagged with the language it belongs to. `managed_kernels` is the kernels folder the app
+/// manages, searched with the standard Jupyter folders.
+pub async fn run_environment_checks(managed_kernels: Option<PathBuf>) -> Vec<DoctorCheck> {
     let mut checks = Vec::new();
 
     // 1. rustc version
@@ -18,6 +20,7 @@ pub async fn run_environment_checks() -> Vec<DoctorCheck> {
             detail: "Active Rust compiler detected on PATH".into(),
             badge: "Verified".into(),
             severity: CheckSeverity::Ok,
+            language: Some("rust".into()),
             remediation_cmd: None,
             fix_steps: Vec::new(),
         }),
@@ -27,10 +30,11 @@ pub async fn run_environment_checks() -> Vec<DoctorCheck> {
             detail: "Install Rust toolchain via rustup".into(),
             badge: "Missing".into(),
             severity: CheckSeverity::Error,
+            language: Some("rust".into()),
             remediation_cmd: Some(
                 "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh".into(),
             ),
-            fix_steps: Vec::new(),
+            fix_steps: vec!["rustup-install".into()],
         }),
     }
 
@@ -41,8 +45,10 @@ pub async fn run_environment_checks() -> Vec<DoctorCheck> {
     checks.push(rust_src_check(has_rust_src, has_rustc));
 
     // 3. evcxr_jupyter: it has no `--version`, so look at the registered kernelspec and the binary.
+    let mut kernel_dirs = search_dirs();
+    kernel_dirs.extend(managed_kernels.clone());
     checks.push(evcxr_check(
-        registered_binary(&search_dirs()),
+        registered_binary(&kernel_dirs),
         find_tool("evcxr_jupyter"),
         has_rustc,
     ));
@@ -59,6 +65,7 @@ pub async fn run_environment_checks() -> Vec<DoctorCheck> {
         } else {
             CheckSeverity::Error
         },
+        language: Some("rust".into()),
         remediation_cmd: (!has_clt).then(|| "xcode-select --install".into()),
         fix_steps: if has_clt {
             vec![]
@@ -67,10 +74,58 @@ pub async fn run_environment_checks() -> Vec<DoctorCheck> {
         },
     });
 
+    // 5. Python kernel. Asking `jupyter` for its kernelspecs blocks, so it stays off the async threads.
+    let python = tokio::task::spawn_blocking(move || {
+        let mut search = KernelSearch::new();
+        if let Some(dir) = managed_kernels {
+            search = search.with_managed_dir(dir);
+        }
+        search
+            .discover()
+            .into_iter()
+            .find(|k| k.language.eq_ignore_ascii_case("python"))
+            .map(|k| k.display_name)
+    })
+    .await
+    .unwrap_or_default();
+    checks.push(python_check(python));
+
     checks
 }
 
-/// The rust-src component is added through `rustup`, so Auto-Configure only offers it once `rustc` is there.
+/// Ready when a Python kernelspec exists, from the user's own Jupyter or from the one kernbook manages.
+fn python_check(kernel: Option<String>) -> DoctorCheck {
+    let ready = kernel.is_some();
+    DoctorCheck {
+        id: "python".into(),
+        title: "Python kernel".into(),
+        detail: kernel.map_or_else(
+            || "No Python kernel (ipykernel) found".into(),
+            |name| format!("{name} • Jupyter kernel found"),
+        ),
+        badge: if ready { "Ready" } else { "Missing" }.into(),
+        severity: if ready {
+            CheckSeverity::Ok
+        } else {
+            CheckSeverity::Error
+        },
+        language: Some("python".into()),
+        remediation_cmd: (!ready).then(|| {
+            "python3 -m pip install --user ipykernel && python3 -m ipykernel install --user".into()
+        }),
+        fix_steps: if ready {
+            vec![]
+        } else {
+            vec![
+                "uv-install".into(),
+                "python-env".into(),
+                "python-register".into(),
+            ]
+        },
+    }
+}
+
+/// The rust-src component comes with `rustup`; without `rustc` the Rust toolchain install brings it along.
 fn rust_src_check(installed: bool, has_rustc: bool) -> DoctorCheck {
     DoctorCheck {
         id: "rust-src".into(),
@@ -82,11 +137,12 @@ fn rust_src_check(installed: bool, has_rustc: bool) -> DoctorCheck {
         } else {
             CheckSeverity::Warning
         },
+        language: Some("rust".into()),
         remediation_cmd: (!installed).then(|| "rustup component add rust-src".into()),
-        fix_steps: if installed || !has_rustc {
-            vec![]
-        } else {
-            vec!["rust-src".into()]
+        fix_steps: match (installed, has_rustc) {
+            (true, _) => vec![],
+            (false, true) => vec!["rust-src".into()],
+            (false, false) => vec!["rustup-install".into()],
         },
     }
 }
@@ -110,7 +166,7 @@ fn registered_binary(kernel_dirs: &[PathBuf]) -> Option<PathBuf> {
 }
 
 /// Ready: kernelspec points at a working binary. Not Registered: binary only. Missing: neither.
-/// Without `rustc` no fix step is offered: installing the kernel runs `cargo`, which `rustc`'s toolchain provides.
+/// Without `rustc`, installing the kernel starts with the Rust toolchain.
 fn evcxr_check(
     registered: Option<PathBuf>,
     binary: Option<PathBuf>,
@@ -125,7 +181,7 @@ fn evcxr_check(
             vec![],
         ),
         (None, Some(_)) => (
-            "Installed but no Rust kernelspec in ~/Library/Jupyter/kernels".into(),
+            "Installed but no Rust kernelspec registered".into(),
             "Not Registered",
             CheckSeverity::Warning,
             Some("evcxr_jupyter --install".into()),
@@ -139,8 +195,8 @@ fn evcxr_check(
             vec!["evcxr-install".into(), "evcxr-register".into()],
         ),
     };
-    if !has_rustc {
-        fix_steps.clear();
+    if !has_rustc && !fix_steps.is_empty() {
+        fix_steps.insert(0, "rustup-install".into());
     }
     DoctorCheck {
         id: "evcxr".into(),
@@ -148,6 +204,7 @@ fn evcxr_check(
         detail,
         badge: badge.into(),
         severity,
+        language: Some("rust".into()),
         remediation_cmd,
         fix_steps,
     }
@@ -180,19 +237,35 @@ mod tests {
     }
 
     #[test]
-    fn toolchain_fixes_wait_for_rustc() {
-        let no_rustc = evcxr_check(None, None, false);
-        assert_eq!(no_rustc.badge, "Missing");
-        assert!(no_rustc.fix_steps.is_empty());
-        assert!(
-            evcxr_check(None, Some(PathBuf::from("/x/evcxr_jupyter")), false)
-                .fix_steps
-                .is_empty()
+    fn without_rustc_the_toolchain_install_comes_first() {
+        let missing = evcxr_check(None, None, false);
+        assert_eq!(
+            missing.fix_steps,
+            ["rustup-install", "evcxr-install", "evcxr-register"]
         );
+        // A ready kernel has nothing to fix, whatever the toolchain.
+        let bin = || Some(PathBuf::from("/x/evcxr_jupyter"));
+        assert!(evcxr_check(bin(), bin(), false).fix_steps.is_empty());
 
-        assert!(rust_src_check(false, false).fix_steps.is_empty());
+        assert_eq!(rust_src_check(false, false).fix_steps, ["rustup-install"]);
         assert_eq!(rust_src_check(false, true).fix_steps, ["rust-src"]);
         assert!(rust_src_check(true, true).fix_steps.is_empty());
+    }
+
+    #[test]
+    fn python_is_ready_with_any_python_kernel() {
+        let ready = python_check(Some("Python 3 (ipykernel)".into()));
+        assert_eq!(ready.badge, "Ready");
+        assert!(ready.fix_steps.is_empty() && ready.remediation_cmd.is_none());
+        assert_eq!(ready.language.as_deref(), Some("python"));
+
+        let missing = python_check(None);
+        assert_eq!(missing.severity, CheckSeverity::Error);
+        assert_eq!(
+            missing.fix_steps,
+            ["uv-install", "python-env", "python-register"]
+        );
+        assert!(missing.remediation_cmd.is_some());
     }
 
     #[test]

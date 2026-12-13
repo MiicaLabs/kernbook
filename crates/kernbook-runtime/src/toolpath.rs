@@ -132,7 +132,7 @@ mod tests {
         assert_eq!(find_tool("rustc"), Some(cargo_bin.join("rustc")));
         assert!(find_tool("no-such-tool-xyz").is_none());
 
-        let checks = crate::doctor::run_environment_checks().await;
+        let checks = crate::doctor::run_environment_checks(None).await;
         let rustc = checks
             .iter()
             .find(|c| c.id == "rustc")
