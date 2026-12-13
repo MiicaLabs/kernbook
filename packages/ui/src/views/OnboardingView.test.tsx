@@ -48,12 +48,23 @@ describe("OnboardingView", () => {
     expect(onSetUp).toHaveBeenCalledWith("python");
   });
 
-  it("shows a language being configured, and reruns the checks on request", () => {
-    const { onCheck } = show(statuses("ready", "configuring"));
+  it("shows a language being configured", () => {
+    show(statuses("ready", "configuring"));
     expect(screen.getByText("Configuring…")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Set up" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Check Environment" }));
+  });
+
+  it("re-reads the environment when the window regains focus, with no check button", () => {
+    const { onCheck } = show();
+    expect(screen.queryByRole("button", { name: "Check Environment" })).toBeNull();
+    expect(onCheck).not.toHaveBeenCalled();
+    fireEvent.focus(window);
     expect(onCheck).toHaveBeenCalledOnce();
+  });
+
+  it("shows no version badge", () => {
+    show();
+    expect(screen.queryByText("v1")).toBeNull();
   });
 
   it("explains a setup that stopped and opens Doctor for the details", () => {

@@ -233,6 +233,11 @@ function KernbookShell() {
     [transport],
   );
 
+  const recheckEnvironment = useCallback(() => {
+    refreshChecks();
+    void refreshKernels();
+  }, [refreshChecks, refreshKernels]);
+
   // After Auto-Configure, re-run Doctor and the kernel status (Runtimes re-discovers kernels when opened).
   const afterSetup = useCallback(() => {
     refreshChecks();
@@ -961,10 +966,7 @@ function KernbookShell() {
               statuses={languages}
               notice={setupNotice}
               onOpenDoctor={() => setRoute("doctor")}
-              onCheck={() => {
-                refreshChecks();
-                void refreshKernels();
-              }}
+              onCheck={recheckEnvironment}
               onSetUp={setUpLanguage}
               onContinue={continueOnboarding}
               paletteShortcut={shortcutLabel("palette")}
