@@ -30,7 +30,7 @@ import { InspectorDrawer } from "./components/InspectorDrawer";
 import { DraftNotice } from "./components/DraftNotice";
 import { RestrictedBanner } from "./components/RestrictedBanner";
 import { TransportProvider, useTransport } from "./context/transport-context";
-import { languageStatuses } from "./lib/language-status";
+import { languageStatuses, type LanguageId } from "./lib/language-status";
 import { shortcutLabel, shortcutOf, type ShortcutId } from "./lib/shortcuts";
 import { pendingFixSteps, useAutoConfigure } from "./hooks/use-auto-configure";
 import { useWorkspaceWatch } from "./hooks/use-workspace-watch";
@@ -594,7 +594,27 @@ function KernbookShell() {
 
   // Without an open notebook the notebook route falls back to the welcome screen.
   const view: ActiveRoute = route === "notebook" && !doc ? "welcome" : route;
-  const autoSteps = pendingFixSteps(checks);
+  // Starts the setup of one language; with nothing Auto-Configure can run for it, Doctor shows what is missing.
+  const setUpLanguage = (id: LanguageId) => {
+    const steps = pendingFixSteps(checks, id);
+    if (steps.length > 0) void setup.start(steps);
+    else setRoute("doctor");
+  };
+  const languages = languageStatuses({
+    kernels,
+    checks,
+    checking,
+    configuring: setup.run.running ? setup.run.language : null,
+  });
+  // A setup that stopped or was cancelled stays visible on the onboarding screen.
+  const setupNotice = (() => {
+    const { running, outcome, language, logs } = setup.run;
+    if (running || (outcome !== "failed" && outcome !== "cancelled")) return null;
+    const name = languages.find((l) => l.id === language)?.name ?? "Setup";
+    return outcome === "cancelled"
+      ? { message: `${name} setup was cancelled.` }
+      : { message: `${name} setup stopped on an error.`, detail: logs.at(-1)?.text };
+  })();
   const isNotebook = view === "notebook";
   const showInspector = isNotebook && rightOpen;
   // Nothing to browse or run yet: the file list and the status bar would only be noise.
@@ -937,12 +957,14 @@ function KernbookShell() {
           )}
           {view === "onboarding" && (
             <OnboardingView
-              statuses={languageStatuses({ kernels, checks, checking, configuring: setup.run.running })}
+              statuses={languages}
+              notice={setupNotice}
+              onOpenDoctor={() => setRoute("doctor")}
               onCheck={() => {
                 refreshChecks();
                 void refreshKernels();
               }}
-              onSetUp={(id) => (id === "rust" && autoSteps.length > 0 ? void setup.start(autoSteps) : setRoute("doctor"))}
+              onSetUp={setUpLanguage}
               onContinue={continueOnboarding}
               paletteShortcut={shortcutLabel("palette")}
             />

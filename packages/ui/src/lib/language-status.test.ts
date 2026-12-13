@@ -18,7 +18,7 @@ const pythonKernel: KernelDescriptor = {
 };
 const states = (input: Parameters<typeof languageStatuses>[0]) =>
   Object.fromEntries(languageStatuses(input).map((s) => [s.id, s.state]));
-const base = { kernels: [pythonKernel], checks: rustChecks, checking: false, configuring: false };
+const base = { kernels: [pythonKernel], checks: rustChecks, checking: false, configuring: null };
 
 describe("languageStatuses", () => {
   it("lists the four languages in a fixed order", () => {
@@ -46,6 +46,14 @@ describe("languageStatuses", () => {
   });
 
   it("shows Rust as configuring while Auto-Configure runs", () => {
-    expect(states({ ...base, checks: [check("rustc", "error")], configuring: true }).rust).toBe("configuring");
+    expect(states({ ...base, checks: [check("rustc", "error")], configuring: "rust" }).rust).toBe("configuring");
+  });
+
+  it("leaves the other languages alone while one is configuring", () => {
+    expect(states({ ...base, kernels: [], configuring: "rust" })).toMatchObject({
+      python: "missing",
+      rust: "configuring",
+    });
+    expect(states({ ...base, checks: [check("rustc", "error")], configuring: "python" }).rust).toBe("missing");
   });
 });

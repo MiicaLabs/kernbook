@@ -13,9 +13,9 @@ const statuses = (python: LanguageState, rust: LanguageState): LanguageStatus[] 
   { id: "rust", name: "Rust", state: rust },
 ];
 
-const show = (list = statuses("ready", "ready")) => {
-  const props = { onCheck: vi.fn(), onSetUp: vi.fn(), onContinue: vi.fn() };
-  render(<OnboardingView statuses={list} paletteShortcut="⌘P" {...props} />);
+const show = (list = statuses("ready", "ready"), notice?: { message: string; detail?: string }) => {
+  const props = { onCheck: vi.fn(), onSetUp: vi.fn(), onContinue: vi.fn(), onOpenDoctor: vi.fn() };
+  render(<OnboardingView statuses={list} notice={notice} paletteShortcut="⌘P" {...props} />);
   return props;
 };
 
@@ -54,6 +54,22 @@ describe("OnboardingView", () => {
     expect(screen.queryByRole("button", { name: "Set up" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Check Environment" }));
     expect(onCheck).toHaveBeenCalledOnce();
+  });
+
+  it("explains a setup that stopped and opens Doctor for the details", () => {
+    const { onOpenDoctor } = show(statuses("ready", "missing"), {
+      message: "Rust setup stopped on an error.",
+      detail: "rustup not found",
+    });
+    expect(screen.getByRole("alert").textContent).toContain("Rust setup stopped on an error.");
+    expect(screen.getByText("rustup not found")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open Doctor" }));
+    expect(onOpenDoctor).toHaveBeenCalledOnce();
+  });
+
+  it("shows no alert when nothing went wrong", () => {
+    show();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("passes the chosen workspace and the trust switch to Continue", () => {

@@ -25,10 +25,11 @@ export function languageStatuses({
   kernels: KernelDescriptor[] | null;
   checks: DoctorCheck[];
   checking: boolean;
-  configuring: boolean;
+  /** The language an Auto-Configure run is setting up, if any. */
+  configuring: LanguageId | null;
 }): LanguageStatus[] {
   const rustReady = RUST_CHECKS.every((id) => checks.find((c) => c.id === id)?.severity === "ok");
-  const rust: LanguageState = configuring ? "configuring" : rustReady ? "ready" : checking ? "checking" : "missing";
+  const rust: LanguageState = configuring === "rust" ? "configuring" : rustReady ? "ready" : checking ? "checking" : "missing";
   const python: LanguageState =
     kernels === null
       ? "checking"

@@ -24,12 +24,17 @@ const DOT: Record<LanguageState, string> = {
 
 export function OnboardingView({
   statuses,
+  notice,
+  onOpenDoctor,
   onCheck,
   onSetUp,
   onContinue,
   paletteShortcut,
 }: {
   statuses: LanguageStatus[];
+  /** Why the last setup did not finish; `detail` is the last line of its log. */
+  notice?: { message: string; detail?: string } | null;
+  onOpenDoctor: () => void;
   onCheck: () => void;
   onSetUp: (id: LanguageId) => void;
   onContinue: (choice: WorkspaceChoice, trust: boolean) => void;
@@ -103,6 +108,18 @@ export function OnboardingView({
                 Check Environment
               </Button>
             </div>
+            {notice && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-divider bg-error-container/30 px-3 py-2 text-xs text-on-error-container"
+              >
+                <span className="font-medium">{notice.message}</span>
+                {notice.detail && <code className="font-mono text-on-surface-variant">{notice.detail}</code>}
+                <Button variant="link" onClick={onOpenDoctor} className="ml-auto h-auto p-0 text-xs font-medium">
+                  Open Doctor
+                </Button>
+              </div>
+            )}
             <p className="px-1 text-xs text-on-surface-muted">
               A starting set for v1, not a boundary. Work with whichever languages your machine has.
             </p>

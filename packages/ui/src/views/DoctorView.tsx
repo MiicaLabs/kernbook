@@ -85,7 +85,7 @@ export function DoctorView({
               {run.steps.map((step) => (
                 <li key={step.id} className="flex items-center gap-1.5 text-xs text-on-surface">
                   <span className={STEP_MARK[step.state]}>{STEP_GLYPH[step.state]}</span>
-                  <span>{SETUP_STEPS[step.id]}</span>
+                  <span>{SETUP_STEPS[step.id]?.label}</span>
                 </li>
               ))}
             </ul>
