@@ -39,6 +39,14 @@ Secrets live in the Keychain, never in notebooks.
 
 The Doctor view reports what is missing, and Configure sets up Python and Rust from the app (`rustup`, `rust-src`, the Rust and Python kernels, Xcode Command Line Tools).
 
+## Install the beta
+
+`0.1.0-beta.1` is not signed or notarized, so macOS Gatekeeper blocks the first launch. After copying
+kernbook to Applications, use either method on macOS 15 or later:
+
+- Try to open it once, then open System Settings, Privacy & Security, and click **Open Anyway** next to kernbook.
+- Or run `xattr -dr com.apple.quarantine /Applications/kernbook.app` in a terminal.
+
 ## Develop
 
 ```sh

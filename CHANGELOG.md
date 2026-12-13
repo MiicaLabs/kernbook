@@ -29,7 +29,10 @@ First public beta.
 - Requires macOS 13 or later. The release is a universal binary for Intel and Apple silicon.
 - The first Rust setup opens Apple's installer when the Xcode Command Line Tools are missing, then
   continues by itself once they are installed.
-- Python and Rust are the only languages that run cells.
+- SQL, Python and Rust cells run; Notes cells are Markdown.
+- This beta is not signed or notarized, so macOS Gatekeeper blocks the first launch. Open System Settings,
+  then Privacy & Security, and click **Open Anyway** next to kernbook, or run
+  `xattr -dr com.apple.quarantine /Applications/kernbook.app`.
 
 [Unreleased]: https://github.com/MiicaLabs/kernbook/compare/v0.1.0-beta.1...HEAD
 [0.1.0-beta.1]: https://github.com/MiicaLabs/kernbook/releases/tag/v0.1.0-beta.1
