@@ -26,6 +26,7 @@ const show = (props: Partial<Parameters<typeof WelcomeView>[0]> = {}) => {
     <WelcomeView
       workspaces={workspaces}
       needsAttention={false}
+      starterExists
       shortcuts={{ palette: "⌘P", newNotebook: "⌘N", openNotebook: "⌘O" }}
       {...handlers}
       {...props}
@@ -57,6 +58,18 @@ describe("WelcomeView", () => {
     expect(screen.getByText("Workspaces you open will show up here.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open Folder…" }));
     expect(onOpenFolder).toHaveBeenCalledOnce();
+  });
+
+  it("offers to create the starter notebook when welcome.md is missing", () => {
+    const { onOpenStarter } = show({ starterExists: false });
+    expect(screen.queryByRole("button", { name: /Open Starter Notebook/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Create Starter Notebook/ }));
+    expect(onOpenStarter).toHaveBeenCalledOnce();
+  });
+
+  it("names the starter action neutrally until it knows whether welcome.md exists", () => {
+    show({ starterExists: undefined });
+    expect(screen.getByRole("button", { name: /^Starter Notebook/ })).toBeTruthy();
   });
 
   it("offers the quick actions with their shortcuts", () => {

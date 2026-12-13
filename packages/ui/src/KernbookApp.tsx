@@ -260,6 +260,11 @@ function KernbookShell() {
   useEffect(() => {
     transport.getDefaultFolder().then(setDefaultFolder, () => {});
   }, [transport]);
+  // Home offers to open `welcome.md` or to create it: it asks again whenever Home shows or the folder changes.
+  const [starterExists, setStarterExists] = useState<boolean>();
+  useEffect(() => {
+    if (route === "welcome") transport.starterExists().then(setStarterExists, () => {});
+  }, [transport, route, defaultFolder]);
   const chooseDefaultFolder = () =>
     guard(transport.chooseDefaultFolder().then((dir) => dir && setDefaultFolder(dir)));
   useEffect(() => {
@@ -951,6 +956,7 @@ function KernbookShell() {
               onNewNotebook={newNotebook}
               onOpenNotebook={() => void openDialog()}
               onOpenStarter={openStarter}
+              starterExists={starterExists}
               needsAttention={checks.some((c) => c.severity !== "ok")}
               onOpenDoctor={() => setRoute("doctor")}
               shortcuts={{

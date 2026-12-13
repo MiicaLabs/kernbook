@@ -31,6 +31,7 @@ export function WelcomeView({
   onNewNotebook,
   onOpenNotebook,
   onOpenStarter,
+  starterExists,
   needsAttention,
   onOpenDoctor,
   shortcuts,
@@ -42,6 +43,8 @@ export function WelcomeView({
   onNewNotebook: () => void;
   onOpenNotebook: () => void;
   onOpenStarter: () => void;
+  /** `welcome.md` is already in the default folder; undefined until the host has answered. */
+  starterExists?: boolean;
   /** Doctor reported a failing check. */
   needsAttention: boolean;
   onOpenDoctor: () => void;
@@ -123,7 +126,7 @@ export function WelcomeView({
                 <ActionRow icon={<FileUp />} label="Open Notebook…" onClick={onOpenNotebook}>
                   <Kbd>{shortcuts.openNotebook}</Kbd>
                 </ActionRow>
-                <ActionRow icon={<FileText />} label="Open Starter Notebook" onClick={onOpenStarter}>
+                <ActionRow icon={<FileText />} label={starterExists === undefined ? "Starter Notebook" : starterExists ? "Open Starter Notebook" : "Create Starter Notebook"} onClick={onOpenStarter}>
                   <span className="font-mono text-xs text-on-surface-muted">welcome.md</span>
                 </ActionRow>
               </div>
