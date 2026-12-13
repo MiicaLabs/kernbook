@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import type { ComponentProps } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CellOutput } from "./CellOutput";
 
 afterEach(cleanup);
@@ -15,7 +16,7 @@ const panic = {
   ].join("\n"),
 };
 
-const show = (error: { title: string; detail: string; interrupted?: boolean }) =>
+const show = (error: ComponentProps<typeof CellOutput>["error"]) =>
   render(
     <CellOutput
       index={1}
@@ -52,6 +53,13 @@ describe("CellOutput", () => {
   it("shows no trace control for an error without a backtrace", () => {
     show({ title: "Error: cannot find value `x`", detail: "not found in this scope" });
     expect(screen.queryByRole("button", { name: /full trace/ })).toBeNull();
+  });
+
+  it("offers the setup action of an error that has one", () => {
+    const onClick = vi.fn();
+    show({ title: "Python is not set up", detail: "", setUp: { label: "Configure Python", onClick } });
+    fireEvent.click(screen.getByRole("button", { name: "Configure Python" }));
+    expect(onClick).toHaveBeenCalledOnce();
   });
 
   it("labels an interrupted run as Interrupted, not Failed", () => {

@@ -91,7 +91,13 @@ export function CellOutput({
   stderr: string[];
   result: string | null;
   table: TableResult | null;
-  error: { title: string; detail: string; interrupted?: boolean } | null;
+  error: {
+    title: string;
+    detail: string;
+    interrupted?: boolean;
+    /** Button under the message that starts the setup the failed run was waiting for. */
+    setUp?: { label: string; onClick: () => void };
+  } | null;
   /** The output was restored from the last session instead of produced by a run now. */
   cached?: boolean;
   /** The code changed since the output was produced. */
@@ -191,6 +197,16 @@ export function CellOutput({
           {error && (
             <div className="bg-error-container/30 border-l-2 border-error">
               <pre className={`${TEXT} font-medium text-on-error-container pb-0`}>{error.title}</pre>
+              {error.setUp && (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={error.setUp.onClick}
+                  className="mx-3 mb-2 mt-1 border-divider bg-surface-panel text-on-surface"
+                >
+                  {error.setUp.label}
+                </Button>
+              )}
               {error.detail && (
                 <>
                   <pre className={`${TEXT} text-on-surface-variant pt-1`}>

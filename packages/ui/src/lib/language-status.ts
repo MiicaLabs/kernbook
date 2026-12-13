@@ -3,6 +3,13 @@ import type { DoctorCheck, KernelDescriptor } from "../ports";
 export type LanguageId = "notes" | "sql" | "python" | "rust";
 export type LanguageState = "ready" | "missing" | "checking" | "configuring";
 
+export const LANGUAGE_NAMES: Record<LanguageId, string> = {
+  notes: "Notes",
+  sql: "SQL",
+  python: "Python",
+  rust: "Rust",
+};
+
 export interface LanguageStatus {
   id: LanguageId;
   name: string;
@@ -25,10 +32,11 @@ export function languageStatuses({
   kernels: KernelDescriptor[] | null;
   checks: DoctorCheck[];
   checking: boolean;
-  configuring: boolean;
+  /** The language an Auto-Configure run is setting up, if any. */
+  configuring: LanguageId | null;
 }): LanguageStatus[] {
   const rustReady = RUST_CHECKS.every((id) => checks.find((c) => c.id === id)?.severity === "ok");
-  const rust: LanguageState = configuring ? "configuring" : rustReady ? "ready" : checking ? "checking" : "missing";
+  const rust: LanguageState = configuring === "rust" ? "configuring" : rustReady ? "ready" : checking ? "checking" : "missing";
   const python: LanguageState =
     kernels === null
       ? "checking"
@@ -36,9 +44,9 @@ export function languageStatuses({
         ? "ready"
         : "missing";
   return [
-    { id: "notes", name: "Notes", state: "ready" },
-    { id: "sql", name: "SQL", state: "ready" },
-    { id: "python", name: "Python", state: python },
-    { id: "rust", name: "Rust", state: rust },
+    { id: "notes", name: LANGUAGE_NAMES.notes, state: "ready" },
+    { id: "sql", name: LANGUAGE_NAMES.sql, state: "ready" },
+    { id: "python", name: LANGUAGE_NAMES.python, state: python },
+    { id: "rust", name: LANGUAGE_NAMES.rust, state: rust },
   ];
 }

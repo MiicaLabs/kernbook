@@ -1,5 +1,5 @@
 import { FolderOpen, FolderPlus } from "lucide-react";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { BrandMonogram } from "../components/BrandMonogram";
 import type { LanguageId, LanguageState, LanguageStatus } from "../lib/language-status";
 import { cn } from "../lib/utils";
@@ -24,12 +24,18 @@ const DOT: Record<LanguageState, string> = {
 
 export function OnboardingView({
   statuses,
+  notice,
+  onOpenDoctor,
   onCheck,
   onSetUp,
   onContinue,
   paletteShortcut,
 }: {
   statuses: LanguageStatus[];
+  /** Why the last setup did not finish; `detail` is the last line of its log. */
+  notice?: { message: string; detail?: string } | null;
+  onOpenDoctor: () => void;
+  /** Re-reads the environment; called whenever the window regains focus. */
   onCheck: () => void;
   onSetUp: (id: LanguageId) => void;
   onContinue: (choice: WorkspaceChoice, trust: boolean) => void;
@@ -37,6 +43,12 @@ export function OnboardingView({
 }) {
   const [choice, setChoice] = useState<WorkspaceChoice>("starter");
   const [trust, setTrust] = useState(true);
+
+  // Coming back from an install elsewhere updates the statuses without a button.
+  useEffect(() => {
+    window.addEventListener("focus", onCheck);
+    return () => window.removeEventListener("focus", onCheck);
+  }, [onCheck]);
 
   return (
     <div className="h-full overflow-y-auto px-6">
@@ -63,9 +75,6 @@ export function OnboardingView({
 
           <section aria-label="Languages" className="relative flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl border border-divider bg-surface-card px-3 py-1.5">
-              <span className="rounded-md border border-divider bg-surface-inset px-1.5 py-0.5 font-mono text-[11px] font-semibold text-on-surface-variant">
-                v1
-              </span>
               <ul className="flex flex-wrap items-center gap-x-4">
                 {statuses.map(({ id, name, state }) => (
                   <li key={id} className="relative flex items-center gap-1.5 py-3">
@@ -75,12 +84,8 @@ export function OnboardingView({
                       {LABEL[state]}
                     </span>
                     {state === "missing" && id !== "notes" && id !== "sql" && (
-                      <Button
-                        variant="link"
-                        onClick={() => onSetUp(id)}
-                        className="h-auto p-0 text-xs font-medium"
-                      >
-                        Set up
+                      <Button size="sm" onClick={() => onSetUp(id)} className="h-6 rounded-full px-3 text-xs">
+                        Configure
                       </Button>
                     )}
                     {state === "configuring" && (
@@ -94,17 +99,21 @@ export function OnboardingView({
                   </li>
                 ))}
               </ul>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onCheck}
-                className="ml-auto border-divider bg-surface-panel px-2 text-on-surface hover:border-outline hover:bg-surface-panel"
-              >
-                Check Environment
-              </Button>
             </div>
+            {notice && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-divider bg-error-container/30 px-3 py-2 text-xs text-on-error-container"
+              >
+                <span className="font-medium">{notice.message}</span>
+                {notice.detail && <code className="font-mono text-on-surface-variant">{notice.detail}</code>}
+                <Button variant="link" onClick={onOpenDoctor} className="ml-auto h-auto p-0 text-xs font-medium">
+                  Open Doctor
+                </Button>
+              </div>
+            )}
             <p className="px-1 text-xs text-on-surface-muted">
-              A starting set for v1, not a boundary. Work with whichever languages your machine has.
+              A starting set, not a boundary. Work with whichever languages your machine has.
             </p>
           </section>
 

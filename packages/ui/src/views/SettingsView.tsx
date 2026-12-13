@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useTransport } from "../context/transport-context";
 import { Button } from "../primitives/button";
 import { Switch } from "../primitives/switch";
 import type { AppPreferences } from "../ports";
@@ -21,12 +22,18 @@ export function SettingsView({
   onChooseFolder: () => void;
 }) {
   const [activeSection, setActiveSection] = useState("general");
+  const transport = useTransport();
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    transport.getAppVersion().then(setVersion, () => setVersion(null));
+  }, [transport]);
 
   const categories = [
     { id: "general", label: "General & Appearance" },
     { id: "editor", label: "Editor" },
     { id: "storage", label: "Storage" },
     { id: "trust", label: "Workspace Trust" },
+    { id: "about", label: "About" },
   ];
 
   return (
@@ -135,6 +142,18 @@ export function SettingsView({
           </h2>
           <SettingRow label="Trust current workspace (allow Rust/Python execution & Cargo build scripts)">
             <Switch checked={trusted} onCheckedChange={onToggleTrust} />
+          </SettingRow>
+        </section>
+
+        <section
+          id="about"
+          className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-3"
+        >
+          <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
+            About
+          </h2>
+          <SettingRow label="Version">
+            <code className="text-[12px] text-on-surface">{version ?? "Unknown"}</code>
           </SettingRow>
         </section>
       </div>

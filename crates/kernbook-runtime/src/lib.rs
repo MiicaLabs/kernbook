@@ -1,4 +1,5 @@
 pub mod doctor;
+pub mod download;
 pub mod error;
 pub mod evcxr;
 pub mod kernels;

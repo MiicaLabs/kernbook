@@ -13,9 +13,9 @@ const statuses = (python: LanguageState, rust: LanguageState): LanguageStatus[] 
   { id: "rust", name: "Rust", state: rust },
 ];
 
-const show = (list = statuses("ready", "ready")) => {
-  const props = { onCheck: vi.fn(), onSetUp: vi.fn(), onContinue: vi.fn() };
-  render(<OnboardingView statuses={list} paletteShortcut="⌘P" {...props} />);
+const show = (list = statuses("ready", "ready"), notice?: { message: string; detail?: string }) => {
+  const props = { onCheck: vi.fn(), onSetUp: vi.fn(), onContinue: vi.fn(), onOpenDoctor: vi.fn() };
+  render(<OnboardingView statuses={list} notice={notice} paletteShortcut="⌘P" {...props} />);
   return props;
 };
 
@@ -40,20 +40,47 @@ describe("OnboardingView", () => {
     expect(onContinue).toHaveBeenCalledWith("starter", true);
   });
 
-  it("offers Set up only for a missing language that has a setup", () => {
+  it("offers Configure only for a missing language that has a setup", () => {
     const { onSetUp } = show(statuses("missing", "ready"));
-    const buttons = screen.getAllByRole("button", { name: "Set up" });
+    const buttons = screen.getAllByRole("button", { name: "Configure" });
     expect(buttons).toHaveLength(1);
     fireEvent.click(buttons[0]);
     expect(onSetUp).toHaveBeenCalledWith("python");
   });
 
-  it("shows a language being configured, and reruns the checks on request", () => {
-    const { onCheck } = show(statuses("ready", "configuring"));
+  it("shows a language being configured", () => {
+    show(statuses("ready", "configuring"));
     expect(screen.getByText("Configuring…")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Set up" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Check Environment" }));
+    expect(screen.queryByRole("button", { name: "Configure" })).toBeNull();
+  });
+
+  it("re-reads the environment when the window regains focus, with no check button", () => {
+    const { onCheck } = show();
+    expect(screen.queryByRole("button", { name: "Check Environment" })).toBeNull();
+    expect(onCheck).not.toHaveBeenCalled();
+    fireEvent.focus(window);
     expect(onCheck).toHaveBeenCalledOnce();
+  });
+
+  it("shows no version badge", () => {
+    show();
+    expect(screen.queryByText("v1")).toBeNull();
+  });
+
+  it("explains a setup that stopped and opens Doctor for the details", () => {
+    const { onOpenDoctor } = show(statuses("ready", "missing"), {
+      message: "Rust setup stopped on an error.",
+      detail: "rustup not found",
+    });
+    expect(screen.getByRole("alert").textContent).toContain("Rust setup stopped on an error.");
+    expect(screen.getByText("rustup not found")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open Doctor" }));
+    expect(onOpenDoctor).toHaveBeenCalledOnce();
+  });
+
+  it("shows no alert when nothing went wrong", () => {
+    show();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("passes the chosen workspace and the trust switch to Continue", () => {

@@ -51,9 +51,24 @@ kernbook runs code that lives in notebooks, so its defaults are conservative.
 - **Secret names and deletions.** A secret name must match `^[A-Za-z_][A-Za-z0-9_]*$` (checked in the
   UI and again by the host), because it becomes an environment variable. Deleting a secret or a cell
   with content asks for confirmation first.
-- **Auto-Configure.** The Doctor's Auto-Configure only runs a fixed allowlist of steps
-  (Xcode Command Line Tools, `rust-src`, EvCxR install and registration). The UI sends step ids,
-  not commands, and unknown ids are rejected. There is no arbitrary shell execution.
+- **Auto-Configure.** Configure in the Doctor only runs a fixed allowlist of steps, each tied to a
+  language: Xcode Command Line Tools, the Rust toolchain (`rustup-install`), `rust-src`, EvCxR
+  install and registration, and for Python `uv`, the Python environment and its registration. The UI
+  sends step ids, not commands or URLs, and unknown ids are rejected. No step starts a shell
+  (`sh -c` and `curl | sh` are never used): programs run directly with fixed arguments.
+  Everything stays in the user's scope. No step asks for administrator rights or writes outside
+  the home folder, and none edits a shell profile (`rustup-init` runs with `--no-modify-path`).
+  The app writes its own files under `~/Library/Application Support/dev.kernbook.app/`: `tools/`
+  (`uv`), `python/` (a virtual environment, the Python interpreter `uv` downloads and its cache),
+  `kernels/` (the kernelspecs kernbook registers, searched after the standard Jupyter folders; nothing
+  is written to `~/Library/Jupyter/kernels`), and a short-lived `tmp/`.
+- **Downloads.** Two files are fetched, from the host process (the webview's content security policy
+  is unchanged): `rustup-init` from `static.rust-lang.org` and `uv` from `github.com/astral-sh/uv`
+  releases, both HTTPS only and pinned to a version and a SHA-256 per CPU architecture in the code.
+  A file is kept only when its digest matches: the digest is logged, a mismatch deletes the file and
+  stops the run, and a cancelled download leaves nothing behind. `uv` then downloads a standalone Python
+  itself (its own checksum verification) into the app's folder. Updating a pinned version is a code change.
+  Run steps are cancellable: Cancel stops the running process or download and ends the run.
 - **Desktop shell.** The Tauri shell keeps business logic out of `src-tauri` and uses per-window
   capabilities (least privilege) with a strict content security policy.
 

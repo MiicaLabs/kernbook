@@ -7,6 +7,18 @@ export type ExecutionEvent =
   | { type: "error"; ename: string; evalue: string; traceback: string[] }
   | { type: "completed"; duration_ms: number };
 
+/** A language whose kernel is missing from the machine and that kernbook can set up. */
+export type MissingRuntime = "python" | "rust";
+
+/** What `executeCell` and `startKernel` reject with when no kernel of that language is installed. */
+export class RuntimeMissingError extends Error {
+  language: MissingRuntime;
+  constructor(language: MissingRuntime) {
+    super(`${language} is not set up`);
+    this.language = language;
+  }
+}
+
 export interface KernelDescriptor {
   name: string;
   display_name: string;
@@ -20,6 +32,10 @@ export interface DoctorCheck {
   detail: string;
   badge: string;
   severity: "ok" | "warning" | "error";
+  /** The language this check belongs to; Configure for a language runs only the steps of its checks. */
+  language?: "python" | "rust" | null;
+  /** Short name of the check to fix first (for example `rustc`); Configure waits for it. */
+  requires?: string | null;
   remediation_cmd?: string | null;
   /** Auto-Configure step ids that repair this check, in run order. */
   fix_steps?: string[];
@@ -28,6 +44,8 @@ export interface DoctorCheck {
 export type SetupEvent =
   | { type: "step_started"; step: string }
   | { type: "output"; step: string; stream: "stdout" | "stderr"; text: string }
+  /** Bytes of a verified download; only sent while the total size is known. */
+  | { type: "progress"; step: string; current_bytes: number; total_bytes: number }
   | { type: "step_finished"; step: string; ok: boolean }
   /** Last event of a run; `ok` is false when a step failed or the run was cancelled. */
   | { type: "done"; ok: boolean; cancelled: boolean };
@@ -194,6 +212,8 @@ export interface KernbookTransport {
   /** Returns the written path, or null when the user cancels the save dialog. */
   exportRedactedDoctorReport(): Promise<string | null>;
 
+  /** The app's version as `major.minor.patch`, read from the host. */
+  getAppVersion(): Promise<string>;
   getPreferences(): Promise<AppPreferences>;
   setPreferences(prefs: AppPreferences): Promise<void>;
 

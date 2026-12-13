@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { python } from "@codemirror/lang-python";
 import { rust } from "@codemirror/lang-rust";
@@ -18,7 +18,7 @@ import {
 import { useTransport } from "../context/transport-context";
 import { codeMirrorTheme } from "../lib/codemirror-theme";
 import { shortcutLabel } from "../lib/shortcuts";
-import type { CachedCellOutput, ExecutionEvent } from "../ports";
+import { RuntimeMissingError, type CachedCellOutput, type ExecutionEvent, type MissingRuntime } from "../ports";
 import { Button } from "../primitives/button";
 import { Kbd } from "../primitives/kbd";
 import {
@@ -69,6 +69,7 @@ export function CodeCell({
   onFocus,
   onRunEnd,
   registerRun,
+  onSetUpRuntime,
   onChangeCode,
   onChangeLanguage,
   onDelete,
@@ -92,6 +93,8 @@ export function CodeCell({
   onRunEnd?: (ok: boolean) => void;
   /** Lets the host run this cell; the promise resolves to false when the run failed. */
   registerRun?: (id: string, run: (() => Promise<boolean>) | null) => void;
+  /** Starts the setup of a language whose runtime is missing; without it the failed run offers no button. */
+  onSetUpRuntime?: (language: MissingRuntime) => void;
   onChangeCode: (code: string) => void;
   onChangeLanguage: (lang: CellLanguage) => void;
   onDelete: () => void;
@@ -105,11 +108,7 @@ export function CodeCell({
   const [stderrLines, setStderrLines] = useState<string[]>([]);
   const [resultText, setResultText] = useState<string | null>(null);
   const [table, setTable] = useState<TableResult | null>(null);
-  const [errorBlock, setErrorBlock] = useState<{
-    title: string;
-    detail: string;
-    interrupted?: boolean;
-  } | null>(null);
+  const [errorBlock, setErrorBlock] = useState<ComponentProps<typeof CellOutput>["error"]>(null);
   const [copied, setCopied] = useState(false);
   // The panel shows a run restored from the cache, not one made now.
   const [fromCache, setFromCache] = useState(false);
@@ -199,10 +198,23 @@ export function CodeCell({
       );
     } catch (err) {
       failed = true;
-      setErrorBlock({
-        title: "Execution failed",
-        detail: String(err),
-      });
+      if (err instanceof RuntimeMissingError) {
+        const name = LANGUAGE_META[err.language].label;
+        const setUp = onSetUpRuntime && {
+          label: `Configure ${name}`,
+          onClick: () => onSetUpRuntime(err.language),
+        };
+        setErrorBlock({
+          title: `${name} is not set up on this machine yet.`,
+          detail: "Configure it, then run the cell again.",
+          setUp,
+        });
+      } else {
+        setErrorBlock({
+          title: "Execution failed",
+          detail: String(err),
+        });
+      }
     } finally {
       setRunning(false);
     }

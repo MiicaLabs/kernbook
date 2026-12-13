@@ -29,10 +29,11 @@ import { CommandPalette } from "./components/CommandPalette";
 import { InspectorDrawer } from "./components/InspectorDrawer";
 import { DraftNotice } from "./components/DraftNotice";
 import { RestrictedBanner } from "./components/RestrictedBanner";
+import { SidebarStart } from "./components/SidebarStart";
 import { TransportProvider, useTransport } from "./context/transport-context";
-import { languageStatuses } from "./lib/language-status";
+import { languageStatuses, type LanguageId } from "./lib/language-status";
 import { shortcutLabel, shortcutOf, type ShortcutId } from "./lib/shortcuts";
-import { pendingFixSteps, useAutoConfigure } from "./hooks/use-auto-configure";
+import { languageItems, useAutoConfigure } from "./hooks/use-auto-configure";
 import { useWorkspaceWatch } from "./hooks/use-workspace-watch";
 import type {
   CachedCellOutput,
@@ -232,6 +233,11 @@ function KernbookShell() {
     () => transport.discoverKernels().then(setKernels, () => setKernels([])),
     [transport],
   );
+
+  const recheckEnvironment = useCallback(() => {
+    refreshChecks();
+    void refreshKernels();
+  }, [refreshChecks, refreshKernels]);
 
   // After Auto-Configure, re-run Doctor and the kernel status (Runtimes re-discovers kernels when opened).
   const afterSetup = useCallback(() => {
@@ -594,7 +600,29 @@ function KernbookShell() {
 
   // Without an open notebook the notebook route falls back to the welcome screen.
   const view: ActiveRoute = route === "notebook" && !doc ? "welcome" : route;
-  const autoSteps = pendingFixSteps(checks);
+  // Configures one language, and opens Doctor where its steps and live log show; with nothing Auto-Configure
+  // can run for it, Doctor still shows what is missing.
+  const setUpLanguage = (id: LanguageId) => {
+    // Each item keeps its own steps, shown on its own row; the cell and onboarding entry points chain by design.
+    const items = languageItems(checks, id);
+    if (items.length > 0) void setup.start(items);
+    setRoute("doctor");
+  };
+  const languages = languageStatuses({
+    kernels,
+    checks,
+    checking,
+    configuring: setup.run.running ? setup.run.language : null,
+  });
+  // A setup that stopped or was cancelled stays visible on the onboarding screen.
+  const setupNotice = (() => {
+    const { running, outcome, language, logs } = setup.run;
+    if (running || (outcome !== "failed" && outcome !== "cancelled")) return null;
+    const name = languages.find((l) => l.id === language)?.name ?? "Setup";
+    return outcome === "cancelled"
+      ? { message: `${name} setup was cancelled.` }
+      : { message: `${name} setup stopped on an error.`, detail: logs.at(-1)?.text };
+  })();
   const isNotebook = view === "notebook";
   const showInspector = isNotebook && rightOpen;
   // Nothing to browse or run yet: the file list and the status bar would only be noise.
@@ -788,6 +816,14 @@ function KernbookShell() {
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {sidebarOpen && (
           <aside className="w-[230px] shrink-0 bg-surface-panel border-r border-divider flex flex-col justify-between select-none">
+            {emptyShell && (
+              <SidebarStart
+                workspaces={workspaces}
+                onOpenWorkspace={(path) => void openWorkspace(path)}
+                onOpenFolder={() => void openFolder()}
+                onNewNotebook={newNotebook}
+              />
+            )}
             {!emptyShell && (
               <div className="p-3 flex flex-col gap-4 min-h-0 overflow-y-auto">
                 <div className="flex items-center justify-between gap-2 px-1">
@@ -895,6 +931,7 @@ function KernbookShell() {
                   if (ok) void refreshVariables();
                 }}
                 registerRun={registerRun}
+                onSetUpRuntime={setUpLanguage}
               />
             </div>
           )}
@@ -937,12 +974,11 @@ function KernbookShell() {
           )}
           {view === "onboarding" && (
             <OnboardingView
-              statuses={languageStatuses({ kernels, checks, checking, configuring: setup.run.running })}
-              onCheck={() => {
-                refreshChecks();
-                void refreshKernels();
-              }}
-              onSetUp={(id) => (id === "rust" && autoSteps.length > 0 ? void setup.start(autoSteps) : setRoute("doctor"))}
+              statuses={languages}
+              notice={setupNotice}
+              onOpenDoctor={() => setRoute("doctor")}
+              onCheck={recheckEnvironment}
+              onSetUp={setUpLanguage}
               onContinue={continueOnboarding}
               paletteShortcut={shortcutLabel("palette")}
             />

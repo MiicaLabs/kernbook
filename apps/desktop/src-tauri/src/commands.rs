@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::ipc::Channel;
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State};
 use tokio::sync::Notify;
 use zeroize::Zeroizing;
 
@@ -377,6 +377,48 @@ async fn output_secret_values(state: &AppState) -> Option<Vec<Zeroizing<String>>
     Some(values)
 }
 
+/// Kernelspecs of the standard Jupyter folders, then the `kernels` folder the app manages in its data directory.
+fn kernel_search(app: &tauri::AppHandle) -> kernbook_runtime::kernels::KernelSearch {
+    let search = kernbook_runtime::kernels::KernelSearch::new();
+    match managed_kernels_dir(app) {
+        Some(dir) => search.with_managed_dir(dir),
+        None => search,
+    }
+}
+
+/// The app's data folder, where Auto-Configure puts its tools, its Python environment and its kernelspecs.
+fn app_data_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .map_err(|e| tracing::warn!("could not locate the app data folder: {e}"))
+        .ok()
+}
+
+fn managed_kernels_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app_data_dir(app).map(|dir| dir.join("kernels"))
+}
+
+/// Prefix of the error a run or a start returns when no kernel of a language is installed. The webview
+/// adapter turns `runtime-missing:python` and `runtime-missing:rust` into a typed error.
+const RUNTIME_MISSING: &str = "runtime-missing:";
+
+/// The error for a kernel that is not installed: a machine-readable code for Python and Rust, a sentence otherwise.
+fn missing_kernel(name: &str) -> String {
+    match name {
+        "rust" => format!("{RUNTIME_MISSING}rust"),
+        n if n.starts_with("python") => format!("{RUNTIME_MISSING}python"),
+        _ => format!("The '{name}' kernel is not available on this machine."),
+    }
+}
+
+/// Takes the running session out of `slot` only once the new kernelspec is known: a failed lookup leaves it running.
+fn take_after_lookup<S, V, E>(
+    slot: &mut Option<S>,
+    lookup: Result<V, E>,
+) -> Result<(V, Option<S>), E> {
+    lookup.map(|spec| (spec, slot.take()))
+}
+
 /// Returns the running session for `name`; starts it, stopping any other kernel, when needed.
 async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, String> {
     let mut slot = state.active_session.lock().await;
@@ -386,7 +428,16 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
     {
         return Ok(session.clone());
     }
-    if let Some(old) = slot.take() {
+    // The kernelspec is resolved before anything is stopped: a missing one leaves the running kernel alone.
+    let wanted = name.to_string();
+    let app = state.app.clone();
+    let spec = tauri::async_runtime::spawn_blocking(move || kernel_search(&app).spec(&wanted))
+        .await
+        .ok()
+        .flatten()
+        .ok_or_else(|| missing_kernel(name));
+    let (spec, old) = take_after_lookup(&mut slot, spec)?;
+    if let Some(old) = old {
         old.stop().await;
     }
     state.kernel_has_secrets.store(false, Ordering::Relaxed);
@@ -395,14 +446,6 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clear();
-    let wanted = name.to_string();
-    let spec = tauri::async_runtime::spawn_blocking(move || {
-        kernbook_runtime::kernels::KernelSearch::new().spec(&wanted)
-    })
-    .await
-    .ok()
-    .flatten()
-    .ok_or_else(|| format!("kernel '{name}' is not installed in any Jupyter kernels folder"))?;
     let secrets = kernel_secrets(state).await;
     let env: Vec<_> = secrets
         .iter()
@@ -501,18 +544,16 @@ pub async fn stop_active_session(state: &AppState) {
 }
 
 #[tauri::command]
-pub async fn cmd_run_doctor() -> Vec<DoctorCheck> {
-    kernbook_runtime::doctor::run_environment_checks().await
+pub async fn cmd_run_doctor(app: tauri::AppHandle) -> Vec<DoctorCheck> {
+    kernbook_runtime::doctor::run_environment_checks(managed_kernels_dir(&app)).await
 }
 
 #[tauri::command]
-pub async fn cmd_discover_kernels() -> Vec<KernelDescriptor> {
+pub async fn cmd_discover_kernels(app: tauri::AppHandle) -> Vec<KernelDescriptor> {
     // Asking `jupyter` for its kernelspecs blocks, so it stays off the async threads.
-    tauri::async_runtime::spawn_blocking(|| {
-        kernbook_runtime::kernels::KernelSearch::new().discover()
-    })
-    .await
-    .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(move || kernel_search(&app).discover())
+        .await
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -959,19 +1000,23 @@ pub async fn cmd_delete_secret(
 
 /// Writes the Doctor checks, with the home directory replaced by `~`, to `dest_path`.
 #[tauri::command]
-pub async fn cmd_export_doctor_report(dest_path: String) -> Result<String, String> {
+pub async fn cmd_export_doctor_report(
+    app: tauri::AppHandle,
+    dest_path: String,
+) -> Result<String, String> {
     let home = std::env::var("HOME").unwrap_or_default();
-    let checks: Vec<DoctorCheck> = kernbook_runtime::doctor::run_environment_checks()
-        .await
-        .into_iter()
-        .map(|mut c| {
-            if !home.is_empty() {
-                c.title = c.title.replace(&home, "~");
-                c.detail = c.detail.replace(&home, "~");
-            }
-            c
-        })
-        .collect();
+    let checks: Vec<DoctorCheck> =
+        kernbook_runtime::doctor::run_environment_checks(managed_kernels_dir(&app))
+            .await
+            .into_iter()
+            .map(|mut c| {
+                if !home.is_empty() {
+                    c.title = c.title.replace(&home, "~");
+                    c.detail = c.detail.replace(&home, "~");
+                }
+                c
+            })
+            .collect();
 
     let payload = serde_json::to_string_pretty(&serde_json::json!({
         "app": "kernbook",
@@ -992,6 +1037,7 @@ pub async fn cmd_export_doctor_report(dest_path: String) -> Result<String, Strin
 /// Runs the whitelisted setup `steps` and streams their output over `on_event`. One run at a time.
 #[tauri::command]
 pub async fn cmd_auto_configure(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     steps: Vec<String>,
     on_event: Channel<SetupEvent>,
@@ -1004,11 +1050,18 @@ pub async fn cmd_auto_configure(
         }
         *slot = Some(cancel.clone());
     }
-    let result = kernbook_runtime::setup::run_steps(&steps, &cancel, |event| {
-        // A closed channel means the webview went away; the run still finishes.
-        on_event.send(event).unwrap_or_default();
-    })
-    .await;
+    let result = match app_data_dir(&app) {
+        Some(app_dir) => {
+            kernbook_runtime::setup::run_steps(&steps, &app_dir, &cancel, |event| {
+                // A closed channel means the webview went away; the run still finishes.
+                on_event.send(event).unwrap_or_default();
+            })
+            .await
+        }
+        None => Err(kernbook_runtime::Error::Kernel(
+            "the app data folder is not available".into(),
+        )),
+    };
     *state.setup_cancel.lock().unwrap_or_else(|e| e.into_inner()) = None;
     result.map_err(|e| e.to_string())
 }
@@ -1314,6 +1367,28 @@ pub async fn cmd_create_starter_workspace(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_kernel_lookup_leaves_the_running_session_in_place() {
+        let mut slot = Some("rust session");
+        let missing = take_after_lookup::<_, (), _>(&mut slot, Err(missing_kernel("python3")));
+        assert_eq!(missing, Err("runtime-missing:python".to_string()));
+        assert_eq!(slot, Some("rust session"));
+
+        let found = take_after_lookup::<_, _, String>(&mut slot, Ok("spec"));
+        assert_eq!(found, Ok(("spec", Some("rust session"))));
+        assert_eq!(slot, None);
+    }
+
+    #[test]
+    fn a_missing_kernel_is_reported_by_language() {
+        assert_eq!(missing_kernel("rust"), "runtime-missing:rust");
+        assert_eq!(missing_kernel("python3"), "runtime-missing:python");
+        assert_eq!(
+            missing_kernel("julia"),
+            "The 'julia' kernel is not available on this machine."
+        );
+    }
 
     #[test]
     fn default_folder_is_the_choice_or_documents_kernbook() {
