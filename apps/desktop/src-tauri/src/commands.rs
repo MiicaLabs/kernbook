@@ -389,6 +389,14 @@ fn kernel_search(app: &tauri::AppHandle) -> kernbook_runtime::kernels::KernelSea
     }
 }
 
+/// Takes the running session out of `slot` only once the new kernelspec is known: a failed lookup leaves it running.
+fn take_after_lookup<S, V, E>(
+    slot: &mut Option<S>,
+    lookup: Result<V, E>,
+) -> Result<(V, Option<S>), E> {
+    lookup.map(|spec| (spec, slot.take()))
+}
+
 /// Returns the running session for `name`; starts it, stopping any other kernel, when needed.
 async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, String> {
     let mut slot = state.active_session.lock().await;
@@ -398,7 +406,16 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
     {
         return Ok(session.clone());
     }
-    if let Some(old) = slot.take() {
+    // The kernelspec is resolved before anything is stopped: a missing one leaves the running kernel alone.
+    let wanted = name.to_string();
+    let app = state.app.clone();
+    let spec = tauri::async_runtime::spawn_blocking(move || kernel_search(&app).spec(&wanted))
+        .await
+        .ok()
+        .flatten()
+        .ok_or_else(|| format!("kernel '{name}' is not installed in any Jupyter kernels folder"));
+    let (spec, old) = take_after_lookup(&mut slot, spec)?;
+    if let Some(old) = old {
         old.stop().await;
     }
     state.kernel_has_secrets.store(false, Ordering::Relaxed);
@@ -407,13 +424,6 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clear();
-    let wanted = name.to_string();
-    let app = state.app.clone();
-    let spec = tauri::async_runtime::spawn_blocking(move || kernel_search(&app).spec(&wanted))
-        .await
-        .ok()
-        .flatten()
-        .ok_or_else(|| format!("kernel '{name}' is not installed in any Jupyter kernels folder"))?;
     let secrets = kernel_secrets(state).await;
     let env: Vec<_> = secrets
         .iter()
@@ -1323,6 +1333,18 @@ pub async fn cmd_create_starter_workspace(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_kernel_lookup_leaves_the_running_session_in_place() {
+        let mut slot = Some("rust session");
+        let missing = take_after_lookup::<_, (), _>(&mut slot, Err("not installed".to_string()));
+        assert_eq!(missing, Err("not installed".to_string()));
+        assert_eq!(slot, Some("rust session"));
+
+        let found = take_after_lookup::<_, _, String>(&mut slot, Ok("spec"));
+        assert_eq!(found, Ok(("spec", Some("rust session"))));
+        assert_eq!(slot, None);
+    }
 
     #[test]
     fn default_folder_is_the_choice_or_documents_kernbook() {
