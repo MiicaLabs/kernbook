@@ -51,7 +51,8 @@ jobs:
           releaseName: "kernbook v__VERSION__"
           releaseBody: "See CHANGELOG.md for release notes. Built as a Universal macOS binary (Apple Silicon + Intel)."
           releaseDraft: true
-          prerelease: false
+          # A tag with a suffix (v0.1.0-beta.1, v1.0.0-rc.1) is published as a pre-release, so it never becomes Latest.
+          prerelease: ${{ contains(github.ref_name, '-') }}
           args: --target universal-apple-darwin --bundles dmg,app
 
       - name: Generate CycloneDX SBOM
