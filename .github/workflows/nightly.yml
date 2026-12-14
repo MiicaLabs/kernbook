@@ -1,0 +1,75 @@
+name: Nightly
+
+# Slow checks that need a real evcxr_jupyter or a real desktop session. They stay out of pull request CI.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  evcxr:
+    name: Real evcxr_jupyter gate
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rust-src
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Put the bundled evcxr_jupyter on PATH
+        run: |
+          scripts/fetch-sidecars.sh
+          install -m 755 apps/desktop/src-tauri/binaries/evcxr_jupyter-aarch64-apple-darwin "$HOME/.cargo/bin/evcxr_jupyter"
+
+      # DuckDB is not needed by the test and takes minutes to build.
+      - name: Timing gates, incremental guard and zero leftover processes
+        run: cargo test -p kernbook-runtime --no-default-features --test evcxr_integration -- --ignored --nocapture --test-threads=1
+
+  desktop-e2e:
+    name: Desktop E2E (WebdriverIO, macOS)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rust-src
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Fetch sidecars and register the Rust kernel
+        run: |
+          scripts/fetch-sidecars.sh
+          install -m 755 apps/desktop/src-tauri/binaries/evcxr_jupyter-aarch64-apple-darwin "$HOME/.cargo/bin/evcxr_jupyter"
+          evcxr_jupyter --install
+
+      - name: Install the E2E harness
+        working-directory: e2e
+        run: npm ci
+
+      - name: Build the debug app with the WebDriver plugins
+        working-directory: e2e
+        run: npm run build:app
+
+      - name: Run the M1 scenario
+        working-directory: e2e
+        run: npm test

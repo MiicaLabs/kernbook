@@ -74,6 +74,7 @@ jobs:
           fi
 
       - name: Build, sign & notarize Universal macOS bundle
+        id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -85,6 +86,24 @@ jobs:
           # A tag with a suffix (v0.1.0-beta.1, v1.0.0-rc.1) is published as a pre-release, so it never becomes Latest.
           prerelease: ${{ contains(github.ref_name, '-') }}
           args: --target universal-apple-darwin --bundles dmg,app
+
+      - name: Check the release binary carries no WebDriver plugin
+        run: scripts/check-release-binary.sh target/universal-apple-darwin/release/kernbook-app
+
+      # The README tells users to verify downloads against SHA256SUMS, so every release carries one.
+      - name: Publish SHA-256 checksums
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARTIFACTS: ${{ steps.tauri.outputs.artifactPaths }}
+          RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
+        run: |
+          echo "$ARTIFACTS" | jq -r '.[]' | while read -r file; do
+            if [ -f "$file" ]; then (cd "$(dirname "$file")" && shasum -a 256 "$(basename "$file")"); fi
+          done > SHA256SUMS
+          cat SHA256SUMS
+          [ -s SHA256SUMS ]
+          gh api --method POST -H "Content-Type: text/plain" --input SHA256SUMS \
+            "https://uploads.github.com/repos/${{ github.repository }}/releases/$RELEASE_ID/assets?name=SHA256SUMS"
 
       - name: Generate CycloneDX SBOM
         run: |
