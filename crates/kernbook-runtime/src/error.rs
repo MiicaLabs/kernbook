@@ -2,6 +2,9 @@
 pub enum Error {
     #[error("{0}")]
     Kernel(String),
+    /// No kernelspec of this name on the machine.
+    #[error("the '{0}' kernel is not installed")]
+    NotInstalled(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]

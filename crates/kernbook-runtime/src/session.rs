@@ -118,6 +118,10 @@ pub struct Session {
     /// Set by `interrupt` and `stop`, cleared when a run starts.
     ended_by_us: AtomicBool,
     connection_file: PathBuf,
+    /// Process id of the kernel, also the id of its process group (see `start`).
+    pid: Option<u32>,
+    /// The kernel process has been waited for, so its id may be reused and must not be signalled.
+    reaped: AtomicBool,
     child: Mutex<Child>,
     io: Mutex<Io>,
     control: Mutex<DealerSocket>,
@@ -152,6 +156,8 @@ impl Session {
             )
             .envs(env.iter().copied())
             .stdin(Stdio::null())
+            // Its own process group: the kernel, and the worker EvCxR runs cells in, can be killed together.
+            .process_group(0)
             .kill_on_drop(true)
             .spawn()
             .map_err(Error::from);
@@ -211,6 +217,8 @@ impl Session {
             interrupt_by_signal: spec["interrupt_mode"].as_str() != Some("message"),
             ended_by_us: AtomicBool::new(false),
             connection_file,
+            pid: child.id(),
+            reaped: AtomicBool::new(false),
             child: Mutex::new(child),
             io: Mutex::new(Io { shell, iopub }),
             control: Mutex::new(control),
@@ -218,7 +226,32 @@ impl Session {
     }
 
     pub async fn is_alive(&self) -> bool {
-        matches!(self.child.lock().await.try_wait(), Ok(None))
+        match self.child.lock().await.try_wait() {
+            Ok(None) => true,
+            Ok(Some(_)) => {
+                self.reaped.store(true, Ordering::Relaxed);
+                false
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// A cell is running: the execution lock is taken.
+    pub fn is_busy(&self) -> bool {
+        self.io.try_lock().is_err()
+    }
+
+    /// Runs `code` as the kernel's own housekeeping, outside its history and without reporting its output.
+    /// Returns the error the cell raised, if any.
+    pub async fn execute_quiet(&self, code: &str) -> Result<Option<String>> {
+        let mut failure = None;
+        self.run(self.io.lock().await, code, false, |event| {
+            if let ExecutionEvent::Error { ename, evalue, .. } = event {
+                failure = Some(format!("{ename}: {evalue}"));
+            }
+        })
+        .await?;
+        Ok(failure)
     }
 
     /// Runs `code` and reports each kernel output through `on_event`, ending with `Completed`.
@@ -448,9 +481,30 @@ impl Session {
         }
         let mut child = self.child.lock().await;
         if timeout(Duration::from_secs(2), child.wait()).await.is_err() {
+            self.kill_group();
             child.kill().await.unwrap_or_default();
         }
+        self.reaped.store(true, Ordering::Relaxed);
         std::fs::remove_file(&self.connection_file).unwrap_or_default();
+    }
+}
+
+impl Session {
+    /// SIGKILLs the kernel's process group: the kernel and the worker EvCxR runs cells in. Killing only the
+    /// kernel would leave a busy worker running on its own. Does nothing once the kernel has been waited for,
+    /// as its id may belong to another process by then.
+    pub fn kill_group(&self) {
+        let Some(pid) = self.pid.filter(|_| !self.reaped.load(Ordering::Relaxed)) else {
+            return;
+        };
+        let group = format!("-{pid}");
+        if let Err(e) = std::process::Command::new("kill")
+            .args(["-KILL", "--", &group])
+            .stderr(Stdio::null())
+            .status()
+        {
+            tracing::warn!("could not kill the kernel's process group: {e}");
+        }
     }
 }
 

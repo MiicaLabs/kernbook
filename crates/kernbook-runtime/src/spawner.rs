@@ -1,0 +1,108 @@
+//! What the pool needs from a kernel and from whatever launches one, so the pool can be tested with fakes.
+
+use std::future::Future;
+use std::path::PathBuf;
+
+use zeroize::Zeroizing;
+
+use crate::session::Session;
+use crate::{Error, Result, evcxr_config, kernels::KernelSearch};
+
+/// A kernel the pool can keep warm, hand out and stop.
+pub trait PooledKernel: Send + Sync + 'static {
+    /// Runs `code` as housekeeping (not in the kernel's history); an error the cell reports is returned.
+    fn run_silent(&self, code: &str) -> impl Future<Output = Result<()>> + Send;
+    fn is_alive(&self) -> impl Future<Output = bool> + Send;
+    /// A cell is running on this kernel.
+    fn is_busy(&self) -> bool;
+    /// Asks the kernel to exit and waits for it, forcing it after a short grace period.
+    fn stop(&self) -> impl Future<Output = ()> + Send;
+    /// Kills the kernel's whole process group at once. Best effort, never waits.
+    fn kill(&self);
+}
+
+/// The kernel to start. `env` holds the user's secrets for that kernel, passed only as `Command` envs.
+pub struct SpawnRequest {
+    /// Kernelspec name, e.g. `rust` or `python3`.
+    pub language: String,
+    pub env: Vec<(String, Zeroizing<String>)>,
+}
+
+pub trait KernelSpawner: Send + Sync + 'static {
+    type Kernel: PooledKernel;
+
+    /// Starts a kernel and returns once it answers `kernel_info_request`.
+    fn spawn(&self, req: SpawnRequest) -> impl Future<Output = Result<Self::Kernel>> + Send;
+}
+
+/// Starts real Jupyter kernels from the kernelspecs on this machine, plus the app's managed `kernels` folder.
+pub struct JupyterSpawner {
+    managed_dir: Option<PathBuf>,
+}
+
+impl JupyterSpawner {
+    pub fn new(managed_dir: Option<PathBuf>) -> Self {
+        Self { managed_dir }
+    }
+}
+
+impl KernelSpawner for JupyterSpawner {
+    type Kernel = Session;
+
+    async fn spawn(&self, req: SpawnRequest) -> Result<Session> {
+        let (name, dir) = (req.language.clone(), self.managed_dir.clone());
+        let spec = tokio::task::spawn_blocking(move || {
+            let search = KernelSearch::new();
+            match dir {
+                Some(dir) => search.with_managed_dir(dir),
+                None => search,
+            }
+            .spec(&name)
+        })
+        .await
+        .map_err(|e| Error::Kernel(e.to_string()))?
+        .ok_or_else(|| Error::NotInstalled(req.language.clone()))?;
+        Session::start(&req.language, spec, &spawn_env(&req.language, &req.env)).await
+    }
+}
+
+/// The environment a `language` kernel starts with: the caller's secrets, then, for Rust, EvCxR's
+/// settings, which win over a secret of the same name.
+pub fn spawn_env<'a>(
+    language: &str,
+    secrets: &'a [(String, Zeroizing<String>)],
+) -> Vec<(&'a str, &'a str)> {
+    let mut env: Vec<_> = secrets
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    if language == "rust" {
+        env.extend(evcxr_config::KERNEL_ENV);
+    }
+    env
+}
+
+impl PooledKernel for Session {
+    async fn run_silent(&self, code: &str) -> Result<()> {
+        match self.execute_quiet(code).await? {
+            Some(failure) => Err(Error::Kernel(failure)),
+            None => Ok(()),
+        }
+    }
+
+    async fn is_alive(&self) -> bool {
+        Session::is_alive(self).await
+    }
+
+    fn is_busy(&self) -> bool {
+        Session::is_busy(self)
+    }
+
+    async fn stop(&self) {
+        Session::stop(self).await;
+    }
+
+    fn kill(&self) {
+        self.kill_group();
+    }
+}
