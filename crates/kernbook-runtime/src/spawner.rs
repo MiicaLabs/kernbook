@@ -8,13 +8,26 @@ use zeroize::Zeroizing;
 use crate::session::Session;
 use crate::{Error, Result, evcxr_config, kernels::KernelSearch};
 
+/// Keeps a kernel from starting cells until it is dropped.
+pub struct Pause {
+    _guard: Box<dyn Send>,
+}
+
+impl Pause {
+    pub fn new(guard: impl Send + 'static) -> Self {
+        Self {
+            _guard: Box::new(guard),
+        }
+    }
+}
+
 /// A kernel the pool can keep warm, hand out and stop.
 pub trait PooledKernel: Send + Sync + 'static {
     /// Runs `code` as housekeeping (not in the kernel's history); an error the cell reports is returned.
     fn run_silent(&self, code: &str) -> impl Future<Output = Result<()>> + Send;
     fn is_alive(&self) -> impl Future<Output = bool> + Send;
-    /// A cell is running on this kernel.
-    fn is_busy(&self) -> bool;
+    /// Holds off new cells on this kernel while the guard lives; `None` while a cell is running.
+    fn try_pause(&self) -> Option<Pause>;
     /// Asks the kernel to exit and waits for it, forcing it after a short grace period.
     fn stop(&self) -> impl Future<Output = ()> + Send;
     /// Kills the kernel's whole process group at once. Best effort, never waits.
@@ -94,8 +107,8 @@ impl PooledKernel for Session {
         Session::is_alive(self).await
     }
 
-    fn is_busy(&self) -> bool {
-        Session::is_busy(self)
+    fn try_pause(&self) -> Option<Pause> {
+        Session::try_pause(self)
     }
 
     async fn stop(&self) {

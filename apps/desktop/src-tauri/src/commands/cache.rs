@@ -21,15 +21,14 @@ pub async fn cmd_get_rust_cache_status() -> Result<CacheStatus, String> {
 }
 
 /// Empties the shared cache and returns the bytes freed. Refused while a Rust cell runs or the warm
-/// kernel starts; an idle warm kernel is stopped first.
+/// kernel starts; an idle warm kernel is stopped first. A kernel already handed to a notebook is left running.
 #[tauri::command]
 pub async fn cmd_clear_rust_cache(state: State<'_, AppState>) -> Result<u64, String> {
     let Some(dir) = shared_cache_dir() else {
         return Ok(0);
     };
-    state.pool.prepare_cache_purge().await?;
-    tokio::task::spawn_blocking(move || cache::purge(&dir))
+    state
+        .pool
+        .purge_cache(move || cache::purge(&dir).map_err(|e| e.to_string()))
         .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
 }
