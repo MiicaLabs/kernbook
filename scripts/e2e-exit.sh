@@ -1,0 +1,158 @@
+#!/bin/sh
+# Drives the real kernbook app on macOS and checks that closing it leaves no evcxr_jupyter behind (EXIT-1..6 in
+# docs/manual-e2e.md). Real keystrokes (Cmd+Q), the real red close button and real clicks, so the terminal running it
+# needs the Accessibility permission. The app runs with a scratch HOME and workspace; the toolchain and kernelspec
+# are read from the real home, nothing there is written.
+#
+# Usage: scripts/e2e-exit.sh <path to a kernbook-app binary that embeds the frontend> [EXIT-n ...]
+# Build one with: pnpm build:desktop && cargo build -p kernbook-app --features tauri/custom-protocol
+set -u
+
+APP=${1:?usage: e2e-exit.sh <kernbook-app binary> [EXIT-n ...]}
+shift
+WANT=${*:-EXIT-1 EXIT-2 EXIT-3 EXIT-4 EXIT-5 EXIT-6 EXIT-7 EXIT-8}
+REAL_HOME=$HOME
+S=$(mktemp -d "${TMPDIR:-/tmp}/kernbook-exit.XXXXXX")
+WS=$(cd "$S" && mkdir ws && cd ws && pwd -P)
+DB="$S/home/Library/Application Support/dev.kernbook.app/kernbook.db"
+APP_PID=
+FAILED=0
+
+# The first code cell sits at a fixed place for a window of the size in tauri.conf.json.
+CELL_DX=351
+CELL_DY=280
+
+mkdir -p "$(dirname "$DB")"
+printf '# Exit checks\n\n```rust\n1 + 1\n```\n' >"$WS/run.md"
+printf '# Exit checks\n\n```rust\nloop {}\n```\n' >"$WS/loop.md"
+# Same schema as crates/kernbook-storage/src/db.rs; the app opens it with CREATE TABLE IF NOT EXISTS.
+sqlite3 "$DB" "
+CREATE TABLE IF NOT EXISTS trusted_workspaces (path TEXT PRIMARY KEY, trusted_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS recent_notebooks (path TEXT PRIMARY KEY, last_opened_at INTEGER NOT NULL);
+INSERT INTO trusted_workspaces VALUES ('$WS', strftime('%s','now'));
+INSERT INTO app_settings VALUES ('last_workspace_dir','$WS'),('onboarding_completed','1'),('last_notebook_path','$WS/run.md');"
+
+cat >"$S/click.swift" <<'EOF'
+import CoreGraphics
+import Foundation
+let a = CommandLine.arguments
+let p = CGPoint(x: Double(a[1]) ?? 0, y: Double(a[2]) ?? 0)
+for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+  CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
+  usleep(80_000)
+}
+EOF
+swiftc -O "$S/click.swift" -o "$S/click" || { echo "cannot compile the click helper"; exit 2; }
+
+evcxr_pids() { pgrep -f evcxr_jupyter | sort; }
+log() { sed 's/\x1b\[[0-9;]*m//g' "$S/app.log"; }
+alive() { kill -0 "$APP_PID" 2>/dev/null; }
+
+# Starts the app on notebook $1 and records the evcxr pids that already ran.
+launch() {
+  sqlite3 "$DB" "UPDATE app_settings SET value='$WS/$1' WHERE key='last_notebook_path'; DELETE FROM cell_output_cache;" 2>/dev/null
+  BASELINE=$(evcxr_pids)
+  : >"$S/app.log"
+  (cd "$S" && HOME="$S/home" XDG_CACHE_HOME="$S/home/.cache" XDG_DATA_HOME="$S/home/.local/share" \
+    CARGO_HOME="${CARGO_HOME:-$REAL_HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$REAL_HOME/.rustup}" \
+    JUPYTER_PATH="$REAL_HOME/Library/Jupyter" RUST_LOG=info PATH="$REAL_HOME/.cargo/bin:$PATH" \
+    exec "$APP" >"$S/app.log" 2>&1) &
+  APP_PID=$!
+}
+
+new_pids() { printf '%s\n' "$BASELINE" >"$S/baseline"; evcxr_pids | grep -vxF -f "$S/baseline"; }
+
+wait_warm() { # up to 40 s for the pool's "rust kernel warm" log line
+  n=0
+  while [ $n -lt 80 ]; do log | grep -q "rust kernel warm" && return 0; alive || return 1; sleep 0.5; n=$((n + 1)); done
+  return 1
+}
+
+front() { # brings the app forward and refuses to type anywhere else
+  osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $APP_PID) to true" >/dev/null
+  sleep 0.7
+  now=$(osascript -e 'tell application "System Events" to return unix id of first process whose frontmost is true')
+  [ "$now" = "$APP_PID" ] || { echo "app is not frontmost (pid $now): not sending keys"; return 1; }
+}
+
+click_cell() {
+  pos=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to set {px, py} to position of window 1" -e 'return (px as text) & "," & (py as text)')
+  x=${pos%%,*}; y=${pos##*,}
+  "$S/click" $((x + CELL_DX)) $((y + CELL_DY))
+  sleep 0.6
+}
+
+run_cell() { # focus the cell and press Cmd+Return
+  front || return 1
+  click_cell
+  osascript -e 'tell application "System Events" to key code 36 using command down'
+}
+
+confirm_quit() { # the in-app "Quit kernbook?" dialog opens on Cancel: Tab moves to Quit, Return presses it
+  sleep "${CONFIRM_DELAY:-1.5}"
+  osascript -e 'tell application "System Events" to key code 48' -e 'delay 0.4' -e 'tell application "System Events" to key code 36'
+}
+
+quit_cmd_q() { front && osascript -e 'tell application "System Events" to keystroke "q" using command down' && confirm_quit; }
+
+quit_red_button() { # the window's own close button, pressed through accessibility
+  front && osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to click button 1 of window 1" && confirm_quit
+}
+
+# Waits for the app to exit, then judges the evcxr processes that appeared after the launch.
+verdict() { # $1 = scenario id
+  n=0
+  while [ $n -lt 20 ] && alive; do sleep 0.5; n=$((n + 1)); done
+  if alive; then echo "FAIL $1: the app is still running 10 s after the quit"; FAILED=1; return; fi
+  sleep 3
+  left=$(new_pids)
+  if [ -n "$left" ]; then
+    echo "FAIL $1: evcxr_jupyter left running:"; ps -o pid=,ppid=,pgid=,pcpu=,command= -p "$(echo "$left" | paste -sd, -)" | cut -c1-110
+    log | grep -E "panicked|no reactor" | head -2
+    FAILED=1
+  else
+    echo "PASS $1: app exited, no evcxr_jupyter left"
+  fi
+}
+
+reset() { # ends only what this run started: the app and the evcxr processes that were not there before
+  if alive; then kill -KILL "$APP_PID"; fi
+  wait "$APP_PID" 2>/dev/null
+  for pid in $(new_pids); do kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null; done
+  sleep 1
+}
+
+for id in $WANT; do
+  case $id in
+    EXIT-1) launch run.md; wait_warm && run_cell && sleep 6; quit_cmd_q ;;
+    EXIT-2) launch run.md; wait_warm && run_cell && sleep 6; quit_red_button ;;
+    EXIT-3) launch run.md; wait_warm; quit_cmd_q ;;
+    EXIT-4 | EXIT-5 | EXIT-8)
+      launch loop.md
+      wait_warm && run_cell && sleep 6
+      busy=$(top -l 2 -s 1 -stats pid,cpu,command 2>/dev/null | awk '/evcxr_jupyter/ && $2 > 50 {print $1}' | tail -1)
+      [ -n "$busy" ] || { echo "FAIL $id: no busy worker after running loop {}"; FAILED=1; reset; continue; }
+      echo "     worker $busy busy: $(ps -o pid=,ppid=,pgid= -p "$busy")"
+      case $id in EXIT-4) quit_cmd_q ;; EXIT-5) quit_red_button ;; *) kill -TERM "$APP_PID" ;; esac ;;
+    EXIT-6)
+      # The quit has to land before the "rust kernel warm" line: start it as soon as the kernel process exists.
+      tries=0
+      while [ $tries -lt 5 ]; do
+        launch run.md
+        n=0; while [ $n -lt 200 ] && [ -z "$(new_pids)" ]; do sleep 0.1; n=$((n + 1)); done
+        CONFIRM_DELAY=0.5 quit_cmd_q
+        if log | grep -q "rust kernel warm"; then reset; tries=$((tries + 1)); continue; fi
+        echo "     quit confirmed while the slot was still warming"
+        break
+      done
+      [ $tries -lt 5 ] || { echo "FAIL EXIT-6: could not land the quit before the slot was Warm in 5 tries"; FAILED=1; continue; } ;;
+    EXIT-7) launch run.md; wait_warm; kill -TERM "$APP_PID" ;;
+    *) echo "unknown scenario $id"; continue ;;
+  esac
+  verdict "$id"
+  reset
+done
+
+rm -rf "$S"
+exit $FAILED
