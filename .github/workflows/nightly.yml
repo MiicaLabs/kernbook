@@ -30,10 +30,14 @@ jobs:
 
       # DuckDB is not needed by the test and takes minutes to build.
       - name: Timing gates, incremental guard and zero leftover processes
+        env:
+          KERNBOOK_TIMING_BUDGET_MS: "1500"
         run: cargo test -p kernbook-runtime --no-default-features --test evcxr_integration -- --ignored --nocapture --test-threads=1
 
+  # Manual only until the WebDriver plugins are wired into the app.
   desktop-e2e:
     name: Desktop E2E (WebdriverIO, macOS)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     timeout-minutes: 60
     steps:

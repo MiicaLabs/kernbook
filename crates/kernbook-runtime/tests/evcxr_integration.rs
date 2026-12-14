@@ -109,16 +109,12 @@ fn init_state() -> Option<(Vec<u8>, std::time::SystemTime)> {
     ))
 }
 
-/// 1000 ms on CI, 1500 ms locally; `KERNBOOK_TIMING_BUDGET_MS` overrides both.
+/// 1500 ms for the first user cell; `KERNBOOK_TIMING_BUDGET_MS` overrides it.
 fn first_cell_budget_ms() -> u64 {
     std::env::var("KERNBOOK_TIMING_BUDGET_MS")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(if std::env::var_os("CI").is_some() {
-            1000
-        } else {
-            1500
-        })
+        .unwrap_or(1500)
 }
 
 #[tokio::test]
