@@ -52,6 +52,7 @@ export function NotebookView({
   onRunEnd,
   registerRun,
   onSetUpRuntime,
+  onFocusCell,
 }: {
   trusted: boolean;
   doc: NotebookDocument;
@@ -66,6 +67,8 @@ export function NotebookView({
   onRunEnd: (ok: boolean) => void;
   registerRun: (id: string, run: (() => Promise<boolean>) | null) => void;
   onSetUpRuntime: (language: MissingRuntime) => void;
+  /** Called with the id of the code cell the user just focused. */
+  onFocusCell?: (id: string) => void;
 }) {
   const [focusedId, setFocusedId] = useState("");
   // The cell just added opens in edit mode (note) or takes focus (code).
@@ -105,7 +108,10 @@ export function NotebookView({
               autoFocus={newCellId === cell.id}
               trusted={trusted}
               showCounter={showCounters}
-              onFocus={() => setFocusedId(cell.id)}
+              onFocus={() => {
+                setFocusedId(cell.id);
+                onFocusCell?.(cell.id);
+              }}
               onRunEnd={onRunEnd}
               registerRun={registerRun}
               onSetUpRuntime={onSetUpRuntime}

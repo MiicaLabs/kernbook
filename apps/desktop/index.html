@@ -7,6 +7,18 @@
     <link rel="icon" type="image/png" sizes="32x32" href="../../assets/brand/web/web-favicon-32.png" />
     <link rel="apple-touch-icon" href="../../assets/brand/web/web-apple-touch-180.png" />
     <title>kernbook</title>
+    <script>
+      // Applies the saved theme before the first paint; keep it in step with lib/theme-store.ts.
+      (function () {
+        try {
+          var mode = localStorage.getItem("kernbook-theme");
+          var dark = mode === "dark" || (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+          var root = document.documentElement;
+          root.classList.toggle("dark", dark);
+          root.dataset.theme = dark ? "dark" : "light";
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

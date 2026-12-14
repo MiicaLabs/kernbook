@@ -51,3 +51,29 @@ describe("running a cell without its runtime", () => {
     expect(screen.queryByRole("button", { name: /^Configure/ })).toBeNull();
   });
 });
+
+describe("e2e hooks", () => {
+  it("marks the cell with its language, its run button and its output", async () => {
+    render(
+      <TransportProvider transport={mockTransport}>
+        <CodeCell
+          index={1}
+          notebookPath=""
+          cellIndex={0}
+          cell={{ id: "c1", language: "sql", code: "select 1" }}
+          focused
+          trusted
+          onFocus={() => {}}
+          onChangeCode={() => {}}
+          onChangeLanguage={() => {}}
+          onDelete={() => {}}
+        />
+      </TransportProvider>,
+    );
+    expect(screen.getByTestId("code-cell").dataset.language).toBe("sql");
+    expect(screen.queryByTestId("cell-output")).toBeNull();
+    fireEvent.click(screen.getByTestId("cell-run"));
+    const output = await screen.findByTestId("cell-output");
+    await waitFor(() => expect(output.textContent).toContain("EMEA"));
+  });
+});

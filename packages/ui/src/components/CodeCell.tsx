@@ -248,7 +248,12 @@ export function CodeCell({
     cell.language === "sql" ? sql() : cell.language === "python" ? python() : rust();
 
   return (
-    <div className="flex items-stretch gap-3" onClick={onFocus}>
+    <div
+      data-testid="code-cell"
+      data-language={cell.language}
+      className="flex items-stretch gap-3"
+      onClick={onFocus}
+    >
       {showCounter && (
         <div className="w-7 pt-4 flex flex-col items-end shrink-0 select-none">
           <div className="flex items-center gap-1">
@@ -349,6 +354,7 @@ export function CodeCell({
                     size="icon"
                     disabled={!trusted}
                     onClick={() => void handleRun()}
+                    data-testid="cell-run"
                     aria-label={stale ? "Re-run cell" : "Run cell"}
                     className="w-6 h-6 rounded-full text-primary hover:bg-surface-hover disabled:opacity-40"
                   >
@@ -419,7 +425,7 @@ export function CodeCell({
           />
 
           {(running ? outputLines.length + stderrLines.length > 0 : hasRun) && (
-            <div className={stale ? "opacity-75 transition-opacity" : undefined}>
+            <div data-testid="cell-output" className={stale ? "opacity-75 transition-opacity" : undefined}>
               <CellOutput
                 index={index}
                 running={running}

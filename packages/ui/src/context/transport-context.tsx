@@ -3,6 +3,7 @@ import type {
   AppPreferences,
   KernbookTransport,
   NotebookDocument,
+  PoolStateDto,
   OpenedNotebook,
   RecentNotebook,
   RecentWorkspace,
@@ -53,6 +54,15 @@ let mockPrefs: AppPreferences = {
   fullWidth: false,
   showCounters: true,
 };
+
+let mockPool: PoolStateDto = { rust: { state: "cold" }, attached: [], prewarm_enabled: true, timing: null };
+const poolListeners = new Set<(state: PoolStateDto) => void>();
+const setMockPool = (patch: Partial<PoolStateDto>) => {
+  mockPool = { ...mockPool, ...patch };
+  poolListeners.forEach((cb) => cb(mockPool));
+};
+// Empty, like a notebook that built no crates.
+let mockCacheBytes = 0;
 
 // The demo starts with neither kernel configured so Configure has something to do; finishing a language's
 // steps makes its checks and its kernel ready.
@@ -216,12 +226,29 @@ export const mockTransport: KernbookTransport = {
     rustc_version: "rustc (mock)",
     active_kernel: mockKernel,
     kernel_ready: mockKernel !== null,
-    cargo_cache_bytes: 0,
     trusted: mockTrusted,
     broad_workspace: false,
     sql_ready: mockSql,
   }),
-  cleanCargoCache: async () => 0,
+  triggerPostPaintPrewarm: async () => {},
+  getPoolState: async () => mockPool,
+  setPrewarmPreference: async (enabled) =>
+    setMockPool({
+      prewarm_enabled: enabled,
+      rust: enabled ? { state: "cold" } : { state: "disabled", reason: "preference" },
+    }),
+  getKernelTiming: async () => mockPool.timing,
+  onPoolStateChanged: (cb) => {
+    poolListeners.add(cb);
+    return () => void poolListeners.delete(cb);
+  },
+  getRustCacheStatus: async () => ({ bytes: mockCacheBytes, exists: mockCacheBytes > 0 }),
+  clearRustCache: async () => {
+    const freed = mockCacheBytes;
+    mockCacheBytes = 0;
+    return freed;
+  },
+  setWindowTheme: async () => {},
   listSecrets: async () => [...mockSecrets.values()].map((s) => s.meta),
   saveSecret: async (scope, key, value) => {
     const meta: SecretMeta = {

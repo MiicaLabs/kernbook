@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Lock, Plus, RefreshCw, Sparkles, X } from "lucide-react";
+import { Lock, Plus, RefreshCw, X } from "lucide-react";
 import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
 import { Card } from "../primitives/card";
@@ -7,6 +7,7 @@ import { Input } from "../primitives/input";
 import { ScrollArea } from "../primitives/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";
 import type { VariableInfo } from "../ports";
+import { RustCacheSection } from "./RustCacheSection";
 
 export interface CrateEntry {
   name: string;
@@ -21,21 +22,16 @@ const ENGINES: { source: VariableInfo["source"]; label: string }[] = [
   { source: "python", label: "Python" },
 ];
 
-function formatBytes(n: number) {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 ** 2) return `${(n / 1024).toFixed(0)} KB`;
-  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(0)} MB`;
-  return `${(n / 1024 ** 3).toFixed(1)} GB`;
-}
-
 export function InspectorDrawer({
   trusted,
   showCrates,
   crates,
   onAddCrate,
   onRemoveCrate,
-  onCleanCache,
+  width,
+  activeCellLanguage,
   cacheBytes,
+  onClearCache,
   variables,
   variablesLoading,
   onRefreshVariables,
@@ -48,8 +44,13 @@ export function InspectorDrawer({
   /** `name` or `name@version`. */
   onAddCrate: (spec: string) => void;
   onRemoveCrate: (name: string) => void;
-  onCleanCache: () => void;
+  /** Width in px, set by the resize handle. */
+  width: number;
+  /** Language of the cell being edited; the cache section only shows for Rust. */
+  activeCellLanguage?: string;
+  /** Size of the shared EvCxR cache; the section is hidden while it is empty. */
   cacheBytes: number;
+  onClearCache: () => void;
   variables: VariableInfo[];
   variablesLoading: boolean;
   onRefreshVariables: () => void;
@@ -65,7 +66,11 @@ export function InspectorDrawer({
   };
 
   return (
-    <aside className="w-[270px] shrink-0 bg-surface-panel border-l border-divider flex flex-col justify-between">
+    <aside
+      data-testid="sidebar-right"
+      style={{ width }}
+      className="shrink-0 bg-surface-panel border-l border-divider flex flex-col justify-between"
+    >
       <ScrollArea className="flex-1">
         <div className="p-3">
           <Tabs
@@ -240,20 +245,9 @@ export function InspectorDrawer({
         </div>
       </ScrollArea>
 
-      <div className="px-3 py-2 border-t border-divider flex items-center justify-between gap-2">
-        <span className="font-mono text-[11px] text-on-surface-muted tabular-nums whitespace-nowrap">
-          Shared Cargo Cache • {formatBytes(cacheBytes)}
-        </span>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onCleanCache}
-          className="h-6 px-2 rounded-full text-[11px] text-on-surface-variant hover:text-primary gap-1"
-        >
-          <Sparkles className="w-3 h-3" />
-          <span>Clean</span>
-        </Button>
-      </div>
+      {activeCellLanguage === "rust" && cacheBytes > 0 && (
+        <RustCacheSection bytes={cacheBytes} onClear={onClearCache} />
+      )}
     </aside>
   );
 }
