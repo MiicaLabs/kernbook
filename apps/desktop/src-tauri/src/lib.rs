@@ -102,6 +102,7 @@ pub fn run() {
                 tauri::async_runtime::block_on(state.set_workspace(dir));
             }
             app.manage(state);
+            exit_on_sigterm(app.handle());
             #[cfg(target_os = "macos")]
             replace_quit_item(app)?;
             Ok(())
@@ -171,13 +172,49 @@ pub fn run() {
 /// then its process group is killed, so quitting leaves no `evcxr_jupyter` behind.
 fn stop_kernels(app: &tauri::AppHandle) {
     let state = app.state::<AppState>();
-    let stopped = tauri::async_runtime::block_on(tokio::time::timeout(EXIT_BUDGET, async {
+    let finished = block_within(EXIT_BUDGET, async {
         tokio::join!(
             commands::stop_active_session(&state),
             state.pool.shutdown(SHUTDOWN_GRACE)
         )
-    }));
-    if stopped.is_err() {
+    });
+    if !finished {
         tracing::warn!("kernels were still stopping at exit");
+    }
+}
+
+/// Blocks the calling thread until `work` is done or `budget` has passed; false when the budget ran out.
+/// The timeout is created inside the async block: Tokio timers need a runtime, which `block_on` only
+/// provides once it is running the future.
+fn block_within<F: std::future::Future>(budget: Duration, work: F) -> bool {
+    tauri::async_runtime::block_on(async { tokio::time::timeout(budget, work).await.is_ok() })
+}
+
+/// A plain `kill` (SIGTERM) leaves through the normal exit path, so the kernels are stopped too.
+fn exit_on_sigterm(app: &tauri::AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut term) => {
+                term.recv().await;
+                app.exit(0);
+            }
+            Err(e) => tracing::warn!("could not listen for SIGTERM: {e}"),
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A plain thread, as in the exit handler: no Tokio context until `block_on` runs.
+    #[test]
+    fn the_exit_budget_works_outside_a_runtime_and_gives_up_on_a_hang() {
+        assert!(block_within(Duration::from_secs(1), async {}));
+        assert!(!block_within(
+            Duration::from_millis(50),
+            std::future::pending::<()>()
+        ));
     }
 }
