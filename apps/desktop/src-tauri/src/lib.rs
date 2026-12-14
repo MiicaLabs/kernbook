@@ -3,12 +3,22 @@ mod commands;
 mod watcher;
 
 use commands::AppState;
+use commands::runtime::{PREWARM_ENABLED_KEY, prewarm_enabled};
+use kernbook_runtime::clock::SystemClock;
+use kernbook_runtime::pool::{KernelPool, SHUTDOWN_GRACE};
+use kernbook_runtime::spawner::JupyterSpawner;
 use kernbook_runtime::sql::SqlEngine;
 use kernbook_storage::db::DbWriter;
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
-use tauri::Manager;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::{Emitter, Manager};
+
+/// Event carrying the pool's `PoolStateDto` on every change.
+const POOL_STATE_CHANGED: &str = "pool-state-changed";
+/// Upper bound for stopping kernels at exit: the pool's grace period plus the time to kill what is left.
+const EXIT_BUDGET: Duration = Duration::from_millis(2500);
 
 /// Swaps the native Quit item for one that closes the main window, so ⌘Q reaches the close handler
 /// of the frontend, which always asks before quitting.
@@ -40,7 +50,7 @@ fn replace_quit_item(app: &tauri::App) -> tauri::Result<()> {
 #[allow(clippy::expect_used)] // startup failure has no caller to report to
 pub fn run() {
     tracing_subscriber::fmt::init();
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
@@ -53,8 +63,29 @@ pub fn run() {
                     .flatten()
                     .map(PathBuf::from)
                     .filter(|dir| dir.is_dir());
+            let prewarm = tauri::async_runtime::block_on(db.get_setting(PREWARM_ENABLED_KEY))
+                .ok()
+                .flatten();
+            let pool = tauri::async_runtime::block_on(async {
+                KernelPool::new(
+                    JupyterSpawner::new(Some(data_dir.join("kernels"))),
+                    Arc::new(SystemClock),
+                    prewarm_enabled(prewarm.as_deref()),
+                )
+            });
+            let mut pool_changes = pool.subscribe();
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                while pool_changes.changed().await.is_ok() {
+                    let state = pool_changes.borrow_and_update().clone();
+                    if let Err(e) = handle.emit(POOL_STATE_CHANGED, state) {
+                        tracing::warn!("could not report the kernel pool state: {e}");
+                    }
+                }
+            });
             let state = AppState {
                 db,
+                pool,
                 app: app.handle().clone(),
                 watcher: Mutex::new(None),
                 workspace_dir: Mutex::new(None),
@@ -96,7 +127,6 @@ pub fn run() {
             commands::cmd_restore_session,
             commands::cmd_forget_notebook,
             commands::cmd_get_runtime_status,
-            commands::cmd_clean_cargo_cache,
             commands::cmd_list_secrets,
             commands::cmd_save_secret,
             commands::cmd_reveal_secret,
@@ -117,14 +147,37 @@ pub fn run() {
             commands::cmd_set_preferences,
             commands::cmd_auto_configure,
             commands::cmd_cancel_auto_configure,
+            commands::runtime::cmd_trigger_post_paint_prewarm,
+            commands::runtime::cmd_get_pool_state,
+            commands::runtime::cmd_set_prewarm_preference,
+            commands::runtime::cmd_get_kernel_timing,
+            commands::cache::cmd_get_rust_cache_status,
+            commands::cache::cmd_clear_rust_cache,
+            commands::window::cmd_set_window_theme,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building kernbook")
-        .run(|app, event| {
-            // Kernels are child processes: stop them so quitting leaves none behind.
-            if let tauri::RunEvent::Exit = event {
-                let state = app.state::<AppState>();
-                tauri::async_runtime::block_on(commands::stop_active_session(&state));
-            }
-        });
+        .expect("error while building kernbook");
+    // `run_return` hands the exit code back, so the cleanup in `RunEvent::Exit` has finished before the process ends.
+    let code = app.run_return(|app, event| {
+        // Closing a window only reaches `Exit` when it was the last one; ExitRequested is not prevented.
+        if let tauri::RunEvent::Exit = event {
+            stop_kernels(app);
+        }
+    });
+    std::process::exit(code);
+}
+
+/// Stops every kernel (the active one, the warm one, the attached ones): each gets two seconds to exit,
+/// then its process group is killed, so quitting leaves no `evcxr_jupyter` behind.
+fn stop_kernels(app: &tauri::AppHandle) {
+    let state = app.state::<AppState>();
+    let stopped = tauri::async_runtime::block_on(tokio::time::timeout(EXIT_BUDGET, async {
+        tokio::join!(
+            commands::stop_active_session(&state),
+            state.pool.shutdown(SHUTDOWN_GRACE)
+        )
+    }));
+    if stopped.is_err() {
+        tracing::warn!("kernels were still stopping at exit");
+    }
 }

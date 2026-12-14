@@ -4,8 +4,10 @@ use kernbook_core::{
     Cell, CrateDependency, DoctorCheck, ExecutionEvent, KernelDescriptor, NotebookDocument,
     SecretMeta, VariableInfo,
 };
+use kernbook_runtime::pool::{AcquireRequest, KernelPool};
 use kernbook_runtime::session::Session;
 use kernbook_runtime::setup::SetupEvent;
+use kernbook_runtime::spawner::JupyterSpawner;
 use kernbook_runtime::sql::SqlEngine;
 use kernbook_storage::cache::{CachedOutput, REDACTED, RecentNotebook, redact, source_hash};
 use kernbook_storage::db::{DbWriter, Preferences};
@@ -19,6 +21,13 @@ use tauri::{Emitter, Manager, State};
 use tokio::sync::Notify;
 use zeroize::Zeroizing;
 
+pub mod cache;
+pub mod runtime;
+pub mod window;
+
+/// Setting key: when Rust last ran, in Unix seconds. Decides whether an empty workspace warms a standby kernel.
+const RUST_LAST_USED_KEY: &str = "rust_last_used_at";
+
 pub struct AppState {
     pub db: DbWriter,
     pub app: tauri::AppHandle,
@@ -28,6 +37,8 @@ pub struct AppState {
     pub workspace_dir: Mutex<Option<PathBuf>>,
     /// The one running kernel. The async lock is held while a kernel starts so two cells cannot start it twice.
     pub active_session: tokio::sync::Mutex<Option<Arc<Session>>>,
+    /// Starts kernels and keeps a warm Rust one ready; every kernel of `active_session` came from it.
+    pub pool: KernelPool<JupyterSpawner>,
     /// Embedded DuckDB behind `sql` cells; its connection opens on the first query.
     pub sql: SqlEngine,
     /// Whether cells may run: the current workspace is in `trusted_workspaces`. Restricted Mode otherwise.
@@ -84,6 +95,7 @@ impl AppState {
         }
         *self.workspace_dir.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir);
         self.trusted.store(trusted, Ordering::Relaxed);
+        self.pool.set_trusted(trusted).await;
     }
 
     /// Watches `dir` in place of the previous folder; a folder that cannot be watched only loses live refresh.
@@ -130,10 +142,6 @@ impl AppState {
     fn workspace_secret_scope(&self) -> Option<String> {
         self.workspace().map(|dir| secrets::workspace_scope(&dir))
     }
-
-    fn cache_dir(&self) -> Option<PathBuf> {
-        Some(self.workspace()?.join(".kernbook").join("cargo-target"))
-    }
 }
 
 fn unix_now() -> i64 {
@@ -155,7 +163,6 @@ pub struct RuntimeStatusSummary {
     pub rustc_version: Option<String>,
     pub active_kernel: Option<String>,
     pub kernel_ready: bool,
-    pub cargo_cache_bytes: u64,
     pub trusted: bool,
     /// The open folder is `$HOME` or a shared location: trusting it needs a second confirmation.
     pub broad_workspace: bool,
@@ -411,16 +418,21 @@ fn missing_kernel(name: &str) -> String {
     }
 }
 
-/// Takes the running session out of `slot` only once the new kernelspec is known: a failed lookup leaves it running.
-fn take_after_lookup<S, V, E>(
-    slot: &mut Option<S>,
-    lookup: Result<V, E>,
-) -> Result<(V, Option<S>), E> {
-    lookup.map(|spec| (spec, slot.take()))
+/// The message for a kernel that could not be started.
+fn start_error(name: &str, error: kernbook_runtime::Error) -> String {
+    match error {
+        kernbook_runtime::Error::NotInstalled(_) => missing_kernel(name),
+        other => other.to_string(),
+    }
 }
 
-/// Returns the running session for `name`; starts it, stopping any other kernel, when needed.
-async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, String> {
+/// Returns the running session for `name`; starts it for `notebook`, stopping any other kernel, when needed.
+/// The running kernel is stopped only once the new one is up: a missing kernelspec leaves it alone.
+async fn ensure_session(
+    state: &AppState,
+    name: &str,
+    notebook: &str,
+) -> Result<Arc<Session>, String> {
     let mut slot = state.active_session.lock().await;
     if let Some(session) = slot.as_ref()
         && session.name == name
@@ -428,39 +440,30 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
     {
         return Ok(session.clone());
     }
-    // The kernelspec is resolved before anything is stopped: a missing one leaves the running kernel alone.
-    let wanted = name.to_string();
-    let app = state.app.clone();
-    let spec = tauri::async_runtime::spawn_blocking(move || kernel_search(&app).spec(&wanted))
-        .await
-        .ok()
-        .flatten()
-        .ok_or_else(|| missing_kernel(name));
-    let (spec, old) = take_after_lookup(&mut slot, spec)?;
-    if let Some(old) = old {
-        old.stop().await;
-    }
-    state.kernel_has_secrets.store(false, Ordering::Relaxed);
-    state
-        .kernel_secret_values
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clear();
     let secrets = kernel_secrets(state).await;
     let env: Vec<_> = secrets
         .iter()
-        .map(|s| (s.key.as_str(), s.value.as_str()))
+        .map(|s| (s.key.clone(), s.value.clone()))
         .collect();
-    let started = Session::start(name, spec, &env).await;
-    // The values are wiped as soon as the kernel process has been spawned.
-    drop(env);
     let used: Vec<_> = secrets
         .iter()
         .map(|s| (s.scope.clone(), s.key.clone()))
         .collect();
     let injected: Vec<_> = secrets.iter().map(|s| s.value.clone()).collect();
     drop(secrets);
-    let session = Arc::new(started.map_err(|e| e.to_string())?);
+    // The pool wipes the values as soon as the kernel process has been spawned.
+    let session = state
+        .pool
+        .acquire(AcquireRequest {
+            language: name.to_string(),
+            notebook_id: notebook.to_string(),
+            env,
+        })
+        .await
+        .map_err(|e| start_error(name, e))?;
+    if let Some(old) = slot.take() {
+        state.pool.release(&old).await;
+    }
     state
         .kernel_has_secrets
         .store(!used.is_empty(), Ordering::Relaxed);
@@ -470,6 +473,14 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
         .unwrap_or_else(|e| e.into_inner()) = injected;
     if let Err(e) = state.db.mark_secrets_used(used, unix_now()).await {
         tracing::warn!("could not record the secrets' last use: {e}");
+    }
+    if name == "rust"
+        && let Err(e) = state
+            .db
+            .set_setting(RUST_LAST_USED_KEY, &unix_now().to_string())
+            .await
+    {
+        tracing::warn!("could not record that Rust was used: {e}");
     }
     state
         .loaded_deps
@@ -481,8 +492,12 @@ async fn ensure_session(state: &AppState, name: &str) -> Result<Arc<Session>, St
 }
 
 /// Like `ensure_session`, then loads the notebook's crates into a Rust kernel.
-async fn ready_session(state: &AppState, name: &str) -> Result<Arc<Session>, String> {
-    let session = ensure_session(state, name).await?;
+async fn ready_session(
+    state: &AppState,
+    name: &str,
+    notebook: &str,
+) -> Result<Arc<Session>, String> {
+    let session = ensure_session(state, name, notebook).await?;
     load_deps(state, &session).await?;
     Ok(session)
 }
@@ -539,7 +554,7 @@ pub async fn stop_active_session(state: &AppState) {
         .unwrap_or_else(|e| e.into_inner())
         .clear();
     if let Some(session) = old {
-        session.stop().await;
+        state.pool.release(&session).await;
     }
 }
 
@@ -821,7 +836,6 @@ pub async fn cmd_clear_cell_output(
 pub async fn cmd_get_runtime_status(
     state: State<'_, AppState>,
 ) -> Result<RuntimeStatusSummary, String> {
-    let cache_dir = state.cache_dir();
     let workspace_dir = state
         .workspace()
         .map(|dir| dir.to_string_lossy().into_owned())
@@ -833,14 +847,6 @@ pub async fn cmd_get_runtime_status(
         .ok()
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
-    let cargo_cache_bytes = match cache_dir {
-        Some(dir) => {
-            tokio::task::spawn_blocking(move || kernbook_storage::fs::dir_size_bytes(&dir))
-                .await
-                .unwrap_or(0)
-        }
-        None => 0,
-    };
 
     let active_kernel = match state.active_session.lock().await.as_ref() {
         Some(session) => session.is_alive().await.then(|| session.name.clone()),
@@ -851,31 +857,12 @@ pub async fn cmd_get_runtime_status(
         rustc_version,
         kernel_ready: active_kernel.is_some(),
         active_kernel,
-        cargo_cache_bytes,
         trusted: state.trusted.load(Ordering::Relaxed),
         broad_workspace: state
             .workspace()
             .is_some_and(|dir| is_broad_folder(&dir, std::env::var_os("HOME").as_deref())),
         sql_ready: state.sql.is_active(),
     })
-}
-
-/// Deletes the workspace's shared Cargo target cache and returns the bytes freed.
-#[tauri::command]
-pub async fn cmd_clean_cargo_cache(state: State<'_, AppState>) -> Result<u64, String> {
-    let Some(cache_dir) = state.cache_dir() else {
-        return Ok(0);
-    };
-    tokio::task::spawn_blocking(move || {
-        let freed = kernbook_storage::fs::dir_size_bytes(&cache_dir);
-        match std::fs::remove_dir_all(&cache_dir) {
-            Ok(()) => Ok(freed),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(0),
-            Err(e) => Err(e.to_string()),
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 // Secret values live only in the macOS Keychain; SQLite keeps the non-sensitive index.
@@ -1108,10 +1095,13 @@ pub async fn cmd_execute_cell(
         state.sql.set_search_dir(state.workspace());
         state.sql.execute(&code, &mut forward).await
     } else {
-        ready_session(&state, &kernel_name)
-            .await?
-            .execute(&code, &mut forward)
-            .await
+        let notebook = notebook_path.as_deref().unwrap_or_default();
+        let session = ready_session(&state, &kernel_name, notebook).await?;
+        let started = std::time::Instant::now();
+        let ran = session.execute(&code, &mut forward).await;
+        let elapsed = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        state.pool.note_user_cell(&session, elapsed).await;
+        ran
     }
     .map_err(|e| e.to_string())?;
 
@@ -1145,7 +1135,7 @@ pub async fn cmd_start_kernel(state: State<'_, AppState>, name: String) -> Resul
     if !state.trusted.load(Ordering::Relaxed) {
         return Err("workspace is in Restricted Mode: trust it to start a kernel".into());
     }
-    ready_session(&state, &name).await.map(|_| ())
+    ready_session(&state, &name, "").await.map(|_| ())
 }
 
 /// Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel.
@@ -1187,7 +1177,7 @@ pub async fn cmd_restart_kernel(state: State<'_, AppState>) -> Result<(), String
         .ok_or("no kernel is running")?;
     state.sql.reset().await;
     stop_active_session(&state).await;
-    ready_session(&state, &name).await.map(|_| ())
+    ready_session(&state, &name, "").await.map(|_| ())
 }
 
 /// The SQL tables and views, plus the variables of the running kernel when it is idle.
@@ -1319,6 +1309,7 @@ pub async fn cmd_trust_workspace(
         .set_workspace_trusted(&dir.to_string_lossy(), trusted)
         .await?;
     state.trusted.store(trusted, Ordering::Relaxed);
+    state.pool.set_trusted(trusted).await;
     if !trusted {
         // A kernel started while trusted may hold secrets: no process outlives the trust it got them under.
         state.sql.reset().await;
@@ -1375,15 +1366,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_failed_kernel_lookup_leaves_the_running_session_in_place() {
-        let mut slot = Some("rust session");
-        let missing = take_after_lookup::<_, (), _>(&mut slot, Err(missing_kernel("python3")));
-        assert_eq!(missing, Err("runtime-missing:python".to_string()));
-        assert_eq!(slot, Some("rust session"));
-
-        let found = take_after_lookup::<_, _, String>(&mut slot, Ok("spec"));
-        assert_eq!(found, Ok(("spec", Some("rust session"))));
-        assert_eq!(slot, None);
+    fn a_kernel_that_is_not_installed_is_reported_by_language() {
+        let missing = kernbook_runtime::Error::NotInstalled("python3".into());
+        assert_eq!(start_error("python3", missing), "runtime-missing:python");
+        let broken = kernbook_runtime::Error::Kernel("did not start".into());
+        assert_eq!(start_error("rust", broken), "did not start");
     }
 
     #[test]
