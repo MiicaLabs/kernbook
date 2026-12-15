@@ -1,0 +1,39 @@
+name: Prebuilt libduckdb
+description: Fetch the libduckdb shared library that matches the duckdb crate in Cargo.lock and point the linker and the loader at it.
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve the DuckDB version from Cargo.lock
+      id: resolve
+      shell: bash
+      run: |
+        # duckdb-rs encodes the DuckDB version in its second component: 1.<MAJOR><MINOR:2><PATCH:2>.x
+        n=$(awk '/^name = "duckdb"$/ { getline; split($3, p, "."); print p[2] }' Cargo.lock)
+        echo "version=v$((n / 10000)).$((n / 100 % 100)).$((n % 100))" >> "$GITHUB_OUTPUT"
+        if [ "$RUNNER_OS" = macOS ]; then asset=osx-universal; else asset=linux-amd64; fi
+        echo "asset=duckdb-shared-libs-$asset.tar.gz" >> "$GITHUB_OUTPUT"
+
+    - name: Restore libduckdb
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/libduckdb
+        key: libduckdb-${{ runner.os }}-${{ steps.resolve.outputs.version }}
+
+    - name: Download libduckdb
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        URL: https://github.com/duckdb/duckdb/releases/download/${{ steps.resolve.outputs.version }}/${{ steps.resolve.outputs.asset }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/libduckdb"
+        curl -fsSL "$URL" | tar -xz -C "$RUNNER_TEMP/libduckdb"
+
+    - name: Export the library location
+      shell: bash
+      run: |
+        dir="$RUNNER_TEMP/libduckdb"
+        echo "DUCKDB_LIB_DIR=$dir" >> "$GITHUB_ENV"
+        # An rpath, not LD_LIBRARY_PATH: a test re-runs its own binary with a cleared environment.
+        echo "RUSTFLAGS=${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-rpath,$dir" >> "$GITHUB_ENV"

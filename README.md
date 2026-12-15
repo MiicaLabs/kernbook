@@ -75,7 +75,7 @@ On macOS 15 or later you can skip the command: try to open kernbook once, then c
 
 ### Linux (`x86_64`)
 
-GitHub Actions (`ubuntu-latest`) verifies that the Linux build compiles, tests pass, and `.deb` and `.AppImage` packages bundle cleanly. Interactive desktop testing of WebKitGTK (rendering, focus, native dialogs) and D-Bus Secret Service on a real Linux desktop is still manual and has not been completed yet. Once Linux packages are attached to a release, install them with:
+GitHub Actions (`ubuntu-latest`) verifies on every Rust change that the Linux build compiles and tests pass. The `.deb` and `.AppImage` packages bundle in a weekly run, in a manual run, when the packaging config changes, and on a PR labeled `ci:bundle`. Interactive desktop testing of WebKitGTK (rendering, focus, native dialogs) and D-Bus Secret Service on a real Linux desktop is still manual and has not been completed yet. Once Linux packages are attached to a release, install them with:
 
 ```sh
 sudo apt install ./kernbook_<version>_amd64.deb
