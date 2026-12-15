@@ -1,6 +1,7 @@
 //! Local owner check before a secret is revealed: Touch ID, or the macOS session password
 //! when there is no sensor or the lid is closed.
 
+#[cfg(any(target_os = "macos", test))]
 const CANCELLED: &str = "Authentication cancelled";
 
 /// Maps a `LocalAuthentication` error code to the message shown to the user.
