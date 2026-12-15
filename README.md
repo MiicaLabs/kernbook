@@ -9,7 +9,7 @@
 
 **kernbook** is a native desktop app for notebooks stored as plain Markdown (`.md`). It talks to the open Jupyter protocol over ZeroMQ and to embedded engines, so any language with a Jupyter kernel can run in a cell.
 
-**v1 targets macOS with Rust (EvCxR) and Python (ipykernel).** The roadmap adds SQL through an embedded DuckDB, any other Jupyter kernel (TypeScript/Deno, Go, Julia, R…), and Linux and Windows.
+**kernbook runs Rust (EvCxR), Python (ipykernel), SQL (embedded DuckDB), TypeScript and JavaScript (Deno) and Go (gonb).** It targets macOS and builds for Linux. The roadmap adds any other Jupyter kernel (Julia, R…) and Windows.
 
 A notebook is a `.md` file: YAML frontmatter plus fenced code blocks. `.ipynb` is not supported yet.
 
@@ -29,15 +29,17 @@ Secrets live in the Keychain, never in notebooks.
 
 ## Requirements
 
-- macOS (Linux and Windows are on the roadmap)
+- macOS, or Linux x86_64 (Windows is on the roadmap)
 - Node 22+ and [pnpm](https://pnpm.io) (a single root workspace)
 - Rust (stable) and the [Tauri v2 prerequisites](https://tauri.app/start/prerequisites/)
 - Kernels, all optional:
   - Rust: `evcxr_jupyter` (bundled with the app; it still needs a Rust toolchain)
   - Python: `ipykernel` (installed in an app-managed environment by `uv`, also bundled)
-  - Other Jupyter kernels (TypeScript/Deno, Go, Julia, R…): roadmap, cells only run Rust and Python in v1
+  - TypeScript and JavaScript: [Deno](https://deno.com) 1.37 or newer (`brew install deno`), which provides `deno jupyter`. TypeScript and JavaScript cells share one kernel.
+  - Go: `go`, plus the `gonb` kernel and the `goimports` and `gopls` tools it uses. The Doctor shows the install commands: `brew install go`, then `go install github.com/janpfeifer/gonb@latest`, `go install golang.org/x/tools/cmd/goimports@latest` and `go install golang.org/x/tools/gopls@latest`.
+  - Other Jupyter kernels (Julia, R…): roadmap
 
-The Doctor view reports what is missing, and Configure sets up Python and Rust from the app (`rustup`, `rust-src`, the Rust and Python kernels, Xcode Command Line Tools).
+The Doctor view reports what is missing, and Configure sets up Python and Rust from the app (`rustup`, `rust-src`, the Rust and Python kernels, Xcode Command Line Tools). Deno and Go are not set up by the app: a missing one shows as a warning with its install command and never blocks the other languages.
 
 ## Installation
 
@@ -64,9 +66,9 @@ kernbook does not have a paid Apple Developer certificate yet, so Gatekeeper blo
 
 On macOS 15 or later you can skip the command: try to open kernbook once, then click **Open Anyway** next to it in System Settings, Privacy & Security.
 
-### Linux (x86_64, pending the first CI run)
+### Linux (x86_64)
 
-The `.deb` and `.AppImage` packages are built by the `ubuntu-latest` CI jobs. That CI has not run on this branch yet, so no Linux package is published and none has been tested on a real desktop. Once a release carries them, they install like this:
+The `.deb` and `.AppImage` packages are built by the `ubuntu-latest` CI job, which went green on pull requests #47 and #48. No Linux package is attached to a release yet, and nobody has run the app interactively on a real Linux desktop, so WebKitGTK behaviour (rendering, focus, system dialogs) is untested. Once a release carries the packages, they install like this:
 
 ```sh
 sudo apt install ./kernbook_<version>_amd64.deb
@@ -110,7 +112,7 @@ pnpm typecheck
 | Esc | Close the palette or a dialog |
 | ⌘Q or ⌘W | Quit: always asks first, and offers to save unsaved edits |
 
-⌘. interrupts the running cell without stopping the kernel. A Python kernel keeps its variables. The Rust (EvCxR) worker restarts after an interrupt, so Rust variables from earlier cells are lost; the cell output says so.
+⌘. interrupts the running cell without stopping the kernel. A Python, Deno or Go kernel keeps its variables. The Rust (EvCxR) worker restarts after an interrupt, so Rust variables from earlier cells are lost; the cell output says so.
 
 Only a plain ⌘ chord (with ⇧ where listed) triggers a shortcut; ⌃ and ⌥ combinations are left to the system. The sidebar and the Inspector have no shortcut. Quitting through the Dock menu is not covered by the confirmation.
 
@@ -119,7 +121,8 @@ Only a plain ⌘ chord (with ⇧ where listed) triggers a shortcut; ⌃ and ⌥ 
 ### Working (v1)
 
 - Notebooks are `.md` files: New, Open, Open Folder, Save, Save As. The last folder and notebook reopen at launch, and closing the window with unsaved edits asks first.
-- Cells run on a Rust (EvCxR) or Python (ipykernel) kernel, one kernel at a time. Kernelspecs are found in `$JUPYTER_PATH`, `~/Library/Jupyter/kernels`, `/opt/homebrew/share/jupyter/kernels` and `/usr/local/share/jupyter/kernels`. Run, Run All, interrupt, restart and stop work.
+- Cells run on a Rust (EvCxR), Python (ipykernel), Deno (TypeScript and JavaScript) or gonb (Go) kernel, one kernel at a time. Kernelspecs are found in `$JUPYTER_PATH`, `~/Library/Jupyter/kernels`, `/opt/homebrew/share/jupyter/kernels` and `/usr/local/share/jupyter/kernels`. Run, Run All, interrupt, restart and stop work.
+- TypeScript and JavaScript cells run on `deno jupyter`, with state shared between cells and `Deno.jupyter.display` for rich output. Go cells run on `gonb`: a cell that declares variables or imports runs as written, but a statement such as `fmt.Println(x)` needs a line holding `%%` above it (`import "fmt"`, then `%%`, then `fmt.Println(x)`). `⌘.` interrupts a busy Deno or Go cell and leaves the kernel running. Pinned background cells also run in TypeScript, JavaScript and Go: Deno runs the cell as a script, and Go builds it, then runs the binary. Both need a trusted folder, like every other language.
 - SQL cells run on an embedded DuckDB (in-process, in-memory). Tables persist between cells until Reset in Runtimes, a restart or a folder change. Results show as a table capped at 500 rows, and `⌘.` interrupts a query. DuckDB can read local files, so SQL follows the same Workspace Trust rule as code.
 - The last run of each code cell is cached in SQLite, never in the `.md` file, and comes back when the notebook is reopened with a `Cached` badge (`Cached · Edited` once the code changed). A run whose output exceeds 512 KB is not cached. `Clear` on a cell also drops its cached run.
 - Welcome lists the 10 most recent notebooks (opened or saved). Click one to open it with its folder, or `×` on hover to drop it from the list. Files deleted from the disk disappear from it.
@@ -134,8 +137,8 @@ Only a plain ⌘ chord (with ⇧ where listed) triggers a shortcut; ⌃ and ⌥ 
 ### Roadmap
 
 - `.ipynb` import and export
-- Linux and Windows
-- More kernels: TypeScript/Deno, Go, Julia, R and any Jupyter kernel
+- Windows, and interactive testing on a real Linux desktop
+- More kernels: Julia, R and any Jupyter kernel
 
 ## Contributing and licence
 
