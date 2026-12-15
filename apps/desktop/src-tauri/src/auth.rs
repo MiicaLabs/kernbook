@@ -67,7 +67,14 @@ pub fn authenticate(reason: &str) -> Result<(), String> {
     rx.recv().unwrap_or_else(|_| Err(CANCELLED.into()))
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Linux has no owner prompt of its own to call: the Secret Service asks the user to unlock a locked
+/// collection when the value is read, so the reveal is still gated by the desktop session's keyring.
+#[cfg(target_os = "linux")]
+pub fn authenticate(_reason: &str) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn authenticate(_reason: &str) -> Result<(), String> {
     Err("Revealing secrets requires macOS authentication".into())
 }
@@ -75,6 +82,12 @@ pub fn authenticate(_reason: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_defers_the_owner_check_to_the_secret_service() {
+        assert_eq!(authenticate("reveal"), Ok(()));
+    }
 
     #[test]
     fn cancellation_codes_read_as_a_cancel_and_others_as_a_failure() {
