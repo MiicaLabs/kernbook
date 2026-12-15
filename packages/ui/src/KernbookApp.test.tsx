@@ -42,7 +42,7 @@ describe("a new notebook", () => {
     expect((await screen.findByRole("region", { name: "Restricted Mode" })).textContent).toContain(
       "/Users/demo/notebooks is not trusted",
     );
-    fireEvent.click(await screen.findByRole("button", { name: /^New notebook/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^New notebook \(/ }));
     const notice = await screen.findByRole("region", { name: "Draft notebook" });
     expect(notice.textContent).toContain("/Users/demo/Documents/Kernbook");
   });
