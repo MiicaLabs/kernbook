@@ -4,8 +4,8 @@ export type Platform = "mac" | "linux";
 /** Read on every call so a changed `navigator.platform` (tests, remote sessions) is honoured. */
 export function currentPlatform(): Platform {
   if (typeof navigator === "undefined") return "mac";
-  const hint = `${navigator.platform} ${navigator.userAgent}`;
-  return /linux|x11/i.test(hint) && !/android/i.test(hint) ? "linux" : "mac";
+  // `platform` is "Linux x86_64" in WebKitGTK; the user agent is not used, since jsdom reports the host's.
+  return /linux|x11/i.test(navigator.platform) ? "linux" : "mac";
 }
 
 export const isLinux = () => currentPlatform() === "linux";
