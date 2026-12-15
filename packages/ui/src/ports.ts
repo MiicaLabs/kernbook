@@ -4,8 +4,30 @@ export type ExecutionEvent =
   | { type: "execute_result"; execution_count: number; data: Record<string, unknown> }
   | { type: "display_data"; data: Record<string, unknown> }
   | { type: "table"; columns: string[]; rows: string[][]; total_rows: number; truncated: boolean }
+  /**
+   * A rich MIME output the host already validated and capped. `data` is UTF-8 text, or base64 when `encoding` is
+   * "base64" (raster images). `application/json` carries `{ "columns": string[], "rows": string[][] }`.
+   * Cached or not, the UI still sanitizes it at render time.
+   */
+  | {
+      type: "rich_output";
+      mime: RichMime;
+      data: string;
+      encoding: "utf8" | "base64";
+      truncated: boolean;
+      /** Size of the payload before truncation; null when nothing was cut. */
+      original_bytes: number | null;
+    }
   | { type: "error"; ename: string; evalue: string; traceback: string[] }
   | { type: "completed"; duration_ms: number };
+
+export type RichMime =
+  | "application/json"
+  | "text/html"
+  | "image/png"
+  | "image/jpeg"
+  | "image/webp"
+  | "image/svg+xml";
 
 /** The wire type of a cell run's event stream; `ExecutionEvent` under the name the backend contract uses. */
 export type CellStreamEvent = ExecutionEvent;
@@ -55,7 +77,50 @@ export type SetupEvent =
 
 export type Cell =
   | { kind: "markdown"; id: string; source: string }
-  | { kind: "code"; id: string; language: string; source: string; execution_count: number | null };
+  | {
+      kind: "code";
+      id: string;
+      language: string;
+      source: string;
+      execution_count: number | null;
+      /** Pinned cell: "shortcut" runs on the notebook kernel, "background" in an isolated process. Absent/null: not pinned. */
+      pin?: PinMode | null;
+    };
+
+export type PinMode = "shortcut" | "background";
+
+/** A node of the workspace folder tree. Paths are absolute and inside the workspace root. */
+export type WorkspaceTreeNode =
+  | { kind: "dir"; name: string; path: string; children: WorkspaceTreeNode[] }
+  | { kind: "file"; name: string; path: string; file_kind: "md" | "ipynb" };
+
+export type WorkspaceEntryKind = "folder" | "notebook";
+
+/** Identifies a background task: one per pinned Background cell. */
+export interface BackgroundTaskRef {
+  notebookPath: string;
+  cellId: string;
+}
+
+export type BackgroundTaskState =
+  | { state: "stopped" }
+  | { state: "building" }
+  | { state: "starting" }
+  | { state: "running"; pid: number; ports: number[]; started_at_ms: number }
+  | { state: "stopping" }
+  | { state: "failed"; message: string };
+
+export type BackgroundTaskEvent =
+  | { type: "state_changed"; state: BackgroundTaskState }
+  | { type: "log_batch"; lines: { stream: "stdout" | "stderr"; text: string }[] }
+  /** A local bind address (127.0.0.1, localhost, 0.0.0.0, [::1]) seen in the task's output. */
+  | { type: "port_detected"; port: number }
+  | { type: "exited"; code: number | null };
+
+export interface BackgroundTaskInfo extends BackgroundTaskRef {
+  language: "rust" | "python";
+  state: BackgroundTaskState;
+}
 
 export interface CrateDependency {
   name: string;
@@ -261,6 +326,41 @@ export interface KernbookTransport {
   getAppVersion(): Promise<string>;
   getPreferences(): Promise<AppPreferences>;
   setPreferences(prefs: AppPreferences): Promise<void>;
+
+  // Workspace folder tree (every path is confined to the workspace root by the host)
+  listWorkspaceTree(): Promise<WorkspaceTreeNode[]>;
+  /** Creates a folder, or a notebook (`.md` is added when missing) inside `parent`; returns the new path. */
+  createWorkspaceEntry(parent: string, name: string, kind: WorkspaceEntryKind): Promise<string>;
+  /** Renames the entry in place; returns the new path. */
+  renameWorkspaceEntry(path: string, newName: string): Promise<string>;
+  /** Moves the entry into the folder `newParent`; returns the new path. */
+  moveWorkspaceEntry(path: string, newParent: string): Promise<string>;
+  /** Deletes a file or folder; the workspace root itself is refused. */
+  deleteWorkspaceEntry(path: string): Promise<void>;
+  /** Calls `cb` when the tree changes outside the app (the app's own writes are suppressed). Returns the unsubscribe function. */
+  onWorkspaceTreeChanged(cb: () => void): () => void;
+  /** Opens an `http://` or `https://` URL in the system browser; rejects any other scheme. */
+  openExternalUrl(url: string): Promise<void>;
+
+  // Background tasks (pinned cells in Background mode; Shortcut cells run through `executeCell`)
+  startBackgroundTask(
+    ref: BackgroundTaskRef,
+    language: "rust" | "python",
+    code: string,
+    crates: CrateDependency[],
+    onEvent: (event: BackgroundTaskEvent) => void,
+  ): Promise<void>;
+  /** Stops the task and resolves once its process group is gone. */
+  stopBackgroundTask(ref: BackgroundTaskRef): Promise<void>;
+  /** Stops, waits for the port to free, then starts again with `code`. */
+  restartBackgroundTask(
+    ref: BackgroundTaskRef,
+    language: "rust" | "python",
+    code: string,
+    crates: CrateDependency[],
+    onEvent: (event: BackgroundTaskEvent) => void,
+  ): Promise<void>;
+  listBackgroundTasks(): Promise<BackgroundTaskInfo[]>;
 
   // Execution
   /** With `cell`, the host also caches the finished run so the notebook shows it again when reopened. */

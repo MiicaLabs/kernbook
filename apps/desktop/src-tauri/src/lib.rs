@@ -4,6 +4,7 @@ mod watcher;
 
 use commands::AppState;
 use commands::runtime::{PREWARM_ENABLED_KEY, prewarm_enabled};
+use kernbook_runtime::background::BackgroundTaskActor;
 use kernbook_runtime::clock::SystemClock;
 use kernbook_runtime::pool::{KernelPool, SHUTDOWN_GRACE};
 use kernbook_runtime::spawner::JupyterSpawner;
@@ -88,6 +89,7 @@ pub fn run() {
                 pool,
                 app: app.handle().clone(),
                 watcher: Mutex::new(None),
+                tree_watcher: Mutex::new(None),
                 workspace_dir: Mutex::new(None),
                 sql: SqlEngine::default(),
                 active_session: tokio::sync::Mutex::new(None),
@@ -101,6 +103,7 @@ pub fn run() {
             if let Some(dir) = workspace_dir {
                 tauri::async_runtime::block_on(state.set_workspace(dir));
             }
+            app.manage(BackgroundTaskActor::system(Arc::new(SystemClock), false));
             app.manage(state);
             exit_on_sigterm(app.handle());
             #[cfg(target_os = "macos")]
@@ -109,6 +112,16 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::cmd_run_doctor,
+            commands::cmd_open_external_url,
+            commands::workspace::cmd_list_workspace_tree,
+            commands::workspace::cmd_create_workspace_entry,
+            commands::workspace::cmd_rename_workspace_entry,
+            commands::workspace::cmd_move_workspace_entry,
+            commands::workspace::cmd_delete_workspace_entry,
+            commands::background::cmd_start_background_task,
+            commands::background::cmd_stop_background_task,
+            commands::background::cmd_restart_background_task,
+            commands::background::cmd_list_background_tasks,
             commands::cmd_discover_kernels,
             commands::cmd_list_workspace_files,
             commands::cmd_load_notebook,
@@ -172,10 +185,12 @@ pub fn run() {
 /// then its process group is killed, so quitting leaves no `evcxr_jupyter` behind.
 fn stop_kernels(app: &tauri::AppHandle) {
     let state = app.state::<AppState>();
+    let background = app.state::<BackgroundTaskActor>();
     let finished = block_within(EXIT_BUDGET, async {
         tokio::join!(
             commands::stop_active_session(&state),
-            state.pool.shutdown(SHUTDOWN_GRACE)
+            state.pool.shutdown(SHUTDOWN_GRACE),
+            background.shutdown_all(EXIT_BUDGET)
         )
     });
     if !finished {

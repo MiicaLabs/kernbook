@@ -6,6 +6,8 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   RuntimeMissingError,
   type AppPreferences,
+  type BackgroundTaskEvent,
+  type BackgroundTaskInfo,
   type DoctorCheck,
   type ExecutionEvent,
   type KernbookTransport,
@@ -23,6 +25,7 @@ import {
   type ThemeMode,
   type VariableInfo,
   type WorkspaceFile,
+  type WorkspaceTreeNode,
 } from "@kernbook/ui/ports";
 
 /** The backend reports a missing Python or Rust kernel as `runtime-missing:<language>`. */
@@ -44,6 +47,29 @@ export const tauriTransport: KernbookTransport = {
     const unlisten = listen("workspace-files-changed", () => cb());
     return () => void unlisten.then((off) => off());
   },
+  listWorkspaceTree: () => invoke<WorkspaceTreeNode[]>("cmd_list_workspace_tree"),
+  createWorkspaceEntry: (parent, name, kind) =>
+    invoke<string>("cmd_create_workspace_entry", { parent, name, kind }),
+  renameWorkspaceEntry: (path, newName) => invoke<string>("cmd_rename_workspace_entry", { path, newName }),
+  moveWorkspaceEntry: (path, newParent) => invoke<string>("cmd_move_workspace_entry", { path, newParent }),
+  deleteWorkspaceEntry: (path) => invoke("cmd_delete_workspace_entry", { path }),
+  onWorkspaceTreeChanged: (cb) => {
+    const unlisten = listen("workspace-tree-changed", () => cb());
+    return () => void unlisten.then((off) => off());
+  },
+  openExternalUrl: (url) => invoke("cmd_open_external_url", { url }),
+  startBackgroundTask: async (ref, language, code, crates, onEvent) => {
+    const channel = new Channel<BackgroundTaskEvent>();
+    channel.onmessage = onEvent;
+    await invoke("cmd_start_background_task", { ...ref, language, code, crates, onEvent: channel });
+  },
+  stopBackgroundTask: (ref) => invoke("cmd_stop_background_task", { ...ref }),
+  restartBackgroundTask: async (ref, language, code, crates, onEvent) => {
+    const channel = new Channel<BackgroundTaskEvent>();
+    channel.onmessage = onEvent;
+    await invoke("cmd_restart_background_task", { ...ref, language, code, crates, onEvent: channel });
+  },
+  listBackgroundTasks: () => invoke<BackgroundTaskInfo[]>("cmd_list_background_tasks"),
   openNotebookDialog: async () => {
     const selected = await open({
       defaultPath: await invoke<string>("cmd_get_default_folder"),
