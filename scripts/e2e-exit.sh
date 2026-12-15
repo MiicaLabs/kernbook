@@ -17,6 +17,7 @@ APP=${1:?usage: e2e-exit.sh <kernbook-app binary> [EXIT-n ...]}
 shift
 WANT=${*:-EXIT-1 EXIT-2 EXIT-3 EXIT-4 EXIT-5 EXIT-6 EXIT-7 EXIT-8 EXIT-9 EXIT-10 EXIT-11 EXIT-12 EXIT-13 EXIT-14 EXIT-15}
 REAL_HOME=$HOME
+GO_BIN="$(go env GOPATH 2>/dev/null || echo "${GOPATH:-$REAL_HOME/go}")/bin:$REAL_HOME/go/bin"
 GO_CACHE=$(go env GOCACHE 2>/dev/null || echo "$REAL_HOME/Library/Caches/go-build")
 S=$(mktemp -d "${TMPDIR:-/tmp}/kernbook-exit.XXXXXX")
 S=$(printf %s "$S" | sed 's|//*|/|g') # Go cleans a doubled slash in the paths it prints, so match the clean form
@@ -132,7 +133,7 @@ launch() {
   (cd "$S" && HOME="$S/home" XDG_CACHE_HOME="$S/home/.cache" XDG_DATA_HOME="$S/home/.local/share" \
     CARGO_HOME="${CARGO_HOME:-$REAL_HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$REAL_HOME/.rustup}" \
     GOPATH="$REAL_HOME/go" GOCACHE="$GO_CACHE" TMPDIR="$APP_TMPDIR" \
-    JUPYTER_PATH="$REAL_HOME/Library/Jupyter" RUST_LOG=info PATH="$REAL_HOME/.cargo/bin:$REAL_HOME/go/bin:$PATH" \
+    JUPYTER_PATH="$REAL_HOME/Library/Jupyter" RUST_LOG=info PATH="$REAL_HOME/.cargo/bin:$GO_BIN:$PATH" \
     exec "$APP" >"$S/app.log" 2>&1) &
   APP_PID=$!
 }
@@ -188,9 +189,22 @@ front() { # brings the app forward (a few tries: another app may take focus back
   return 1
 }
 
+# Aborts the whole run unless the app under test is the frontmost process: a synthetic click or key must never reach
+# another window. Called right before each one.
+assert_front() {
+  now=$(osascript -e 'tell application "System Events" to return unix id of first process whose frontmost is true' 2>/dev/null)
+  [ "$now" = "$APP_PID" ] && return 0
+  echo "ABORT: kernbook (pid $APP_PID) is not frontmost (pid ${now:-unknown}); no synthetic input sent"
+  FAILED=1
+  if alive; then kill -KILL "$APP_PID"; fi
+  rm -rf "$S"
+  exit 3
+}
+
 click_cell() {
   pos=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to set {px, py} to position of window 1" -e 'return (px as text) & "," & (py as text)')
   x=${pos%%,*}; y=${pos##*,}
+  assert_front
   "$S/click" $((x + CELL_DX)) $((y + CELL_DY))
   sleep 0.6
 }
@@ -198,18 +212,21 @@ click_cell() {
 run_cell() { # focus the cell and press Cmd+Return
   front || return 1
   click_cell
+  assert_front
   osascript -e 'tell application "System Events" to key code 36 using command down'
 }
 
 confirm_quit() { # the in-app "Quit kernbook?" dialog opens on Cancel: Tab moves to Quit, Return presses it
   sleep "${CONFIRM_DELAY:-1.5}"
+  alive || return 0 # nothing left to confirm: the app quit without asking
+  assert_front
   osascript -e 'tell application "System Events" to key code 48' -e 'delay 0.4' -e 'tell application "System Events" to key code 36'
 }
 
-quit_cmd_q() { front && osascript -e 'tell application "System Events" to keystroke "q" using command down' && confirm_quit; }
+quit_cmd_q() { front && assert_front && osascript -e 'tell application "System Events" to keystroke "q" using command down' && confirm_quit; }
 
 quit_red_button() { # the window's own close button, pressed through accessibility
-  front && osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to click button 1 of window 1" && confirm_quit
+  front && assert_front && osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to click button 1 of window 1" && confirm_quit
 }
 
 # Waits for the app to exit, then judges the evcxr processes that appeared after the launch.
