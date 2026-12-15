@@ -5,10 +5,6 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    # `labeled` lets the `ci:bundle` label start the bundle jobs.
-    types: [opened, synchronize, reopened, labeled]
-  schedule:
-    - cron: "0 5 * * 1"
   workflow_dispatch:
 
 # A newer push to a PR cancels its older run; runs on main always finish.
@@ -20,8 +16,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Decides which jobs a PR needs. Pushes to main, the weekly run and manual runs run everything
-  # except the bundles, which only the weekly run, a manual run, a packaging change or the label start.
+  # Decides which jobs a PR needs. Pushes to main and manual runs run everything.
   changes:
     name: Changed paths
     runs-on: ubuntu-latest
@@ -30,12 +25,6 @@ jobs:
     outputs:
       rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}
       frontend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.frontend == 'true' }}
-      bundle: >-
-        ${{ github.event_name == 'workflow_dispatch'
-        || github.event_name == 'schedule'
-        || (github.event_name == 'pull_request'
-        && (steps.filter.outputs.bundle == 'true'
-        || contains(github.event.pull_request.labels.*.name, 'ci:bundle'))) }}
     steps:
       - uses: dorny/paths-filter@v3
         id: filter
@@ -62,11 +51,6 @@ jobs:
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
-              - '.github/workflows/ci.yml'
-            bundle:
-              - 'apps/desktop/src-tauri/tauri.conf.json'
-              - 'apps/desktop/src-tauri/icons/**'
-              - 'assets/brand/**'
               - '.github/workflows/ci.yml'
 
   frontend:
@@ -98,7 +82,7 @@ jobs:
         run: pnpm build:desktop
 
   # The two Rust jobs link a prebuilt libduckdb (`--no-default-features` drops `bundled-duckdb`)
-  # instead of compiling DuckDB's C++ sources. The bundle jobs keep the default, bundled build.
+  # instead of compiling DuckDB's C++ sources. Shipped bundles are built only by release.yml.
   rust-checks:
     name: Rust (fmt, clippy, test)
     needs: changes
@@ -215,93 +199,3 @@ jobs:
 
       - name: Run the hygiene gates and the release dependency tree check
         run: scripts/check-hygiene.sh --tree
-
-  linux-bundle:
-    name: Linux bundle (.deb + AppImage)
-    needs: changes
-    if: needs.changes.outputs.bundle == 'true'
-    runs-on: ubuntu-latest
-    env:
-      # lld links the release bundle noticeably faster than GNU ld.
-      RUSTFLAGS: -C link-arg=-fuse-ld=lld
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install Tauri system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
-            libsoup-3.0-dev libssl-dev libxdo-dev patchelf file xdg-utils lld
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Fetch the bundled uv and evcxr_jupyter sidecars
-        run: scripts/fetch-sidecars.sh x86_64-unknown-linux-gnu
-
-      - name: Build the .deb and .AppImage bundles (unsigned CI check)
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # linuxdeploy is itself an AppImage, and runners have no FUSE.
-          APPIMAGE_EXTRACT_AND_RUN: 1
-        with:
-          args: --bundles deb,appimage
-
-      - name: Check the bundles exist and the binary carries no WebDriver plugin
-        run: |
-          ls target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage
-          scripts/check-release-binary.sh target/release/kernbook-app
-
-  macos-bundle:
-    name: macOS Tauri v2 Bundle Verification
-    needs: changes
-    if: needs.changes.outputs.bundle == 'true'
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Fetch the bundled uv and evcxr_jupyter sidecars
-        run: scripts/fetch-sidecars.sh
-
-      - name: Build Tauri app (unsigned CI check)
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          args: --bundles app
-
-      - name: Check the release binary carries no WebDriver plugin
-        run: scripts/check-release-binary.sh
