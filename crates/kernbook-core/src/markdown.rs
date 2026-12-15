@@ -62,7 +62,11 @@ pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> Notebook
                 }
                 in_code = true;
                 let mut words = fence_info.split_whitespace();
-                code_lang = words.next().unwrap_or(&default_kernel).to_string();
+                code_lang = match words.next().unwrap_or(&default_kernel) {
+                    "golang" => "go",
+                    tag => tag,
+                }
+                .to_string();
                 code_pin = parse_pin(words);
                 code_buf.clear();
             } else {
@@ -183,6 +187,22 @@ mod tests {
         let again = parse_markdown_notebook("a.md", &serialize_markdown_notebook(&doc));
         assert_eq!(again.cells.len(), 2);
         assert_eq!(again.default_kernel, "python");
+    }
+
+    #[test]
+    fn typescript_javascript_and_go_fences_round_trip_with_their_tags() {
+        let src = "```ts\n1\n```\n\n```typescript pinned\n2\n```\n\n```js pinned background\n3\n```\n\n```javascript\n4\n```\n\n```go pinned background\n5\n```\n\n```golang\n6\n```\n";
+        let out = serialize_markdown_notebook(&parse_markdown_notebook("a.md", src));
+        for want in [
+            "```ts\n1",
+            "```typescript pinned\n2",
+            "```js pinned background\n3",
+            "```javascript\n4",
+            "```go pinned background\n5",
+            "```go\n6",
+        ] {
+            assert!(out.contains(want), "{want}: {out}");
+        }
     }
 
     #[test]

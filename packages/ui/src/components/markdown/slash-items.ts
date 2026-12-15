@@ -1,6 +1,6 @@
 import type { Editor, Range } from "@tiptap/core";
 
-export type CodeCellLanguage = "sql" | "python" | "rust";
+export type CodeCellLanguage = "sql" | "python" | "rust" | "ts" | "js" | "go";
 
 export interface SlashItem {
   id: string;
@@ -24,7 +24,14 @@ const codeCell = (id: CodeCellLanguage, label: string): SlashItem => ({
   },
 });
 
-export const CODE_CELL_ITEMS = [codeCell("sql", "SQL"), codeCell("python", "Python"), codeCell("rust", "Rust")];
+export const CODE_CELL_ITEMS = [
+  codeCell("sql", "SQL"),
+  codeCell("python", "Python"),
+  codeCell("rust", "Rust"),
+  codeCell("ts", "TypeScript"),
+  codeCell("js", "JavaScript"),
+  codeCell("go", "Go"),
+];
 
 export const SLASH_ITEMS: SlashItem[] = [
   { id: "heading-1", label: "Heading 1", hint: "# Large section title", keywords: ["h1", "title"], run: (e, r) => chain(e, r).setNode("heading", { level: 1 }).run() },

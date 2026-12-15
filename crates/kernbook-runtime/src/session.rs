@@ -156,6 +156,13 @@ impl Session {
                 args.iter()
                     .map(|a| a.replace("{connection_file}", &file_arg)),
             )
+            .envs(
+                spec["env"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|(k, v)| Some((k.as_str(), v.as_str()?))),
+            )
             .envs(env.iter().copied())
             .stdin(Stdio::null())
             // Its own process group: the kernel, and the worker EvCxR runs cells in, can be killed together.
@@ -326,6 +333,7 @@ impl Session {
         let rust = self.name == "rust";
         let (mut panic, mut held_blank) = (None::<String>, String::new());
         let mut idle = false;
+        let mut errored = false;
         let (request_id, request) = encode(
             &self.key,
             &self.id,
@@ -411,6 +419,7 @@ impl Session {
                     }
                 }
                 "error" => {
+                    errored = true;
                     let ename = c["ename"].as_str().unwrap_or_default();
                     let evalue = c["evalue"].as_str().unwrap_or_default();
                     let (ename, evalue) = if self.ended_by_us.load(Ordering::Relaxed) {
@@ -431,6 +440,14 @@ impl Session {
 
         if let Some(text) = panic {
             on_event(panic_error(&text));
+        }
+        // Deno ends an interrupted cell with a plain idle and no error message; report it like Python does.
+        if self.name == "deno" && !errored && self.ended_by_us.load(Ordering::Relaxed) {
+            on_event(ExecutionEvent::Error {
+                ename: "KeyboardInterrupt".into(),
+                evalue: String::new(),
+                traceback: Vec::new(),
+            });
         }
         on_event(ExecutionEvent::Status {
             status: KernelStatus::Idle,
@@ -486,6 +503,7 @@ impl Session {
     /// Asks the kernel to shut down, then kills it if it does not exit within two seconds.
     pub async fn stop(&self) {
         self.ended_by_us.store(true, Ordering::Relaxed);
+        let helpers = self.pid.map(descendants).unwrap_or_default();
         if let Ok((_, request)) = encode(
             &self.key,
             &self.id,
@@ -505,6 +523,8 @@ impl Session {
             child.kill().await.unwrap_or_default();
         }
         self.reaped.store(true, Ordering::Relaxed);
+        // Helpers in their own process groups outlive a kernel that exits by itself.
+        kill_targets(helpers.iter().map(u32::to_string));
         std::fs::remove_file(&self.connection_file).unwrap_or_default();
     }
 }
@@ -520,15 +540,51 @@ impl Session {
     }
 }
 
-/// SIGKILLs the process group `pid` leads.
-fn kill_process_group(pid: u32) {
+/// Every descendant of `pid`, from one `ps` listing. Some kernels start helpers in their own process
+/// groups (`gonb` starts `gopls`), which a group kill does not reach.
+pub(crate) fn descendants(pid: u32) -> Vec<u32> {
+    let Ok(out) = std::process::Command::new("ps")
+        .args(["-axo", "pid=,ppid="])
+        .output()
+    else {
+        return Vec::new();
+    };
+    let table: Vec<(u32, u32)> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            Some((fields.next()?.parse().ok()?, fields.next()?.parse().ok()?))
+        })
+        .collect();
+    let mut found = vec![pid];
+    let mut next = 0;
+    while let Some(&parent) = found.get(next) {
+        found.extend(table.iter().filter(|(_, p)| *p == parent).map(|(c, _)| *c));
+        next += 1;
+    }
+    found.split_off(1)
+}
+
+/// SIGKILLs `targets`: pids, or `-pgid` for a whole process group.
+fn kill_targets(targets: impl IntoIterator<Item = String>) {
+    let targets: Vec<String> = targets.into_iter().collect();
+    if targets.is_empty() {
+        return;
+    }
     if let Err(e) = std::process::Command::new("kill")
-        .args(["-KILL", "--", &format!("-{pid}")])
+        .args(["-KILL", "--"])
+        .args(targets)
         .stderr(Stdio::null())
         .status()
     {
-        tracing::warn!("could not kill the kernel's process group: {e}");
+        tracing::warn!("could not kill the kernel's processes: {e}");
     }
+}
+
+/// SIGKILLs the process group `pid` leads, and the descendants found before that, which may have left it.
+fn kill_process_group(pid: u32) {
+    let helpers = descendants(pid);
+    kill_targets(std::iter::once(format!("-{pid}")).chain(helpers.iter().map(u32::to_string)));
 }
 
 /// Kills the process group of a kernel that is still starting if the start fails or is dropped. It is
@@ -556,6 +612,9 @@ fn interrupted_error(ename: &str, evalue: &str) -> (String, String) {
             "KeyboardInterrupt".into(),
             "Execution interrupted. The Rust kernel restarted its worker, so variables from earlier cells are gone.".into(),
         )
+    } else if evalue == "signal: interrupt" {
+        // gonb reports a cell killed by SIGINT as a generic ERROR.
+        ("KeyboardInterrupt".into(), "Execution interrupted.".into())
     } else {
         (ename.into(), evalue.into())
     }

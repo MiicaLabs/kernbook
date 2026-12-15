@@ -1,6 +1,6 @@
 import type { DoctorCheck, KernelDescriptor } from "../ports";
 
-export type LanguageId = "notes" | "sql" | "python" | "rust";
+export type LanguageId = "notes" | "sql" | "python" | "rust" | "typescript" | "go";
 export type LanguageState = "ready" | "missing" | "checking" | "configuring";
 
 export const LANGUAGE_NAMES: Record<LanguageId, string> = {
@@ -8,6 +8,8 @@ export const LANGUAGE_NAMES: Record<LanguageId, string> = {
   sql: "SQL",
   python: "Python",
   rust: "Rust",
+  typescript: "TypeScript / JavaScript",
+  go: "Go",
 };
 
 export interface LanguageStatus {
@@ -16,6 +18,7 @@ export interface LanguageStatus {
   state: LanguageState;
 }
 
+// Deno and Go only have Doctor guidance, so they are not listed here and never block onboarding.
 // Doctor only checks the Rust toolchain today; a Rust cell needs all of these.
 const RUST_CHECKS = ["rustc", "rust-src", "xcode-clt", "evcxr"];
 

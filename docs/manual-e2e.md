@@ -343,17 +343,17 @@ Not covered here: quitting from the Dock menu, which bypasses the confirmation.
 
 ## EXIT — Quitting leaves no kernel or background process
 
-All eleven scenarios are automated by `scripts/e2e-exit.sh`. It launches the real app with a scratch `HOME` and workspace, presses `⌘Q` and the window's close button for real, and compares `pgrep -f evcxr_jupyter` (and, for EXIT-9..11, the background task's `kernbook-bg-*/main.py` process and its port) with what ran before the launch. EXIT-9..11 press Start in the Pinned bar through the accessibility tree. It needs the Accessibility permission for the terminal that runs it, and a binary that embeds the frontend:
+All fifteen scenarios are automated by `scripts/e2e-exit.sh`. It launches the real app with a scratch `HOME` and workspace, presses `⌘Q` and the window's close button for real, and compares `pgrep -f evcxr_jupyter` (and, for EXIT-9..11, the background task's `kernbook-bg-*/main.py` process and its port) with what ran before the launch. EXIT-9..11 and EXIT-14..15 press Start in the Pinned bar through the accessibility tree of the app's own pid. EXIT-12..15 start the Deno and Go runtimes and give the app a private `TMPDIR`, so every `deno jupyter`, `gonb`, `gopls`, compiled cell binary and `kernbook-bg-*` process they start carries the scratch folder in its command line and nothing else on the machine can be mistaken for it. They need `deno`, `go`, `gonb`, `goimports` and `gopls`. The script needs the Accessibility permission for the terminal that runs it, and a binary that embeds the frontend:
 
 ```bash
 pnpm build:desktop && cargo build -p kernbook-app --features tauri/custom-protocol
-scripts/e2e-exit.sh target/debug/kernbook-app            # all eleven
+scripts/e2e-exit.sh target/debug/kernbook-app            # all fifteen
 scripts/e2e-exit.sh target/debug/kernbook-app EXIT-4     # one
 ```
 
 Run the steps below by hand only when the script cannot run (no Accessibility permission, a different layout). Setup for a manual run: the bundled app (`cargo tauri build --bundles app`) or `cargo tauri dev`, a trusted scratch workspace with a Rust cell, and a terminal. Before each launch, run `pgrep -fl evcxr_jupyter` and note any process that already runs (a kernel from another tool is not kernbook's). Each scenario checks that no process outside that baseline remains within 5 seconds of quitting.
 
-Not covered: a force quit (`kill -KILL`) or a crash skips the exit handler, so the kernels keep running until they are killed. A plain `kill -TERM` is covered by EXIT-7, EXIT-8 and EXIT-11.
+Not covered: a force quit (`kill -KILL`) or a crash skips the exit handler, so the kernels keep running until they are killed. A plain `kill -TERM` is covered by EXIT-7, EXIT-8, EXIT-11, EXIT-12 and EXIT-14.
 
 | Id | Steps | Expected |
 |----|-------|----------|
@@ -368,6 +368,35 @@ Not covered: a force quit (`kill -KILL`) or a crash skips the exit handler, so t
 | EXIT-9 Close the notebook with a background task (automated) | Open a notebook with a `python pinned background` http.server cell, press Start in the Pinned bar, wait for the port badge, then press Close notebook. Run `nc -z 127.0.0.1 <port>` and `pgrep -fl kernbook-bg-`. | The port refuses connections within 10 s and no `kernbook-bg-` process remains, with the app still running. |
 | EXIT-10 Cmd+Q with a background task (automated) | Start the same task, press `⌘Q` and confirm. Run `nc -z 127.0.0.1 <port>`, `pgrep -fl kernbook-bg-` and `pgrep -fl evcxr_jupyter`. | Port closed, both `pgrep` print nothing new. |
 | EXIT-11 SIGTERM with a background task (automated) | Start the same task, then `kill -TERM <kernbook pid>` and run the three checks of EXIT-10. | Same as EXIT-10. |
+| EXIT-12 SIGTERM with a busy Deno cell (automated) | Open a notebook whose only cell is a `ts` cell with `while (true) {}`, run it, then `kill -TERM <kernbook pid>` and `pgrep -fl deno`. | The Deno kernel exits with the app; no `deno jupyter` of this run remains. |
+| EXIT-13 Cmd+Q with a busy Go cell (automated) | Open a notebook whose only cell is a `go` cell with `%%` on the first line and `for {}` on the second, run it, wait until `pgrep -fl gonb_` shows the compiled cell, press `⌘Q` and confirm. Run `pgrep -fl gonb` and `pgrep -fl gopls`. | No `gonb`, no compiled `gonb_*` cell binary and no `gopls` of this run remains. |
+| EXIT-14 SIGTERM with a Deno background server (automated) | Pin a `ts` cell running `Deno.serve({ port: <port>, hostname: "127.0.0.1" }, ...)` as a background task, press Start, then `kill -TERM <kernbook pid>`. Run `nc -z 127.0.0.1 <port>` and `pgrep -fl "deno run"`. | Port closed, no `deno run` process of this run. |
+| EXIT-15 Cmd+Q with a Go background server (automated) | Pin a `go` cell that serves `net/http` on a fixed `127.0.0.1` port, press Start (the first build can take a while), then press `⌘Q` and confirm. Run `nc -z 127.0.0.1 <port>` and `pgrep -fl kernbook-bg-`. | Port closed, no compiled `cell` binary of this run. |
+
+---
+
+## POLY — TypeScript, JavaScript and Go cells
+
+Setup: a trusted workspace with a notebook saved in it. Prerequisites for the happy paths: Deno 1.37 or newer (`brew install deno`), and Go with `gonb`, `goimports` and `gopls` (`brew install go`, then the `go install` line the Doctor shows for the Go kernel). Both runtimes are optional: the missing-tool rows below run on a machine without them, or with `deno` and `go` hidden from the `PATH` for the launch.
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| POLY-1 TypeScript cell | Add a cell with `+ TypeScript`, run `const x: number = 21 * 2; x`. | The Deno kernel starts on first use and the cell shows `42`. The cell's language pill reads TypeScript. |
+| POLY-2 State and JavaScript | In a second TypeScript cell run `x + 1`, then add a `+ JavaScript` cell and run `x`. | `43`, then `42`: TypeScript and JavaScript cells share one Deno kernel. |
+| POLY-3 Rich output | Run `Deno.jupyter.display({"text/html": "<b>hi</b>"}, {raw: true})`. | A bold `hi` renders in the output, and a script in the HTML never runs. |
+| POLY-4 Interrupt Deno | Run `while (true) {}`, then press `⌘.`. | The cell ends within a few seconds as `Interrupted`, the kernel stays in Runtimes as Running and `x` still returns `42`. |
+| POLY-5 Go cell | Add a `+ Go` cell, run `var n = 21 * 2`. Then run a second cell with `import "fmt"` on the first line, `%%` on the second and `fmt.Println(n)` on the third. | `42` is printed. A statement written without the `%%` line is a gonb compile error, which is how gonb works: only declarations and imports run without `%%`. |
+| POLY-6 Go state | Run `%%`, newline, `fmt.Println(n + 1)`. | `43`. |
+| POLY-7 Interrupt Go | Run `%%`, newline, `for {}`, then press `⌘.`. Run `%%`, newline, `fmt.Println(n)`. | The loop ends as `Interrupted` and the kernel survives; the last cell prints `42`. |
+| POLY-8 Quit leaves nothing | With a Deno cell and a Go cell run, quit the app and run `pgrep -fl "deno jupyter"`, `pgrep -fl gonb` and `pgrep -fl gopls`. | No process of kernbook remains. A `gopls` that your editor started is not kernbook's: compare with the list from before the launch. |
+| POLY-9 Deno background server | Add a `ts` cell with `Deno.serve({ port: 0, hostname: "127.0.0.1" }, () => new Response("hello"));`, pin it as Background and press Start. | State goes Starting then Running, a badge `http://127.0.0.1:<port>` appears, and a regular notebook cell running `await (await fetch("http://127.0.0.1:<port>/")).text()` returns `hello` while the task keeps running. |
+| POLY-10 Go background server | Add a `go` cell that does `net.Listen("tcp", "127.0.0.1:0")`, prints `listening on` and the address, and calls `http.Serve`, with `fmt`, `net` and `net/http` imported. Pin it as Background and press Start. | State goes Building, Starting, Running, then a port badge appears. A plain `curl` of the badge URL answers. |
+| POLY-11 Restart and Stop | Press Restart, then Stop, on each of the two tasks, then `nc -z 127.0.0.1 <port>` and `pgrep -fl kernbook-bg-`. | No "address already in use" in the log, the port is closed after Stop and no process remains. A build still running when Stop is pressed ends with it. |
+| POLY-12 Secrets stay in the environment | Create a Global secret `KB_SECRET` with the value `hello-123`. In a pinned `ts` cell, log `Deno.env.get("KB_SECRET")?.length`, then in a pinned `go` cell print `len(os.Getenv("KB_SECRET"))`. Run `grep -r hello-123 "$TMPDIR"` while a task runs. | Both print `9`. The `grep` finds nothing, and `ps -axww` shows the value in no command line. |
+| POLY-13 Restricted Mode | Revoke trust of the folder while a Deno task runs, then press Start on a Go task. | The Deno task stops. Start fails with the Restricted message for TypeScript, JavaScript and Go alike, and no process starts. |
+| POLY-14 Clean `.md` | Save the notebook with both tasks running and open the file in a text editor. | The fences read ` ```ts pinned background ` and ` ```go pinned background ` followed by the source, with no pid, port, log or output. |
+| POLY-15 Deno and Go missing | Launch with `deno` and `go` out of the `PATH` (`env PATH=/usr/bin:/bin ...` for the dev run) and open Doctor and Runtimes. | The Deno, Go toolchain and Go kernel cards read Missing, as warnings and not errors, each with its install command. Rust and Python still run. A TypeScript cell reads "Deno is not installed or is older than 1.37" and a Go cell "The Go kernel (gonb) is not installed", each pointing to the Doctor, and the app does not crash. |
+| POLY-16 Old Deno | With a `deno` older than 1.37 first on the `PATH`, open Doctor. | The Deno card reads Outdated with `deno upgrade`. |
 
 ---
 
@@ -404,13 +433,13 @@ Run on Ubuntu 22.04+ with the `.deb` and again with the `.AppImage` built by CI.
 | LNX-1 Install and launch | `sudo apt install ./kernbook_<version>_amd64.deb`, launch from the menu; repeat with the AppImage. | The window opens, fonts and scrollbars match the tokens, `⌘` hints read `Ctrl`. |
 | LNX-2 Doctor | Open the Doctor view with and without GNOME Keyring, and with and without `mold`. | Secret Service and Linker cards show their state; a missing Secret Service warns with remediation text. |
 | LNX-3 Secrets without a keyring | Stop the keyring, then save a secret. | The save fails with the "no secret store" message; nothing is written to disk in plain text. |
-| LNX-4 Exit | Run EXIT-1, EXIT-7 and EXIT-11 by hand (`pgrep`, `kill -TERM`). | No `evcxr_jupyter` and no background process remains. |
+| LNX-4 Exit | Run EXIT-1, EXIT-7 and EXIT-11 by hand (`pgrep`, `kill -TERM`), and EXIT-12..15 if Deno and Go are installed. Interactive WebKitGTK behaviour has only been compiled and tested by GitHub Actions, never on a real Linux desktop. | No `evcxr_jupyter` and no background process remains. |
 
 ---
 
 ## Release smoke (before tagging)
 
-Run NB-3, CELL-1, SQL-1, CACHE-1, REC-2, CRATE-1, TRUST-2, RT-3, DOC-1, SET-5, SEC-2, SEC-7, SEC-21, EXIT-1, EXIT-2, EXIT-4, EXIT-9, BG-3, WS-3 on the bundled app (`cargo tauri build --bundles app`), not only in dev mode.
+Run NB-3, CELL-1, SQL-1, CACHE-1, REC-2, CRATE-1, TRUST-2, RT-3, DOC-1, SET-5, SEC-2, SEC-7, SEC-21, EXIT-1, EXIT-2, EXIT-4, EXIT-9, BG-3, WS-3, and POLY-1, POLY-5, POLY-9, POLY-15 when Deno and Go are installed, on the bundled app (`cargo tauri build --bundles app`), not only in dev mode.
 
 ---
 

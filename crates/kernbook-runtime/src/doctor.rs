@@ -91,6 +91,8 @@ pub async fn run_environment_checks(managed_kernels: Option<PathBuf>) -> Vec<Doc
     .await
     .unwrap_or_default();
     checks.push(python_check(python));
+    checks.push(crate::deno::check().await);
+    checks.extend(crate::go::checks().await);
 
     checks
 }

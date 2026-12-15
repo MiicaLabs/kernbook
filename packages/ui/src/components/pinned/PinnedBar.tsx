@@ -5,10 +5,12 @@ import type { PinMode } from "../../ports";
 import { Badge } from "../../primitives/badge";
 import { Button } from "../../primitives/button";
 import { isPort, type TaskSnapshot } from "../../stores/pinnedStore";
+import { LANGUAGE_META, type CellLanguage } from "../CodeCell";
 
 export interface PinnedBarItem {
   cellId: string;
   pin: PinMode;
+  language?: CellLanguage;
   /** First line of the cell, as a preview. */
   preview: string;
   /** Outcome of the last run, for example "Ran in 120 ms". */
@@ -139,6 +141,14 @@ export function PinnedBar({
       {items.map((item) => (
         <div key={item.cellId} data-testid="pinned-item" data-mode={item.pin} className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
+            {item.language && (
+              <span
+                data-testid="pinned-language"
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${LANGUAGE_META[item.language].pillClass}`}
+              >
+                {LANGUAGE_META[item.language].label}
+              </span>
+            )}
             <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-on-surface" title={item.preview}>
               {item.preview || "(empty cell)"}
             </code>

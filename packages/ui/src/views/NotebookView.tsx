@@ -12,8 +12,30 @@ import type { CachedCellOutput, MissingRuntime, NotebookDocument, PinMode } from
 /** What the insert bar can add: a code cell in a language, or a Markdown note. */
 export type NewCellKind = CellLanguage | "markdown";
 
-const toLanguage = (l: string): CellLanguage =>
-  l.startsWith("python") ? "python" : l === "sql" ? "sql" : "rust";
+/** Fence tags the Rust parser keeps verbatim (`typescript`, `javascript`) map to the short ids. */
+const TAGS: Record<string, CellLanguage> = {
+  sql: "sql",
+  ts: "ts",
+  typescript: "ts",
+  js: "js",
+  javascript: "js",
+  go: "go",
+  golang: "go",
+};
+
+const toLanguage = (l: string): CellLanguage => (l.startsWith("python") ? "python" : (TAGS[l] ?? "rust"));
+
+const INSERT_BUTTON =
+  "h-6 rounded-full border-divider bg-surface-panel px-2.5 text-[11px] text-on-surface-variant hover:border-outline hover:bg-surface-panel hover:text-primary";
+
+const INSERT_KINDS: { kind: NewCellKind; label: string }[] = [
+  { kind: "rust", label: "+ Code" },
+  { kind: "markdown", label: "+ Notes" },
+  { kind: "sql", label: "+ SQL" },
+  { kind: "ts", label: "+ TypeScript" },
+  { kind: "js", label: "+ JavaScript" },
+  { kind: "go", label: "+ Go" },
+];
 
 function InsertRow({
   indent,
@@ -29,15 +51,11 @@ function InsertRow({
     >
       <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 transition-opacity" />
       <div className="inline-flex items-center gap-1.5 opacity-60 group-hover:opacity-100 transition-opacity">
-        <Button variant="outline" onClick={() => onInsert("rust")} className="h-6 rounded-full border-divider bg-surface-panel px-2.5 text-[11px] text-on-surface-variant hover:border-outline hover:bg-surface-panel hover:text-primary">
-          + Code
-        </Button>
-        <Button variant="outline" onClick={() => onInsert("markdown")} className="h-6 rounded-full border-divider bg-surface-panel px-2.5 text-[11px] text-on-surface-variant hover:border-outline hover:bg-surface-panel hover:text-primary">
-          + Notes
-        </Button>
-        <Button variant="outline" onClick={() => onInsert("sql")} className="h-6 rounded-full border-divider bg-surface-panel px-2.5 text-[11px] text-on-surface-variant hover:border-outline hover:bg-surface-panel hover:text-primary">
-          + SQL
-        </Button>
+        {INSERT_KINDS.map(({ kind, label }) => (
+          <Button key={kind} variant="outline" onClick={() => onInsert(kind)} className={INSERT_BUTTON}>
+            {label}
+          </Button>
+        ))}
       </div>
       <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 transition-opacity" />
     </div>
@@ -87,7 +105,7 @@ export function NotebookView({
   };
   const pinnedCells = doc.cells.flatMap((c) => (c.kind === "code" && c.pin ? [{ ...c, pin: c.pin }] : []));
   const tasks = useTasksByCell(doc.path, pinnedCells.map((c) => c.id));
-  // Background tasks run the cell's code in an isolated process; only Rust and Python have a runner.
+  // Background tasks run the cell's code in an isolated process; SQL has no runner.
   const background = (cellId: string, action: "start" | "restart") => {
     const cell = doc.cells.find((c) => c.id === cellId);
     if (cell?.kind !== "code") return;
@@ -170,6 +188,7 @@ export function NotebookView({
         items={pinnedCells.map((c) => ({
           cellId: c.id,
           pin: c.pin,
+          language: toLanguage(c.language),
           preview: c.source.split("\n")[0]?.slice(0, 80) ?? "",
         }))}
         tasks={tasks}

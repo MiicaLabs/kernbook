@@ -74,8 +74,18 @@ impl KernelSpawner for JupyterSpawner {
         })
         .await
         .map_err(|e| Error::Kernel(e.to_string()))?
+        .or_else(|| builtin_spec(&req.language))
         .ok_or_else(|| Error::NotInstalled(req.language.clone()))?;
         Session::start(&req.language, spec, &spawn_env(&req.language, &req.env)).await
+    }
+}
+
+/// The kernelspec of a kernel the app knows how to launch without any registered spec: `deno` and `gonb`.
+fn builtin_spec(name: &str) -> Option<serde_json::Value> {
+    match name {
+        crate::deno::KERNEL => crate::deno::kernelspec(),
+        crate::go::KERNEL => crate::go::kernelspec(),
+        _ => None,
     }
 }
 

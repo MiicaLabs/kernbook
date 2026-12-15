@@ -55,7 +55,7 @@ function LinuxCheckCard({ check }: { check: DoctorCheck }) {
   );
 }
 
-const GROUP_ORDER: LanguageId[] = ["python", "rust"];
+const GROUP_ORDER: LanguageId[] = ["python", "rust", "typescript", "go"];
 
 /** The checks of each language, in a fixed language order, then those that belong to none. */
 function groupChecks(checks: DoctorCheck[]) {
@@ -140,7 +140,7 @@ export function DoctorView({
                 <span className="font-mono text-xs font-medium text-on-surface">
                   {check.title}
                 </span>
-                <span className="font-mono text-[11px] text-on-surface-muted truncate">
+                <span className="font-mono text-[11px] text-on-surface-muted truncate" title={check.detail}>
                   {check.detail}
                 </span>
               </div>

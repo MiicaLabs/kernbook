@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockTransport, TransportProvider } from "../context/transport-context";
-import type { KernelDescriptor, KernbookTransport, PoolStateDto } from "../ports";
+import type { DoctorCheck, KernelDescriptor, KernbookTransport, PoolStateDto } from "../ports";
 import { RuntimesView } from "./RuntimesView";
 
 afterEach(cleanup);
@@ -65,5 +65,56 @@ describe("RuntimesView pre-warm", () => {
       }),
     });
     await waitFor(() => expect(screen.getByTestId("kernel-timing-first-user").textContent).toContain("450 ms"));
+  });
+});
+
+describe("RuntimesView Deno and Go", () => {
+  const check = (id: string, title: string, language: "typescript" | "go", badge: string): DoctorCheck => ({
+    id,
+    title,
+    detail: `${title} detail`,
+    badge,
+    severity: badge === "Verified" ? "ok" : "warning",
+    language,
+    remediation_cmd: badge === "Verified" ? null : `install-${id}`,
+    fix_steps: [],
+  });
+
+  it("shows a detected Deno without install guidance", async () => {
+    renderWith({ ...mockTransport, runDoctor: async () => [check("deno_runtime", "deno 2.1.0", "typescript", "Verified")] });
+    const card = await screen.findByTestId("runtime-deno_runtime");
+    expect(card.textContent).toContain("deno 2.1.0");
+    expect(card.textContent).toContain("Verified");
+    expect(screen.queryByRole("button", { name: /Copy command/ })).toBeNull();
+  });
+
+  it("shows a missing Go toolchain and GoNB with a copyable command, as a warning", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    renderWith({
+      ...mockTransport,
+      runDoctor: async () => [
+        check("go_toolchain", "go", "go", "Missing"),
+        check("gonb_kernel", "gonb", "go", "Missing"),
+        check("python", "ignored", "typescript", "Missing"),
+      ],
+    });
+    await screen.findByTestId("runtime-go_toolchain");
+    expect(screen.queryByTestId("runtime-python")).toBeNull();
+    expect(document.body.innerHTML).not.toContain("bg-error-container");
+    fireEvent.click(screen.getByRole("button", { name: "Copy command for gonb" }));
+    expect(writeText).toHaveBeenCalledWith("install-gonb_kernel");
+  });
+
+  it("still lists kernels when the Doctor run fails", async () => {
+    const kernel: KernelDescriptor = { name: "deno", display_name: "Deno", language: "typescript", spec_dir: "/k/deno" };
+    renderWith({
+      ...mockTransport,
+      discoverKernels: async () => [kernel],
+      runDoctor: async () => {
+        throw new Error("boom");
+      },
+    });
+    expect(await screen.findByText("Deno")).toBeTruthy();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DoctorCheck, KernelDescriptor } from "../ports";
-import { languageStatuses } from "./language-status";
+import { LANGUAGE_NAMES, languageStatuses } from "./language-status";
 
 const check = (id: string, severity: DoctorCheck["severity"] = "ok"): DoctorCheck => ({
   id,
@@ -55,5 +55,13 @@ describe("languageStatuses", () => {
       rust: "configuring",
     });
     expect(states({ ...base, checks: [check("rustc", "error")], configuring: "python" }).rust).toBe("missing");
+  });
+});
+
+describe("Deno and Go", () => {
+  it("are named for Doctor but never listed as a language onboarding waits for", () => {
+    expect(LANGUAGE_NAMES.typescript).toContain("TypeScript");
+    expect(LANGUAGE_NAMES.go).toBe("Go");
+    expect(languageStatuses(base).map((s) => s.id)).not.toContain("go");
   });
 });

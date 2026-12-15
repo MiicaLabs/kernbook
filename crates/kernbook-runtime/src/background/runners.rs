@@ -22,20 +22,23 @@ const MAX_LINE_BYTES: u64 = 8 * 1024;
 /// How long the exit is held back for the readers to drain what the process wrote last.
 const READER_DRAIN: Duration = Duration::from_millis(200);
 /// Build output kept for the failure message.
-const BUILD_TAIL_LINES: usize = 20;
+pub(super) const BUILD_TAIL_LINES: usize = 20;
 
 pub fn system_runners() -> Vec<(Language, Arc<dyn BackgroundRunner>)> {
     vec![
         (Language::Rust, Arc::new(RustRunner::default())),
         (Language::Python, Arc::new(PythonRunner)),
+        (Language::TypeScript, Arc::new(super::deno::DenoRunner)),
+        (Language::JavaScript, Arc::new(super::deno::DenoRunner)),
+        (Language::Go, Arc::new(super::go::GoRunner)),
     ]
 }
 
 /// A scratch folder removed on drop.
-struct ScratchDir(PathBuf);
+pub(super) struct ScratchDir(pub(super) PathBuf);
 
 impl ScratchDir {
-    fn create() -> std::io::Result<Self> {
+    pub(super) fn create() -> std::io::Result<Self> {
         let dir =
             std::env::temp_dir().join(format!("kernbook-bg-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&dir)?;
@@ -61,7 +64,7 @@ fn signal_group(pgid: u32, signal: i32) {
 }
 
 /// SIGTERM, a grace period for the leader, then SIGKILL for whatever is left of the group.
-async fn terminate_group(pgid: u32, exit: &mut ExitWatch) {
+pub(super) async fn terminate_group(pgid: u32, exit: &mut ExitWatch) {
     signal_group(pgid, libc::SIGTERM);
     let _ = timeout(STOP_GRACE, wait_exit(exit)).await;
     signal_group(pgid, libc::SIGKILL);
@@ -98,7 +101,7 @@ async fn read_lines(
 
 /// Spawns `cmd` as the leader of a new process group with its output piped to `lines`.
 /// `keep_alive` is dropped once the process has exited.
-fn spawn_group<T: Send + 'static>(
+pub(super) fn spawn_group<T: Send + 'static>(
     mut cmd: Command,
     keep_alive: T,
 ) -> Result<RunningProcess, String> {

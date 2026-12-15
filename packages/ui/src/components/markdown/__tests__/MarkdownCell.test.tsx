@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MarkdownCell } from "../MarkdownCell";
+import type { CodeCellLanguage } from "../slash-items";
 
 // jsdom has no layout; ProseMirror measures ranges when it scrolls the caret into view.
 const noRect = { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}) };
@@ -16,7 +17,7 @@ const SOURCE = "# Title\n\nSome **bold** text.";
 
 function Harness({ initial = SOURCE, onInsertCodeCell, startEditing = false, onSource }: {
   initial?: string;
-  onInsertCodeCell?: (l: "sql" | "python" | "rust") => void;
+  onInsertCodeCell?: (l: CodeCellLanguage) => void;
   startEditing?: boolean;
   onSource?: (s: string) => void;
 }) {
@@ -116,6 +117,20 @@ describe("slash menu", () => {
     press(container, "Enter");
     expect(onInsertCodeCell).toHaveBeenCalledWith("rust");
     expect(editor.getText()).toBe("");
+  });
+
+  it.each([
+    ["ts", "TypeScript cell", "/typescript"],
+    ["js", "JavaScript cell", "/javascript"],
+    ["go", "Go cell", "/go"],
+  ])("calls onInsertCodeCell with %s", async (language, title, query) => {
+    const onInsertCodeCell = vi.fn();
+    const { container } = render(<Harness initial="" startEditing onInsertCodeCell={onInsertCodeCell} />);
+    await typeSlash(container, query);
+    const item = await screen.findByTestId(`slash-item-${language}-cell`);
+    expect(item.textContent).toContain(title);
+    press(container, "Enter");
+    expect(onInsertCodeCell).toHaveBeenCalledWith(language);
   });
 
   it("hides the code cell entries when the host cannot insert cells", async () => {

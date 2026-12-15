@@ -1,15 +1,67 @@
 import { useCallback, useEffect, useState } from "react";
+import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { PoolStatus } from "../components/PoolStatus";
 import { useTransport } from "../context/transport-context";
 import { usePoolState } from "../hooks/use-pool-state";
-import type { KernelDescriptor } from "../ports";
+import type { DoctorCheck, KernelDescriptor } from "../ports";
 import { Button } from "../primitives/button";
 
 const LANGUAGE_PILL: Record<string, string> = {
   rust: "bg-terracotta-container text-on-terracotta-container",
   python: "bg-primary-container text-on-primary-container",
+  typescript: "bg-sky-container text-on-sky-container",
+  go: "bg-emerald-container text-on-emerald-container",
 };
+
+/** Doctor checks that describe the Deno (TypeScript and JavaScript) and Go runtimes; guidance only, never a blocker. */
+const GUIDED_CHECKS = ["deno_runtime", "go_toolchain", "gonb_kernel"];
+
+function GuidedRuntime({ check }: { check: DoctorCheck }) {
+  return (
+    <article
+      data-testid={`runtime-${check.id}`}
+      className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-1.5"
+    >
+      <div className="flex items-center gap-2 flex-wrap">
+        <span
+          className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
+            LANGUAGE_PILL[check.language ?? ""] ?? "bg-surface-inset border border-divider text-on-surface-variant"
+          }`}
+        >
+          {check.language === "typescript" ? "ts / js" : check.language}
+        </span>
+        <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">{check.title}</h2>
+        <span
+          className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
+            check.severity === "ok" ? "bg-emerald-container text-on-emerald-container" : "bg-amber-container text-on-amber-container"
+          }`}
+        >
+          {check.badge}
+        </span>
+      </div>
+      <p className="text-[13px] text-on-surface-variant">{check.detail}</p>
+      {check.severity !== "ok" && check.remediation_cmd && (
+        <div className="flex items-start gap-2 rounded-lg border border-divider bg-surface-inset p-2">
+          <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-on-surface select-text">
+            {check.remediation_cmd}
+          </code>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Copy command for ${check.title}`}
+            onClick={() => {
+              void navigator.clipboard.writeText(check.remediation_cmd ?? "");
+              toast.success("Command copied");
+            }}
+          >
+            <Copy className="size-3.5" />
+          </Button>
+        </div>
+      )}
+    </article>
+  );
+}
 
 export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; onKernelChange: () => void }) {
   const transport = useTransport();
@@ -17,6 +69,7 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
   const [active, setActive] = useState<string | null>(null);
   const [sqlReady, setSqlReady] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
+  const [guided, setGuided] = useState<DoctorCheck[]>([]);
   const { pool, timing } = usePoolState();
 
   const load = useCallback(async () => {
@@ -27,6 +80,9 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
     setKernels(found);
     setActive(status.active_kernel);
     setSqlReady(status.sql_ready);
+    // A failing Doctor run must not hide the kernels, so its error is ignored here.
+    const checks = await transport.runDoctor().catch(() => []);
+    setGuided(checks.filter((c) => GUIDED_CHECKS.includes(c.id)));
   }, [transport]);
 
   useEffect(() => {
@@ -116,6 +172,10 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
           {pending === "sql" ? "Working…" : "Reset"}
         </Button>
       </article>
+
+      {guided.map((check) => (
+        <GuidedRuntime key={check.id} check={check} />
+      ))}
 
       {(kernels ?? []).map((kernel) => {
         const running = active === kernel.name;

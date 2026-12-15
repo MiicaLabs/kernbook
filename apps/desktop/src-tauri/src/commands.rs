@@ -434,6 +434,13 @@ fn missing_kernel(name: &str) -> String {
     match name {
         "rust" => format!("{RUNTIME_MISSING}rust"),
         n if n.starts_with("python") => format!("{RUNTIME_MISSING}python"),
+        "deno" => {
+            "Deno is not installed or is older than 1.37. The Doctor shows how to install it."
+                .into()
+        }
+        "gonb" => {
+            "The Go kernel (gonb) is not installed. The Doctor shows how to install it.".into()
+        }
         _ => format!("The '{name}' kernel is not available on this machine."),
     }
 }
@@ -1440,6 +1447,8 @@ mod tests {
     fn a_missing_kernel_is_reported_by_language() {
         assert_eq!(missing_kernel("rust"), "runtime-missing:rust");
         assert_eq!(missing_kernel("python3"), "runtime-missing:python");
+        assert!(missing_kernel("deno").starts_with("Deno is not installed"));
+        assert!(missing_kernel("gonb").contains("gonb"));
         assert_eq!(
             missing_kernel("julia"),
             "The 'julia' kernel is not available on this machine."
