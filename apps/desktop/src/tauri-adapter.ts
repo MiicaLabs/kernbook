@@ -50,6 +50,7 @@ export const tauriTransport: KernbookTransport = {
   listWorkspaceTree: () => invoke<WorkspaceTreeNode[]>("cmd_list_workspace_tree"),
   createWorkspaceEntry: (parent, name, kind) =>
     invoke<string>("cmd_create_workspace_entry", { parent, name, kind }),
+  renameNotebook: (oldPath, newName) => invoke<string>("cmd_rename_notebook", { oldPath, newName }),
   renameWorkspaceEntry: (path, newName) => invoke<string>("cmd_rename_workspace_entry", { path, newName }),
   moveWorkspaceEntry: (path, newParent) => invoke<string>("cmd_move_workspace_entry", { path, newParent }),
   deleteWorkspaceEntry: (path) => invoke("cmd_delete_workspace_entry", { path }),

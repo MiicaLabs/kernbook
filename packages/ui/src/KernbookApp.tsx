@@ -877,15 +877,26 @@ function KernbookShell() {
             {!emptyShell && (
               <div className="p-3 flex flex-col gap-4 min-h-0 overflow-y-auto">
                 <div className="flex items-center justify-between gap-2 px-1">
-                  <span className="text-[14px] font-medium truncate">{workspaceName}</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    data-testid="sidebar-new-notebook"
+                    onClick={() => void newNotebook()}
+                    aria-label={`New notebook (${shortcutLabel("newNotebook")})`}
+                    title={`New notebook (${shortcutLabel("newNotebook")}) in ${workspaceName}`}
+                    className="h-7 min-w-0 gap-1.5 rounded-[6px] border-divider px-2 text-[12px] text-on-surface"
+                  >
+                    <FilePlus2 aria-hidden className="size-3.5 shrink-0" />
+                    <span className="truncate">New notebook</span>
+                  </Button>
                   <div className="flex items-center gap-0.5 shrink-0">
                     {[
-                      { label: `New notebook (${shortcutLabel("newNotebook")})`, icon: FilePlus2, onClick: newNotebook },
-                      { label: "Open folder", icon: FolderOpen, onClick: openFolder },
-                      { label: `Open notebook (${shortcutLabel("openNotebook")})`, icon: FileUp, onClick: openDialog },
-                    ].map(({ label, icon: Icon, onClick }) => (
+                      { id: "sidebar-open-notebook", label: `Open notebook (${shortcutLabel("openNotebook")})`, icon: FileUp, onClick: openDialog },
+                      { id: "sidebar-open-folder", label: "Open folder", icon: FolderOpen, onClick: openFolder },
+                    ].map(({ id, label, icon: Icon, onClick }) => (
                       <Button
                         key={label}
+                        data-testid={id}
                         variant="ghost"
                         size="icon-xs"
                         onClick={() => void onClick()}
@@ -921,6 +932,15 @@ function KernbookShell() {
                       root={status.workspace_dir}
                       selectedPath={doc?.path ?? null}
                       onOpen={(path) => void openFile(path)}
+                      onPathChanged={(from, to) => {
+                        // The open notebook follows its file; its cells and unsaved edits are untouched.
+                        setDoc((d) =>
+                          d && (d.path === from || d.path.startsWith(`${from}/`))
+                            ? { ...d, path: to + d.path.slice(from.length) }
+                            : d,
+                        );
+                        void refreshFiles();
+                      }}
                     />
                   )}
                 </nav>

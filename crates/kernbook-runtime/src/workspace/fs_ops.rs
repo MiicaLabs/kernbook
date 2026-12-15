@@ -298,6 +298,11 @@ mod tests {
         assert!(move_entry(&root, &root.join("sub"), &root.join("sub"), &g).is_err());
         assert!(rename_entry(&root, &moved, "x/y", &g).is_err());
         assert!(rename_entry(&root, &moved, "..", &g).is_err());
+        assert!(rename_entry(&root, &moved, "   ", &g).is_err());
+        assert_eq!(
+            rename_entry(&root, &moved, "d.md", &g).unwrap(),
+            root.join("sub/d.md")
+        );
     }
 
     #[test]

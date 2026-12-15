@@ -1,5 +1,6 @@
 //! IPC for the sidebar's workspace tree: list, create, rename, move and delete, all confined to the workspace folder.
 
+use kernbook_runtime::background::BackgroundTaskActor;
 use kernbook_runtime::workspace::{self, EntryKind, TreeNode, shared_echo_guard};
 use std::path::{Path, PathBuf};
 use tauri::State;
@@ -51,33 +52,75 @@ pub async fn cmd_create_workspace_entry(
     .map_err(|e| e.to_string())
 }
 
+/// Carries what is keyed by path over to the new location: the cached runs, the recent list, the notebook
+/// to reopen at launch. Tasks running for the old path are stopped, since their key would no longer match.
+async fn follow_relocation(
+    state: &AppState,
+    background: &BackgroundTaskActor,
+    from: &str,
+    to: &str,
+) -> Result<(), String> {
+    background.stop_notebook_tasks(from).await;
+    state.db.rename_notebook_path(from, to).await?;
+    if let Some(last) = state.db.get_setting("last_notebook_path").await?
+        && let Some(rest) = last.strip_prefix(from)
+        && (rest.is_empty() || rest.starts_with('/'))
+    {
+        state
+            .db
+            .set_setting("last_notebook_path", &format!("{to}{rest}"))
+            .await?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn cmd_rename_workspace_entry(
     state: State<'_, AppState>,
+    background: State<'_, BackgroundTaskActor>,
     path: String,
     new_name: String,
 ) -> Result<String, String> {
     let root = root_of(&state)?;
-    workspace::rename_entry(&root, Path::new(&path), &new_name, &shared_echo_guard())
+    let renamed = workspace::rename_entry(&root, Path::new(&path), &new_name, &shared_echo_guard())
         .map(path_string)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    follow_relocation(&state, &background, &path, &renamed).await?;
+    Ok(renamed)
+}
+
+/// Renames a notebook file in place; `.md` is kept when the name has no extension.
+#[tauri::command]
+pub async fn cmd_rename_notebook(
+    state: State<'_, AppState>,
+    background: State<'_, BackgroundTaskActor>,
+    old_path: String,
+    new_name: String,
+) -> Result<String, String> {
+    if !Path::new(&old_path).is_file() {
+        return Err("only a notebook file can be renamed here".into());
+    }
+    cmd_rename_workspace_entry(state, background, old_path, new_name).await
 }
 
 #[tauri::command]
 pub async fn cmd_move_workspace_entry(
     state: State<'_, AppState>,
+    background: State<'_, BackgroundTaskActor>,
     path: String,
     new_parent: String,
 ) -> Result<String, String> {
     let root = root_of(&state)?;
-    workspace::move_entry(
+    let moved = workspace::move_entry(
         &root,
         Path::new(&path),
         Path::new(&new_parent),
         &shared_echo_guard(),
     )
     .map(path_string)
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    follow_relocation(&state, &background, &path, &moved).await?;
+    Ok(moved)
 }
 
 #[tauri::command]

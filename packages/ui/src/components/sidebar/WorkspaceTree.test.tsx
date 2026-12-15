@@ -102,15 +102,15 @@ describe("WorkspaceTree", () => {
     const { onRename } = show();
     act(() => screen.getAllByRole("treeitem")[1].focus());
     fireEvent.keyDown(document.activeElement as Element, { key: "F2" });
-    const input = screen.getByTestId("tree-rename-input");
+    const input = screen.getByTestId("notebook-rename-input");
     fireEvent.change(input, { target: { value: "z.md" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(onRename).toHaveBeenCalledWith("/w/a.md", "z.md");
+    expect(onRename).toHaveBeenCalledWith("/w/a.md", "z.md", "file");
     const row = screen.getAllByRole("treeitem")[1];
     act(() => row.focus());
     fireEvent.keyDown(row, { key: "F2" });
-    fireEvent.keyDown(screen.getByTestId("tree-rename-input"), { key: "Escape" });
-    expect(screen.queryByTestId("tree-rename-input")).toBeNull();
+    fireEvent.keyDown(screen.getByTestId("notebook-rename-input"), { key: "Escape" });
+    expect(screen.queryByTestId("notebook-rename-input")).toBeNull();
     expect(onRename).toHaveBeenCalledOnce();
   });
 
@@ -137,5 +137,15 @@ describe("WorkspaceTree", () => {
     fireEvent.dragStart(dir, { dataTransfer: data });
     fireEvent.drop(dir, { dataTransfer: data });
     expect(onMove).toHaveBeenCalledOnce();
+  });
+});
+
+describe("renaming a notebook from its row", () => {
+  it("opens the app menu on right-click instead of the native one", () => {
+    show();
+    const row = screen.getAllByRole("treeitem")[1];
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    row.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
   });
 });

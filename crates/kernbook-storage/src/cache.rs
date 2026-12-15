@@ -208,6 +208,25 @@ impl DbWriter {
         .await
     }
 
+    /// Follows a rename or move: cached cell runs and the recent list move to `to`. For a folder, every
+    /// notebook below it moves with it. An entry already at the destination is replaced.
+    pub async fn rename_notebook_path(&self, from: &str, to: &str) -> Result<(), String> {
+        let (from, to) = (from.to_owned(), to.to_owned());
+        self.write(move |conn| {
+            for (table, column) in [("cell_output_cache", "notebook_path"), ("recent_notebooks", "path")] {
+                conn.execute(
+                    &format!(
+                        "UPDATE OR REPLACE {table} SET {column} = ?2 || substr({column}, length(?1) + 1)
+                         WHERE {column} = ?1 OR substr({column}, 1, length(?1) + 1) = ?1 || '/'"
+                    ),
+                    [&from, &to],
+                )?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn clear_notebook_outputs(&self, notebook: &str) -> Result<(), String> {
         let notebook = notebook.to_owned();
         self.write(move |conn| {
@@ -483,6 +502,24 @@ mod tests {
         assert_eq!(db.notebook_outputs("/ab/n.md").await?.len(), 1);
         db.clear_outputs_under(None).await?;
         assert!(db.notebook_outputs("/ab/n.md").await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_rename_moves_the_cached_runs_of_a_notebook_and_of_a_folder() -> Result<(), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let db = open(&dir)?;
+        for path in ["/a/n.md", "/a/sub/m.md", "/ab/n.md"] {
+            db.put_cell_output(path, output(0, "a", "[]")).await?;
+        }
+        db.rename_notebook_path("/a/n.md", "/a/renamed.md").await?;
+        assert!(db.notebook_outputs("/a/n.md").await?.is_empty());
+        assert_eq!(db.notebook_outputs("/a/renamed.md").await?.len(), 1);
+        db.rename_notebook_path("/a", "/z").await?;
+        assert_eq!(db.notebook_outputs("/z/sub/m.md").await?.len(), 1);
+        assert_eq!(db.notebook_outputs("/z/renamed.md").await?.len(), 1);
+        // A sibling that only shares the prefix stays put.
+        assert_eq!(db.notebook_outputs("/ab/n.md").await?.len(), 1);
         Ok(())
     }
 
