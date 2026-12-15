@@ -1,11 +1,13 @@
 pub mod background;
 pub mod cache;
 pub mod clock;
+pub mod deno;
 pub mod doctor;
 pub mod download;
 pub mod error;
 pub mod evcxr;
 pub mod evcxr_config;
+pub mod go;
 pub mod kernels;
 pub mod linux;
 pub mod metrics;

@@ -156,6 +156,13 @@ impl Session {
                 args.iter()
                     .map(|a| a.replace("{connection_file}", &file_arg)),
             )
+            .envs(
+                spec["env"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|(k, v)| Some((k.as_str(), v.as_str()?))),
+            )
             .envs(env.iter().copied())
             .stdin(Stdio::null())
             // Its own process group: the kernel, and the worker EvCxR runs cells in, can be killed together.

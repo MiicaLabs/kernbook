@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 use tokio::process::Command;
 
 /// Install locations a Finder-launched app does not have on `PATH`, relative to `$HOME`.
-const HOME_DIRS: [&str; 1] = [".cargo/bin"];
+const HOME_DIRS: [&str; 2] = [".cargo/bin", "go/bin"];
 /// Absolute install locations (Homebrew on Apple silicon and Intel).
-const SYSTEM_DIRS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
+const SYSTEM_DIRS: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/local/go/bin"];
 
 /// `path` followed by the standard tool directories that exist, without duplicates.
 pub fn augmented_path_from(home: Option<&Path>, path: &std::ffi::OsStr) -> OsString {

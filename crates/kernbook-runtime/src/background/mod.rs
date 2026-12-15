@@ -5,6 +5,8 @@
 //! process group. A restart waits for the old group to be gone before the next one starts, so the port is
 //! free again.
 
+mod deno;
+mod go;
 mod logs;
 pub mod runners;
 #[cfg(test)]
@@ -44,6 +46,12 @@ pub struct TaskKey {
 pub enum Language {
     Rust,
     Python,
+    #[serde(rename = "ts", alias = "typescript")]
+    TypeScript,
+    #[serde(rename = "js", alias = "javascript")]
+    JavaScript,
+    #[serde(alias = "golang")]
+    Go,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
