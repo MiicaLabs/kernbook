@@ -1,6 +1,6 @@
 @theme {
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Cantarell", "Ubuntu", "Noto Sans", "DejaVu Sans", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "DejaVu Sans Mono", "Liberation Mono", monospace;
 
   /* Quiet Studio semantic colors */
   --color-surface: var(--qs-surface);
@@ -185,4 +185,36 @@ body {
   background: var(--qs-surface);
   color: var(--qs-on-surface);
   font-family: var(--font-sans);
+}
+
+/* WebKitGTK ignores some WKWebView defaults: set scrollbars and focus rings explicitly. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--qs-outline) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--qs-outline);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--qs-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Draggable rows and handles: no text selection or native image ghost while dragging. */
+[draggable="true"] {
+  -webkit-user-drag: element;
+  user-select: none;
 }

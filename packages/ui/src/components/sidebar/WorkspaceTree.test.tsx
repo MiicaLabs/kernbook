@@ -1,0 +1,141 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WorkspaceTreeNode } from "../../ports";
+import { workspaceTreeStore } from "../../stores/workspaceTreeStore";
+import { WorkspaceTree } from "./WorkspaceTree";
+
+const ROOT = "/w";
+const tree: WorkspaceTreeNode[] = [
+  {
+    kind: "dir",
+    name: "docs",
+    path: "/w/docs",
+    children: [
+      { kind: "dir", name: "deep", path: "/w/docs/deep", children: [{ kind: "file", name: "c.md", path: "/w/docs/deep/c.md", file_kind: "md" }] },
+      { kind: "file", name: "b.md", path: "/w/docs/b.md", file_kind: "md" },
+    ],
+  },
+  { kind: "file", name: "a.md", path: "/w/a.md", file_kind: "md" },
+];
+
+const handlers = () => ({
+  onOpen: vi.fn(),
+  onCreate: vi.fn(),
+  onRename: vi.fn(),
+  onMove: vi.fn(),
+  onDelete: vi.fn(),
+});
+const show = (selectedPath: string | null = null) => {
+  const h = handlers();
+  render(<WorkspaceTree root={ROOT} tree={tree} selectedPath={selectedPath} {...h} />);
+  return h;
+};
+const names = () => screen.getAllByRole("treeitem").map((e) => e.getAttribute("data-path"));
+
+beforeEach(() => {
+  localStorage.clear();
+  for (const p of workspaceTreeStore.expanded(ROOT)) workspaceTreeStore.set(ROOT, p, false);
+});
+afterEach(cleanup);
+
+describe("WorkspaceTree", () => {
+  it("shows nested folders collapsed and expands them, remembering the state", () => {
+    show();
+    expect(names()).toEqual(["/w/docs", "/w/a.md"]);
+    fireEvent.click(screen.getAllByTestId("tree-dir")[0]);
+    expect(names()).toEqual(["/w/docs", "/w/docs/deep", "/w/docs/b.md", "/w/a.md"]);
+    expect(screen.getAllByTestId("tree-dir")[0].getAttribute("aria-expanded")).toBe("true");
+    expect(workspaceTreeStore.expanded(ROOT)).toEqual(["/w/docs"]);
+    cleanup();
+    show();
+    expect(names()).toContain("/w/docs/b.md");
+  });
+
+  it("opens a notebook on click and marks the selected one", () => {
+    const { onOpen } = show("/w/a.md");
+    const file = screen.getByTestId("tree-file");
+    expect(file.getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(file);
+    expect(onOpen).toHaveBeenCalledWith("/w/a.md");
+  });
+
+  it("navigates with the arrow keys, Enter and Left/Right", () => {
+    const { onOpen } = show();
+    const treeEl = screen.getByTestId("workspace-tree");
+    const press = (key: string) => fireEvent.keyDown(document.activeElement ?? treeEl, { key });
+    act(() => screen.getAllByRole("treeitem")[0].focus());
+    press("ArrowRight");
+    expect(names()).toContain("/w/docs/b.md");
+    press("ArrowRight");
+    expect(document.activeElement?.getAttribute("data-path")).toBe("/w/docs/deep");
+    press("ArrowLeft");
+    press("ArrowLeft");
+    expect(document.activeElement?.getAttribute("data-path")).toBe("/w/docs");
+    press("ArrowLeft");
+    expect(names()).toEqual(["/w/docs", "/w/a.md"]);
+    press("ArrowDown");
+    press("Enter");
+    expect(onOpen).toHaveBeenCalledWith("/w/a.md");
+    press("ArrowUp");
+    expect(document.activeElement?.getAttribute("data-path")).toBe("/w/docs");
+  });
+
+  it("creates a notebook and a folder from the header", () => {
+    const { onCreate } = show();
+    fireEvent.click(screen.getByTestId("tree-create-notebook"));
+    let input = screen.getByTestId("tree-new-notebook-input");
+    fireEvent.change(input, { target: { value: "bad/name" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onCreate).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "idea" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onCreate).toHaveBeenCalledWith(ROOT, "idea", "notebook");
+    fireEvent.click(screen.getByTestId("tree-create-folder"));
+    input = screen.getByTestId("tree-new-folder-input");
+    fireEvent.change(input, { target: { value: "sub" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onCreate).toHaveBeenLastCalledWith(ROOT, "sub", "folder");
+  });
+
+  it("renames with F2 and cancels with Escape", () => {
+    const { onRename } = show();
+    act(() => screen.getAllByRole("treeitem")[1].focus());
+    fireEvent.keyDown(document.activeElement as Element, { key: "F2" });
+    const input = screen.getByTestId("tree-rename-input");
+    fireEvent.change(input, { target: { value: "z.md" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onRename).toHaveBeenCalledWith("/w/a.md", "z.md");
+    const row = screen.getAllByRole("treeitem")[1];
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: "F2" });
+    fireEvent.keyDown(screen.getByTestId("tree-rename-input"), { key: "Escape" });
+    expect(screen.queryByTestId("tree-rename-input")).toBeNull();
+    expect(onRename).toHaveBeenCalledOnce();
+  });
+
+  it("asks before deleting and deletes only after confirmation", async () => {
+    const { onDelete } = show();
+    const file = screen.getAllByRole("treeitem")[1];
+    act(() => file.focus());
+    fireEvent.keyDown(file, { key: "Delete" });
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.keyDown(file, { key: "Delete" });
+    fireEvent.click(await screen.findByTestId("tree-delete-confirm"));
+    expect(onDelete).toHaveBeenCalledWith("/w/a.md");
+  });
+
+  it("moves an entry by dropping it onto a folder, but not onto its own parent", () => {
+    const { onMove } = show();
+    const [dir, file] = screen.getAllByRole("treeitem");
+    const data = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+    fireEvent.dragStart(file, { dataTransfer: data });
+    fireEvent.drop(dir, { dataTransfer: data });
+    expect(onMove).toHaveBeenCalledWith("/w/a.md", "/w/docs");
+    fireEvent.dragStart(dir, { dataTransfer: data });
+    fireEvent.drop(dir, { dataTransfer: data });
+    expect(onMove).toHaveBeenCalledOnce();
+  });
+});

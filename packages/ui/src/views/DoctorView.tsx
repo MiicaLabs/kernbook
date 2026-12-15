@@ -16,6 +16,45 @@ import {
   PopoverTrigger,
 } from "../primitives/popover";
 
+const LINUX_IDS = ["secret_service_status", "linux_linker_status"];
+
+/** Plain-language guidance shown with the Linux checks that need attention. */
+const LINUX_ADVICE: Record<string, (check: DoctorCheck) => string | null> = {
+  secret_service_status: (c) =>
+    c.badge === "unavailable"
+      ? "No Secret Service was found, so secrets cannot be stored. Install and start gnome-keyring or kwallet (KWallet's Secret Service support), then re-run the checks. Kernbook never falls back to storing secrets in plaintext."
+      : null,
+  linux_linker_status: (c) =>
+    c.badge === "ld"
+      ? "Rust cells link with the default ld. Installing mold or lld makes them start noticeably faster."
+      : null,
+};
+
+/** A non-blocking card for a Linux environment check; `not_applicable` checks are not shown at all. */
+function LinuxCheckCard({ check }: { check: DoctorCheck }) {
+  const advice = LINUX_ADVICE[check.id]?.(check);
+  return (
+    <section
+      aria-label={check.title}
+      data-testid={`doctor-${check.id}`}
+      className="rounded-[14px] bg-surface-card border border-divider cell-elevation px-4 py-3 flex flex-col gap-1.5"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[13px] font-semibold text-on-surface">{check.title}</h2>
+        <span
+          className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
+            check.severity === "ok" ? "bg-emerald-container text-on-emerald-container" : "bg-amber-container text-on-amber-container"
+          }`}
+        >
+          {check.badge}
+        </span>
+      </div>
+      <p className="text-[12px] text-on-surface-variant">{check.detail}</p>
+      {advice && <p className="text-[12px] text-on-surface">{advice}</p>}
+    </section>
+  );
+}
+
 const GROUP_ORDER: LanguageId[] = ["python", "rust"];
 
 /** The checks of each language, in a fixed language order, then those that belong to none. */
@@ -27,6 +66,8 @@ function groupChecks(checks: DoctorCheck[]) {
   groups.push({ language: null, checks: checks.filter((c) => !c.language || !GROUP_ORDER.includes(c.language)) });
   return groups.filter((g) => g.checks.length > 0);
 }
+
+const isLinuxCheck = (c: DoctorCheck) => LINUX_IDS.includes(c.id);
 
 export function DoctorView({
   checks,
@@ -79,7 +120,7 @@ export function DoctorView({
         </div>
       </div>
 
-      {groupChecks(checks).map(({ language, checks: group }) => (
+      {groupChecks(checks.filter((c) => !isLinuxCheck(c))).map(({ language, checks: group }) => (
         <section
           key={language ?? "other"}
           aria-label={language ? LANGUAGE_NAMES[language] : "Other checks"}
@@ -182,6 +223,11 @@ export function DoctorView({
           ))}
         </section>
       ))}
+      {checks
+        .filter((c) => isLinuxCheck(c) && c.badge !== "not_applicable")
+        .map((c) => (
+          <LinuxCheckCard key={c.id} check={c} />
+        ))}
     </div>
   );
 }
