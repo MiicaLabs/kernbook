@@ -207,3 +207,30 @@ describe("DoctorView manual fix", () => {
     expect(screen.queryByRole("button", { name: "Manual fix" })).toBeNull();
   });
 });
+
+describe("DoctorView Deno and Go", () => {
+  const guidance = (id: string, title: string, language: "typescript" | "go", badge: string): DoctorCheck => ({
+    id,
+    title,
+    detail: `${title} guidance`,
+    badge,
+    severity: badge === "Verified" ? "ok" : "warning",
+    language,
+    remediation_cmd: badge === "Verified" ? null : `install-${id}`,
+    fix_steps: [],
+  });
+
+  it("groups Deno and Go checks under their own headings, with guidance and no Configure button", () => {
+    const checks = [
+      guidance("deno_runtime", "deno 2.1.0", "typescript", "Missing"),
+      guidance("go_toolchain", "go 1.23", "go", "Verified"),
+      guidance("gonb_kernel", "gonb", "go", "Missing"),
+    ];
+    render(<DoctorView checks={checks} loading={false} onRerun={() => {}} setup={idle} />);
+    expect(screen.getByRole("region", { name: "TypeScript / JavaScript" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Go" })).toBeTruthy();
+    expect(screen.getByText("Verified")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Configure/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Manual fix" })).toHaveLength(2);
+  });
+});

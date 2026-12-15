@@ -152,3 +152,36 @@ describe("CellPinControl", () => {
     expect((screen.getByTestId("cell-pin-toggle") as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe("PinnedBar for TypeScript and Go cells", () => {
+  const ts: PinnedBarItem = { cellId: "t", pin: "background", language: "ts", preview: "Deno.serve(handler)" };
+  const go: PinnedBarItem = { cellId: "g", pin: "background", language: "go", preview: "http.ListenAndServe" };
+
+  it("shows the language badge and the port of a running TypeScript server", () => {
+    setup([ts], { t: running([8000]) });
+    expect(screen.getByTestId("pinned-language").textContent).toBe("TypeScript");
+    expect(screen.getByTestId("pinned-status").textContent).toBe("Running");
+    expect(screen.getByTestId("pinned-port").textContent).toBe("localhost:8000");
+  });
+
+  it("follows a Go task from Building to Running", () => {
+    const view = (snapshot: TaskSnapshot) => (
+      <TransportProvider transport={mockTransport}>
+        <PinnedBar items={[go]} tasks={{ g: snapshot }} onRun={vi.fn()} onJump={vi.fn()} onStart={vi.fn()} onStop={vi.fn()} onRestart={vi.fn()} />
+      </TransportProvider>
+    );
+    const { rerender } = render(view(task({ state: "building" })));
+    expect(screen.getByTestId("pinned-language").textContent).toBe("Go");
+    expect(screen.getByTestId("pinned-status").textContent).toBe("Building");
+    expect(screen.queryByTestId("pinned-port")).toBeNull();
+    rerender(view(running([8080])));
+    expect(screen.getByTestId("pinned-status").textContent).toBe("Running");
+    expect(screen.getByTestId("pinned-port").textContent).toBe("localhost:8080");
+  });
+
+  it("offers Run, not task controls, for a shortcut Go cell", () => {
+    setup([{ ...go, pin: "shortcut" }]);
+    expect(screen.getByTestId("pinned-run")).toBeTruthy();
+    expect(screen.queryByTestId("pinned-status")).toBeNull();
+  });
+});

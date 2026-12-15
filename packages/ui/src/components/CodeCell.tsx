@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import CodeMirror from "@uiw/react-codemirror";
+import { go } from "@codemirror/lang-go";
+import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
 import { rust } from "@codemirror/lang-rust";
 import { sql } from "@codemirror/lang-sql";
-import { Prec } from "@codemirror/state";
+import { Prec, type Extension } from "@codemirror/state";
 import { keymap, placeholder } from "@codemirror/view";
 import {
   Check,
@@ -42,7 +44,24 @@ import { CellPinControl } from "./pinned/CellPinControl";
 const ANSI = new RegExp("\\u001b\\[[0-9;?]*[ -/]*[@-~]", "g");
 const stripAnsi = (text: string) => text.replace(ANSI, "");
 
-export type CellLanguage = "rust" | "python" | "sql";
+export type CellLanguage = "rust" | "python" | "sql" | "ts" | "js" | "go";
+
+/** The kernel that runs a language; TypeScript and JavaScript share the one Deno kernel. */
+export const kernelNameFor = (language: CellLanguage) =>
+  language === "python" ? "python3" : language === "ts" || language === "js" ? "deno" : language === "go" ? "gonb" : language;
+
+/** A kernel interrupt: Rust and Python raise KeyboardInterrupt, Go reports `signal: interrupt` as ERROR. */
+export const isInterrupt = (ename: string, evalue: string) =>
+  ename === "KeyboardInterrupt" || (ename === "ERROR" && evalue.startsWith("signal: interrupt"));
+
+const EXTENSIONS: Record<CellLanguage, () => Extension> = {
+  rust,
+  python,
+  sql,
+  ts: () => javascript({ typescript: true }),
+  js: () => javascript(),
+  go,
+};
 
 export interface CellModel {
   id: string;
@@ -50,7 +69,7 @@ export interface CellModel {
   code: string;
 }
 
-const LANGUAGE_META: Record<CellLanguage, { label: string; pillClass: string }> = {
+export const LANGUAGE_META: Record<CellLanguage, { label: string; pillClass: string }> = {
   rust: {
     label: "Rust",
     pillClass: "bg-terracotta-container text-on-terracotta-container",
@@ -62,6 +81,18 @@ const LANGUAGE_META: Record<CellLanguage, { label: string; pillClass: string }> 
   sql: {
     label: "SQL",
     pillClass: "bg-sky-container text-on-sky-container",
+  },
+  ts: {
+    label: "TypeScript",
+    pillClass: "bg-sky-container text-on-sky-container",
+  },
+  js: {
+    label: "JavaScript",
+    pillClass: "bg-amber-container text-on-amber-container",
+  },
+  go: {
+    label: "Go",
+    pillClass: "bg-emerald-container text-on-emerald-container",
   },
 };
 
@@ -128,6 +159,8 @@ export function CodeCell({
   const [richOutputs, setRichOutputs] = useState<RichOutputEvent[]>([]);
   const [errorBlock, setErrorBlock] = useState<ComponentProps<typeof CellOutput>["error"]>(null);
   const [copied, setCopied] = useState(false);
+  // The user pressed Stop during the current run.
+  const stopped = useRef(false);
   // The panel shows a run restored from the cache, not one made now.
   const [fromCache, setFromCache] = useState(false);
 
@@ -173,7 +206,7 @@ export function CodeCell({
       setErrorBlock({
         title: stripAnsi(`${ev.ename}: ${ev.evalue}`),
         detail: stripAnsi(ev.traceback.join("\n")),
-        interrupted: ev.ename === "KeyboardInterrupt",
+        interrupted: isInterrupt(ev.ename, ev.evalue),
       });
       return true;
     } else if (ev.type === "completed") {
@@ -210,18 +243,21 @@ export function CodeCell({
     setRichOutputs([]);
     setErrorBlock(null);
 
-    const kernelName =
-      cell.language === "python" ? "python3" : cell.language;
-
+    stopped.current = false;
     try {
       await transport.executeCell(
-        kernelName,
+        kernelNameFor(cell.language),
         cell.code,
         (ev: ExecutionEvent) => {
           if (applyEvent(ev)) failed = true;
         },
         notebookPath ? { notebookPath, cellIndex } : undefined,
       );
+      // Deno ends an interrupted cell without any error output.
+      if (stopped.current && !failed) {
+        failed = true;
+        setErrorBlock({ title: "Interrupted", detail: "", interrupted: true });
+      }
     } catch (err) {
       failed = true;
       if (err instanceof RuntimeMissingError) {
@@ -283,8 +319,7 @@ export function CodeCell({
   // A finished run (even one without output) keeps its panel until Clear.
   const hasRun = durationMs !== null || errorBlock !== null;
   const langMeta = LANGUAGE_META[cell.language];
-  const languageExtension =
-    cell.language === "sql" ? sql() : cell.language === "python" ? python() : rust();
+  const languageExtension = EXTENSIONS[cell.language]();
 
   return (
     <div
@@ -351,6 +386,15 @@ export function CodeCell({
                   <DropdownMenuItem onClick={() => onChangeLanguage("sql")}>
                     SQL • DuckDB (Embedded)
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onChangeLanguage("ts")}>
+                    TypeScript (Deno)
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onChangeLanguage("js")}>
+                    JavaScript (Deno)
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onChangeLanguage("go")}>
+                    Go (GoNB)
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
 
@@ -389,7 +433,10 @@ export function CodeCell({
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => void transport.interruptKernel()}
+                  onClick={() => {
+                    stopped.current = true;
+                    void transport.interruptKernel();
+                  }}
                   className="h-6 px-2 rounded-full text-[11px] text-on-surface-variant hover:text-on-surface gap-1"
                 >
                   <Square className="w-3 h-3" />
