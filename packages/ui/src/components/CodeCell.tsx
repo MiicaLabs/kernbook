@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { python } from "@codemirror/lang-python";
 import { rust } from "@codemirror/lang-rust";
@@ -15,10 +15,17 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { useTransport } from "../context/transport-context";
 import { codeMirrorTheme } from "../lib/codemirror-theme";
 import { shortcutLabel } from "../lib/shortcuts";
-import { RuntimeMissingError, type CachedCellOutput, type ExecutionEvent, type MissingRuntime } from "../ports";
+import {
+  RuntimeMissingError,
+  type CachedCellOutput,
+  type ExecutionEvent,
+  type MissingRuntime,
+  type PinMode,
+} from "../ports";
 import { Button } from "../primitives/button";
 import { Kbd } from "../primitives/kbd";
 import {
@@ -28,6 +35,8 @@ import {
   DropdownMenuTrigger,
 } from "../primitives/dropdown-menu";
 import { CellOutput, type TableResult } from "./CellOutput";
+import { richFromDisplayData, type RichOutputEvent } from "./outputs/RichOutput";
+import { CellPinControl } from "./pinned/CellPinControl";
 
 // Kernels color their output with ANSI escape codes, which the panel shows as plain text.
 const ANSI = new RegExp("\\u001b\\[[0-9;?]*[ -/]*[@-~]", "g");
@@ -66,12 +75,15 @@ export function CodeCell({
   autoFocus = false,
   trusted,
   showCounter = true,
+  pin = null,
+  dragHandle,
   onFocus,
   onRunEnd,
   registerRun,
   onSetUpRuntime,
   onChangeCode,
   onChangeLanguage,
+  onChangePin,
   onDelete,
 }: {
   /** Counter shown next to the cell. */
@@ -88,6 +100,10 @@ export function CodeCell({
   autoFocus?: boolean;
   trusted: boolean;
   showCounter?: boolean;
+  /** How the cell is pinned; the pin control shows only when `onChangePin` is given. */
+  pin?: PinMode | null;
+  /** Drag handle rendered at the start of the header. */
+  dragHandle?: ReactNode;
   onFocus: () => void;
   /** Called after every run, with whether it succeeded, so the host can refresh the kernel status and variables. */
   onRunEnd?: (ok: boolean) => void;
@@ -97,6 +113,7 @@ export function CodeCell({
   onSetUpRuntime?: (language: MissingRuntime) => void;
   onChangeCode: (code: string) => void;
   onChangeLanguage: (lang: CellLanguage) => void;
+  onChangePin?: (pin: PinMode | null) => void;
   onDelete: () => void;
 }) {
   const transport = useTransport();
@@ -108,6 +125,7 @@ export function CodeCell({
   const [stderrLines, setStderrLines] = useState<string[]>([]);
   const [resultText, setResultText] = useState<string | null>(null);
   const [table, setTable] = useState<TableResult | null>(null);
+  const [richOutputs, setRichOutputs] = useState<RichOutputEvent[]>([]);
   const [errorBlock, setErrorBlock] = useState<ComponentProps<typeof CellOutput>["error"]>(null);
   const [copied, setCopied] = useState(false);
   // The panel shows a run restored from the cache, not one made now.
@@ -121,6 +139,7 @@ export function CodeCell({
     setStderrLines([]);
     setResultText(null);
     setTable(null);
+    setRichOutputs([]);
     setErrorBlock(null);
     setStale(false);
   };
@@ -143,6 +162,11 @@ export function CodeCell({
     } else if (ev.type === "execute_result") {
       const plain = ev.data["text/plain"];
       setResultText(stripAnsi(typeof plain === "string" ? plain : JSON.stringify(ev.data)));
+    } else if (ev.type === "rich_output") {
+      setRichOutputs((prev) => [...prev, ev]);
+    } else if (ev.type === "display_data") {
+      const rich = richFromDisplayData(ev.data);
+      if (rich) setRichOutputs((prev) => [...prev, rich]);
     } else if (ev.type === "table") {
       setTable(ev);
     } else if (ev.type === "error") {
@@ -165,6 +189,7 @@ export function CodeCell({
     // Start from empty lines: a development double-run of this effect must not repeat them.
     setOutputLines([]);
     setStderrLines([]);
+    setRichOutputs([]);
     cached.events.forEach(applyEvent);
     setStale(cached.stale);
     setFromCache(true);
@@ -182,6 +207,7 @@ export function CodeCell({
     setStderrLines([]);
     setResultText(null);
     setTable(null);
+    setRichOutputs([]);
     setErrorBlock(null);
 
     const kernelName =
@@ -229,6 +255,19 @@ export function CodeCell({
     registerRun?.(cell.id, () => runRef.current());
     return () => registerRun?.(cell.id, null);
   }, [registerRun, cell.id]);
+
+  // A background cell's process is stopped before it stops being one, so unpinning never orphans it.
+  const handlePinChange = async (next: PinMode | null) => {
+    if (pin === "background" && next !== "background" && notebookPath) {
+      try {
+        await transport.stopBackgroundTask({ notebookPath, cellId: cell.id });
+      } catch {
+        toast.error("The background task could not be stopped, so the cell stays pinned.");
+        return;
+      }
+    }
+    onChangePin?.(next);
+  };
 
   const handleCodeChange = (next: string) => {
     onChangeCode(next);
@@ -294,6 +333,7 @@ export function CodeCell({
         <div className="p-4 flex flex-col gap-3">
           <header className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap">
+              {dragHandle}
               <DropdownMenu>
                 <DropdownMenuTrigger
                   className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium cursor-pointer hover:opacity-90 transition-opacity ${langMeta.pillClass}`}
@@ -335,6 +375,15 @@ export function CodeCell({
 
             </div>
 
+            <div className="flex items-center gap-2">
+            {onChangePin && (
+              <CellPinControl
+                pin={pin}
+                running={running}
+                allowBackground={cell.language !== "sql"}
+                onChange={(next) => void handlePinChange(next)}
+              />
+            )}
             <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-surface-inset border border-divider">
               {running ? (
                 <Button
@@ -391,6 +440,7 @@ export function CodeCell({
                 </>
               )}
             </div>
+            </div>
           </header>
 
           <CodeMirror
@@ -434,6 +484,8 @@ export function CodeCell({
                 stderr={stderrLines}
                 result={resultText}
                 table={table}
+                rich={richOutputs}
+                trusted={trusted}
                 error={errorBlock}
                 cached={fromCache}
                 stale={stale}

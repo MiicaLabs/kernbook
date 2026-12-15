@@ -31,7 +31,19 @@ pub enum Cell {
         language: String,
         source: String,
         execution_count: Option<usize>,
+        /// Set by the fence attribute `pinned` (Shortcut) or `pinned background` (Background).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<PinMode>,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PinMode {
+    /// Runs on the regular notebook kernel and keeps its session variables.
+    Shortcut,
+    /// Runs as an isolated OS process (servers, watchers, listeners).
+    Background,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -55,6 +67,13 @@ pub enum KernelStatus {
     Starting,
     Busy,
     Idle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RichEncoding {
+    Utf8,
+    Base64,
 }
 
 pub type MimeBundle = BTreeMap<String, serde_json::Value>;
@@ -83,6 +102,17 @@ pub enum ExecutionEvent {
         /// Rows the query produced, which can exceed `rows.len()` when `truncated`.
         total_rows: usize,
         truncated: bool,
+    },
+    /// A rich MIME output that the host validated and capped; absent from rows cached before this variant existed.
+    RichOutput {
+        mime: String,
+        /// UTF-8 text, or base64 when `encoding` is `base64`.
+        data: String,
+        encoding: RichEncoding,
+        truncated: bool,
+        /// Payload size before truncation; `None` when nothing was cut.
+        #[serde(default)]
+        original_bytes: Option<u64>,
     },
     Error {
         ename: String,

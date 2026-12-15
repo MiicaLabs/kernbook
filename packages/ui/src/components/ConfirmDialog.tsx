@@ -27,6 +27,7 @@ export function ConfirmDialog({
   destructive = true,
   icon,
   extra,
+  confirmTestId,
   onConfirm,
   onCancel,
 }: {
@@ -38,6 +39,7 @@ export function ConfirmDialog({
   destructive?: boolean;
   icon?: ReactNode;
   extra?: ReactNode;
+  confirmTestId?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -69,6 +71,7 @@ export function ConfirmDialog({
           </AlertDialogCancel>
           <AlertDialogAction
             onClick={onConfirm}
+            data-testid={confirmTestId}
             variant={destructive ? "default" : "outline"}
             className={`${PILL} ${
               destructive

@@ -4,11 +4,13 @@ use kernbook_core::{
     Cell, CrateDependency, DoctorCheck, ExecutionEvent, KernelDescriptor, NotebookDocument,
     SecretMeta, VariableInfo,
 };
+use kernbook_runtime::background::BackgroundTaskActor;
 use kernbook_runtime::pool::{AcquireRequest, KernelPool};
 use kernbook_runtime::session::Session;
 use kernbook_runtime::setup::SetupEvent;
 use kernbook_runtime::spawner::JupyterSpawner;
 use kernbook_runtime::sql::SqlEngine;
+use kernbook_runtime::workspace::{WorkspaceTreeWatcher, shared_echo_guard};
 use kernbook_storage::cache::{CachedOutput, REDACTED, RecentNotebook, redact, source_hash};
 use kernbook_storage::db::{DbWriter, Preferences};
 use kernbook_storage::secrets::{self, KernelSecret};
@@ -21,9 +23,11 @@ use tauri::{Emitter, Manager, State};
 use tokio::sync::Notify;
 use zeroize::Zeroizing;
 
+pub mod background;
 pub mod cache;
 pub mod runtime;
 pub mod window;
+pub mod workspace;
 
 /// Setting key: when Rust last ran, in Unix seconds. Decides whether an empty workspace warms a standby kernel.
 const RUST_LAST_USED_KEY: &str = "rust_last_used_at";
@@ -33,6 +37,8 @@ pub struct AppState {
     pub app: tauri::AppHandle,
     /// Watch on `workspace_dir`; replaced, so the previous one stops, whenever the folder changes.
     pub watcher: Mutex<Option<WorkspaceWatcher>>,
+    /// Recursive watch behind the folder tree; replaced together with `watcher`.
+    pub tree_watcher: Mutex<Option<WorkspaceTreeWatcher>>,
     /// Folder listed in the sidebar, canonical; follows the last notebook opened or saved. None until one is chosen.
     pub workspace_dir: Mutex<Option<PathBuf>>,
     /// The one running kernel. The async lock is held while a kernel starts so two cells cannot start it twice.
@@ -110,6 +116,20 @@ impl AppState {
             }
         })
         .map_err(|e| tracing::warn!("could not watch {}: {e}", dir.display()))
+        .ok();
+        let mut tree = self.tree_watcher.lock().unwrap_or_else(|e| e.into_inner());
+        *tree = None;
+        let app = self.app.clone();
+        *tree = WorkspaceTreeWatcher::start(
+            dir,
+            move || {
+                if let Err(e) = app.emit("workspace-tree-changed", ()) {
+                    tracing::warn!("could not report a tree change: {e}");
+                }
+            },
+            shared_echo_guard(),
+        )
+        .map_err(|e| tracing::warn!("could not watch the tree of {}: {e}", dir.display()))
         .ok();
     }
 
@@ -560,7 +580,34 @@ pub async fn stop_active_session(state: &AppState) {
 
 #[tauri::command]
 pub async fn cmd_run_doctor(app: tauri::AppHandle) -> Vec<DoctorCheck> {
-    kernbook_runtime::doctor::run_environment_checks(managed_kernels_dir(&app)).await
+    let mut checks =
+        kernbook_runtime::doctor::run_environment_checks(managed_kernels_dir(&app)).await;
+    // The Secret Service probe opens a D-Bus connection, which blocks.
+    match tauri::async_runtime::spawn_blocking(kernbook_runtime::linux::linux_checks).await {
+        Ok(linux) => checks.extend(linux),
+        Err(e) => tracing::warn!("the Linux checks did not finish: {e}"),
+    }
+    checks
+}
+
+/// Opens an `http(s)` URL in the system browser; any other scheme is refused.
+#[tauri::command]
+pub fn cmd_open_external_url(url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://"))
+        || url.contains(char::is_whitespace)
+    {
+        return Err("only http and https links can be opened".into());
+    }
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener)
+        .arg(&url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -636,6 +683,12 @@ pub async fn cmd_save_notebook(
     if !is_markdown(&file) {
         return Err("only .md notebooks can be saved for now".into());
     }
+    // Recorded before the write so the watcher drops the event this save causes.
+    if let (Some(parent), Some(name)) = (file.parent(), file.file_name()) {
+        let canonical_parent =
+            std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf());
+        shared_echo_guard().record(&canonical_parent.join(name));
+    }
     kernbook_storage::fs::write_atomic(&file, &serialize_markdown_notebook(&doc))
         .map_err(|e| e.to_string())?;
     if let Some(parent) = file.parent() {
@@ -664,7 +717,13 @@ pub async fn cmd_restore_session(
 
 /// The user closed the notebook: do not reopen it at the next launch.
 #[tauri::command]
-pub async fn cmd_forget_notebook(state: State<'_, AppState>) -> Result<(), String> {
+pub async fn cmd_forget_notebook(
+    state: State<'_, AppState>,
+    background: State<'_, BackgroundTaskActor>,
+) -> Result<(), String> {
+    if let Some(path) = state.db.get_setting("last_notebook_path").await? {
+        background.stop_notebook_tasks(&path).await;
+    }
     state.db.delete_setting("last_notebook_path").await
 }
 
@@ -1289,6 +1348,7 @@ fn is_broad_folder(dir: &Path, home: Option<&std::ffi::OsStr>) -> bool {
 #[tauri::command]
 pub async fn cmd_trust_workspace(
     state: State<'_, AppState>,
+    background: State<'_, BackgroundTaskActor>,
     trusted: bool,
     confirm_broad: Option<bool>,
 ) -> Result<bool, String> {
@@ -1310,7 +1370,9 @@ pub async fn cmd_trust_workspace(
         .await?;
     state.trusted.store(trusted, Ordering::Relaxed);
     state.pool.set_trusted(trusted).await;
+    background.set_trusted(trusted);
     if !trusted {
+        background.on_trust_revoked().await;
         // A kernel started while trusted may hold secrets: no process outlives the trust it got them under.
         state.sql.reset().await;
         stop_active_session(&state).await;
@@ -1350,13 +1412,14 @@ pub async fn cmd_starter_exists(state: State<'_, AppState>) -> Result<bool, Stri
 #[tauri::command]
 pub async fn cmd_create_starter_workspace(
     state: State<'_, AppState>,
+    background: State<'_, BackgroundTaskActor>,
     trust: bool,
 ) -> Result<OpenedNotebook, String> {
     let dir = starter_dir(&state).await?;
     let (file, existed) = ensure_starter(&dir).map_err(|e| e.to_string())?;
     let opened = cmd_load_notebook(state.clone(), file.to_string_lossy().into_owned()).await?;
     if trust && !existed {
-        cmd_trust_workspace(state, true, None).await?;
+        cmd_trust_workspace(state, background, true, None).await?;
     }
     Ok(opened)
 }
@@ -1536,6 +1599,7 @@ mod tests {
             language: "sql".into(),
             source: source.into(),
             execution_count: None,
+            pin: None,
         }
     }
 

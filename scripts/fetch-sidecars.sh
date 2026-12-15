@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fetches the bundled sidecars (uv, evcxr_jupyter) into apps/desktop/src-tauri/binaries as
 # <name>-<target triple>, the layout Tauri's `externalBin` expects.
-# Usage: scripts/fetch-sidecars.sh [aarch64-apple-darwin | x86_64-apple-darwin | universal-apple-darwin]
+# Usage: scripts/fetch-sidecars.sh [aarch64-apple-darwin | x86_64-apple-darwin | universal-apple-darwin | x86_64-unknown-linux-gnu]
 # Without an argument it fetches the host's triple.
 set -eu
 cd "$(dirname "$0")/.."
@@ -12,6 +12,9 @@ UV_SHA256_x86_64=75e3ab5a3697d6dcc63c1a164d22e1737b7f3d14f81ee0a139eae6727f95def
 EVCXR_VERSION=0.23.0
 # evcxr publishes a macOS build for Apple silicon only; the Intel one is compiled.
 EVCXR_SHA256_aarch64=be7d6661bbd4009d90a8eb2fc792cb87a5fd8495d07ecb0de54d678e1d529ba8
+
+UV_SHA256_linux_x86_64=0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab
+EVCXR_SHA256_linux_x86_64=71c629aeaa58275d1f835c722976ecf70534c41f093f4063a4a4fc81218a5f96
 
 out=apps/desktop/src-tauri/binaries
 work=$(mktemp -d)
@@ -41,10 +44,22 @@ for_arch() { # <arch>: puts uv and evcxr_jupyter for that CPU in $out
   chmod +x "$out/uv-$triple" "$out/evcxr_jupyter-$triple"
 }
 
+for_linux_x86_64() { # uv and evcxr_jupyter both publish a Linux x86_64 build
+  triple=x86_64-unknown-linux-gnu
+  fetch "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-$triple.tar.gz" "$UV_SHA256_linux_x86_64" "$work/uv.tgz"
+  tar -xzf "$work/uv.tgz" -C "$work" "uv-$triple/uv"
+  cp "$work/uv-$triple/uv" "$out/uv-$triple"
+  fetch "https://github.com/evcxr/evcxr/releases/download/v$EVCXR_VERSION/evcxr_jupyter-v$EVCXR_VERSION-$triple.tar.gz" "$EVCXR_SHA256_linux_x86_64" "$work/evcxr.tgz"
+  tar -xzf "$work/evcxr.tgz" -C "$work"
+  cp "$work/evcxr_jupyter-v$EVCXR_VERSION-$triple/evcxr_jupyter" "$out/evcxr_jupyter-$triple"
+  chmod +x "$out/uv-$triple" "$out/evcxr_jupyter-$triple"
+}
+
 target=${1:-$(rustc -vV | sed -n 's/^host: //p')}
 case $target in
   aarch64-apple-darwin) for_arch aarch64 ;;
   x86_64-apple-darwin) for_arch x86_64 ;;
+  x86_64-unknown-linux-gnu) for_linux_x86_64 ;;
   universal-apple-darwin)
     for_arch aarch64
     for_arch x86_64

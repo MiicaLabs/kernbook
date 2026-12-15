@@ -64,14 +64,16 @@ kernbook does not have a paid Apple Developer certificate yet, so Gatekeeper blo
 
 On macOS 15 or later you can skip the command: try to open kernbook once, then click **Open Anyway** next to it in System Settings, Privacy & Security.
 
-### Linux (coming in v1.0)
+### Linux (x86_64, pending the first CI run)
 
-The `.deb` and `.AppImage` packages are not published yet. They will install like this:
+The `.deb` and `.AppImage` packages are built by the `ubuntu-latest` CI jobs. That CI has not run on this branch yet, so no Linux package is published and none has been tested on a real desktop. Once a release carries them, they install like this:
 
 ```sh
 sudo apt install ./kernbook_<version>_amd64.deb
 chmod +x kernbook_<version>_amd64.AppImage && ./kernbook_<version>_amd64.AppImage
 ```
+
+Secrets are stored in the Secret Service (GNOME Keyring or KWallet) and are never written to disk in plain text. Without one running, saving a secret fails and the Doctor view says so. Rust cells link faster with `mold` or `lld` installed; the Doctor view shows which linker was found.
 
 ## Develop
 

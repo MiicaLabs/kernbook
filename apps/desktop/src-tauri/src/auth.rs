@@ -1,6 +1,7 @@
 //! Local owner check before a secret is revealed: Touch ID, or the macOS session password
 //! when there is no sensor or the lid is closed.
 
+#[cfg(any(target_os = "macos", test))]
 const CANCELLED: &str = "Authentication cancelled";
 
 /// Maps a `LocalAuthentication` error code to the message shown to the user.
@@ -66,7 +67,14 @@ pub fn authenticate(reason: &str) -> Result<(), String> {
     rx.recv().unwrap_or_else(|_| Err(CANCELLED.into()))
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Linux has no owner prompt of its own to call: the Secret Service asks the user to unlock a locked
+/// collection when the value is read, so the reveal is still gated by the desktop session's keyring.
+#[cfg(target_os = "linux")]
+pub fn authenticate(_reason: &str) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn authenticate(_reason: &str) -> Result<(), String> {
     Err("Revealing secrets requires macOS authentication".into())
 }
@@ -74,6 +82,12 @@ pub fn authenticate(_reason: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_defers_the_owner_check_to_the_secret_service() {
+        assert_eq!(authenticate("reveal"), Ok(()));
+    }
 
     #[test]
     fn cancellation_codes_read_as_a_cancel_and_others_as_a_failure() {
@@ -133,9 +147,9 @@ mod tests {
         assert!(reveal_after(|| Ok(()), || Err::<String, _>("locked".into())).is_err());
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     #[test]
-    fn without_macos_there_is_no_way_to_authenticate() {
+    fn without_macos_or_linux_there_is_no_way_to_authenticate() {
         assert!(authenticate("x").is_err());
     }
 }

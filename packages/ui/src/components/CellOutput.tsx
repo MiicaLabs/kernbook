@@ -4,6 +4,7 @@ import { foldBacktrace } from "../lib/backtrace";
 import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../primitives/table";
+import { RichOutput, type RichOutputEvent } from "./outputs/RichOutput";
 import { VirtualizedOutput } from "./VirtualizedOutput";
 
 export interface TableResult {
@@ -78,6 +79,8 @@ export function CellOutput({
   stderr,
   result,
   table,
+  rich = [],
+  trusted = true,
   error,
   cached = false,
   stale = false,
@@ -91,6 +94,10 @@ export function CellOutput({
   stderr: string[];
   result: string | null;
   table: TableResult | null;
+  /** Rich MIME outputs; each one is sanitized when rendered. */
+  rich?: RichOutputEvent[];
+  /** Whether the workspace is trusted; cached HTML stays behind a click-to-preview banner when it is not. */
+  trusted?: boolean;
   error: {
     title: string;
     detail: string;
@@ -110,7 +117,7 @@ export function CellOutput({
   const interrupted = error?.interrupted === true;
   // Rust panic backtraces open on the cell's own frames; the rest is one click away.
   const folded = error?.detail ? foldBacktrace(error.detail) : null;
-  const empty = !running && !failed && !table && stdout.length === 0 && stderr.length === 0 && result === null;
+  const empty = !running && !failed && !table && rich.length === 0 && stdout.length === 0 && stderr.length === 0 && result === null;
 
   const copy = async () => {
     const text = table
@@ -233,6 +240,9 @@ export function CellOutput({
             </div>
           )}
           {table && <ResultTable table={table} durationMs={durationMs} />}
+          {rich.map((output, i) => (
+            <RichOutput key={i} output={output} trusted={trusted} />
+          ))}
         </div>
       )}
     </section>

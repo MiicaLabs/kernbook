@@ -31,6 +31,8 @@ import { ResizeHandle } from "./components/ResizeHandle";
 import { DraftNotice } from "./components/DraftNotice";
 import { RestrictedBanner } from "./components/RestrictedBanner";
 import { SidebarStart } from "./components/SidebarStart";
+import { moveItem } from "./components/cells/reorder";
+import { WorkspaceTreePanel } from "./components/sidebar/WorkspaceTreePanel";
 import { TransportProvider, useTransport } from "./context/transport-context";
 import { schedulePostPaintPrewarm } from "./lib/bootstrap";
 import {
@@ -58,6 +60,7 @@ import type {
   KernelDescriptor,
   NotebookDocument,
   OpenedNotebook,
+  PinMode,
   RecentWorkspace,
   RuntimeStatusSummary,
   VariableInfo,
@@ -573,6 +576,11 @@ function KernbookShell() {
     return cell.id;
   };
 
+  const handleReorder = (from: number, to: number) => updateCells((cells) => moveItem(cells, from, to));
+
+  const handleChangePin = (id: string, pin: PinMode | null) =>
+    updateCells((cells) => cells.map((c) => (c.kind === "code" && c.id === id ? { ...c, pin } : c)));
+
   const handleDeleteCell = (id: string) => updateCells((cells) => cells.filter((c) => c.id !== id));
 
   // Hands the notebook's crates to the host; a restart is needed once the kernel holds one that was removed.
@@ -906,20 +914,15 @@ function KernbookShell() {
                   {files.length === 0 && !doc && (
                     <p className="px-1 text-xs text-on-surface-muted">No notebooks in this folder.</p>
                   )}
-                  {files.map((file) => {
-                    const open = doc?.path === file.path;
-                    return (
-                      <NotebookRow
-                        key={file.path}
-                        name={file.name}
-                        active={open && view === "notebook"}
-                        open={open}
-                        unsaved={open && (dirty || !doc?.path)}
-                        onOpen={() => void openFile(file.path)}
-                        onClose={closeNotebook}
-                      />
-                    );
-                  })}
+                  {status?.workspace_dir && (
+                    // Remounted when the list of notebooks changes, so the app's own saves show up too.
+                    <WorkspaceTreePanel
+                      key={files.map((f) => f.path).join("|")}
+                      root={status.workspace_dir}
+                      selectedPath={doc?.path ?? null}
+                      onOpen={(path) => void openFile(path)}
+                    />
+                  )}
                 </nav>
               </div>
             )}
@@ -979,6 +982,8 @@ function KernbookShell() {
                 onUpdateCell={handleUpdateCell}
                 onInsertCell={handleInsertCell}
                 onDeleteCell={handleDeleteCell}
+                onReorder={handleReorder}
+                onChangePin={handleChangePin}
                 onFocusCell={setActiveCellId}
                 onRunEnd={(ok) => {
                   void refreshStatus();

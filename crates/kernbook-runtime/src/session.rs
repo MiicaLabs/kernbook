@@ -18,7 +18,7 @@ use zeromq::prelude::*;
 use zeromq::{DealerSocket, SubSocket, ZmqMessage};
 
 use crate::spawner::Pause;
-use crate::{Error, Result, evcxr::ConnectionInfo, variables};
+use crate::{Error, Result, evcxr::ConnectionInfo, rich_output, variables};
 
 const DELIMITER: &[u8] = b"<IDS|MSG>";
 const START_TIMEOUT: Duration = Duration::from_secs(30);
@@ -395,13 +395,21 @@ impl Session {
                         });
                     }
                 }
-                "execute_result" => on_event(ExecutionEvent::ExecuteResult {
-                    execution_count: c["execution_count"].as_u64().unwrap_or_default() as usize,
-                    data: serde_json::from_value(c["data"].clone()).unwrap_or_default(),
-                }),
-                "display_data" => on_event(ExecutionEvent::DisplayData {
-                    data: serde_json::from_value(c["data"].clone()).unwrap_or_default(),
-                }),
+                "execute_result" => {
+                    let data = serde_json::from_value(c["data"].clone()).unwrap_or_default();
+                    let data = rich_output::forward(data, &mut on_event);
+                    on_event(ExecutionEvent::ExecuteResult {
+                        execution_count: c["execution_count"].as_u64().unwrap_or_default() as usize,
+                        data,
+                    });
+                }
+                "display_data" => {
+                    let data = serde_json::from_value(c["data"].clone()).unwrap_or_default();
+                    let rest = rich_output::forward(data, &mut on_event);
+                    if !rest.is_empty() {
+                        on_event(ExecutionEvent::DisplayData { data: rest });
+                    }
+                }
                 "error" => {
                     let ename = c["ename"].as_str().unwrap_or_default();
                     let evalue = c["evalue"].as_str().unwrap_or_default();

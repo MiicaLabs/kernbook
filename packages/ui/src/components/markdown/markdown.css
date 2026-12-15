@@ -1,0 +1,51 @@
+/* Editor typography mirrors the static renderer so activating a note does not shift the layout. */
+.kb-prose {
+  max-width: 65ch;
+  min-height: 1.5rem;
+  outline: none;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--qs-on-surface-variant);
+}
+.kb-prose:focus-visible { outline: 2px solid var(--qs-primary); outline-offset: 4px; border-radius: 6px; }
+.kb-prose > * + * { margin-top: 0; }
+.kb-prose p { margin: 6px 0; }
+.kb-prose h1 { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.4px; color: var(--qs-on-surface); margin: 4px 0 8px; }
+.kb-prose h2 { font-size: 19px; line-height: 28px; font-weight: 600; letter-spacing: -0.2px; color: var(--qs-on-surface); margin: 12px 0 6px; }
+.kb-prose h3 { font-size: 16px; line-height: 24px; font-weight: 600; color: var(--qs-on-surface); margin: 8px 0 4px; }
+.kb-prose ul, .kb-prose ol { padding-left: 20px; margin: 6px 0; }
+.kb-prose ul { list-style: disc; }
+.kb-prose ol { list-style: decimal; }
+.kb-prose ul[data-type="taskList"] { list-style: none; padding-left: 0; }
+.kb-prose ul[data-type="taskList"] li { display: flex; gap: 8px; align-items: baseline; }
+.kb-prose ul[data-type="taskList"] li > label { flex: none; }
+.kb-prose ul[data-type="taskList"] li > div { flex: 1; }
+.kb-prose ul[data-type="taskList"] input { accent-color: var(--qs-primary); width: 14px; height: 14px; }
+.kb-prose blockquote { border-left: 2px solid var(--qs-outline); padding-left: 12px; margin: 8px 0; font-style: italic; }
+.kb-prose hr { border: 0; border-top: 1px solid var(--qs-divider); margin: 12px 0; }
+.kb-prose a { color: var(--qs-primary); text-decoration: underline; text-underline-offset: 2px; cursor: text; }
+.kb-prose code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; padding: 2px 4px; border-radius: 4px; background: var(--qs-surface-inset); color: var(--qs-on-surface); }
+.kb-prose pre { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; line-height: 1.625; margin: 8px 0; padding: 12px; border-radius: 10px; background: var(--qs-surface-inset); border: 1px solid var(--qs-divider); overflow-x: auto; }
+.kb-prose pre code { padding: 0; background: none; }
+.kb-prose table { border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+.kb-prose th { padding: 4px 12px; text-align: left; font-weight: 500; color: var(--qs-on-surface); border-bottom: 1px solid var(--qs-divider); }
+.kb-prose td { padding: 4px 12px; border-bottom: 1px solid var(--qs-divider); }
+.kb-prose .selectedCell { background: var(--qs-primary-container); }
+.kb-prose p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--qs-on-surface-muted);
+}
+.kb-prose div[data-callout] { margin: 8px 0; padding: 8px 12px; border-radius: 10px; border-left: 3px solid var(--qs-sky); background: var(--qs-sky-container); color: var(--qs-on-sky-container); }
+.kb-prose div[data-callout] p { color: inherit; }
+.kb-prose div[data-callout="TIP"] { border-left-color: var(--qs-emerald); background: var(--qs-emerald-container); color: var(--qs-on-emerald-container); }
+.kb-prose div[data-callout="WARNING"] { border-left-color: var(--qs-amber); background: var(--qs-amber-container); color: var(--qs-on-amber-container); }
+.kb-prose div[data-callout]::before { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; }
+.kb-prose div[data-callout="NOTE"]::before { content: "Note"; }
+.kb-prose div[data-callout="TIP"]::before { content: "Tip"; }
+.kb-prose div[data-callout="WARNING"]::before { content: "Warning"; }
+@media (prefers-reduced-motion: reduce) {
+  .kb-prose, .kb-prose * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}

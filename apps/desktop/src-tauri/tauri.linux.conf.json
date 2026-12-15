@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "kernbook",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 900,
+        "minHeight": 640
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "category": "DeveloperTool",
+    "shortDescription": "Local-first notebooks in Markdown",
+    "longDescription": "kernbook runs Rust and Python notebooks stored as plain Markdown files, with kernels, secrets and outputs kept on your machine.",
+    "linux": {
+      "deb": {
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "procps"],
+        "recommends": ["gnome-keyring", "build-essential"],
+        "section": "devel"
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
+  }
+}

@@ -35,26 +35,62 @@ pub fn validate_secret_name(name: &str) -> Result<(), String> {
     }
 }
 
+/// Prefix of the error text when no secret store can be reached, so callers can recognise it.
+pub const STORE_UNAVAILABLE_PREFIX: &str = "secret_service_unavailable";
+
+/// Why a secret operation failed.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SecretError {
+    /// No Secret Service provider (GNOME Keyring, KWallet) answers on the session bus. Nothing is
+    /// ever written anywhere else instead.
+    StoreUnavailable(String),
+    Other(String),
+}
+
+impl std::fmt::Display for SecretError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::StoreUnavailable(detail) => write!(
+                f,
+                "{STORE_UNAVAILABLE_PREFIX}: no secret store is reachable ({detail}). Start GNOME Keyring or KWallet in this session; secrets are never kept in plain text."
+            ),
+            Self::Other(detail) => f.write_str(detail),
+        }
+    }
+}
+
+/// On Linux a store that cannot be reached or opened means the Secret Service is absent. Elsewhere
+/// the OS keychain always exists, so the same errors stay plain failures.
+fn secret_error(err: keyring::Error, linux: bool) -> SecretError {
+    match err {
+        keyring::Error::PlatformFailure(e) | keyring::Error::NoStorageAccess(e) if linux => {
+            SecretError::StoreUnavailable(e.to_string())
+        }
+        other => SecretError::Other(other.to_string()),
+    }
+}
+
+fn describe(err: keyring::Error) -> String {
+    secret_error(err, cfg!(target_os = "linux")).to_string()
+}
+
 pub fn set_secret(scope: &str, key: &str, value: &str) -> Result<(), String> {
     let service = format!("{SERVICE_PREFIX}.{scope}");
-    let entry = Entry::new(&service, key).map_err(|e| e.to_string())?;
-    entry.set_password(value).map_err(|e| e.to_string())
+    let entry = Entry::new(&service, key).map_err(describe)?;
+    entry.set_password(value).map_err(describe)
 }
 
 pub fn delete_secret(scope: &str, key: &str) -> Result<(), String> {
     let service = format!("{SERVICE_PREFIX}.{scope}");
-    let entry = Entry::new(&service, key).map_err(|e| e.to_string())?;
-    entry.delete_credential().map_err(|e| e.to_string())
+    let entry = Entry::new(&service, key).map_err(describe)?;
+    entry.delete_credential().map_err(describe)
 }
 
 /// The value is wiped from memory when the result is dropped.
 pub fn get_secret_for_runtime(scope: &str, key: &str) -> Result<Zeroizing<String>, String> {
     let service = format!("{SERVICE_PREFIX}.{scope}");
-    let entry = Entry::new(&service, key).map_err(|e| e.to_string())?;
-    entry
-        .get_password()
-        .map(Zeroizing::new)
-        .map_err(|e| e.to_string())
+    let entry = Entry::new(&service, key).map_err(describe)?;
+    entry.get_password().map(Zeroizing::new).map_err(describe)
 }
 
 /// The non-sensitive index entry of a stored secret.
@@ -185,6 +221,23 @@ mod tests {
         for bad in ["", "bad name", "1ABC", "A-B", "A.B", "é"] {
             assert!(validate_secret_name(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_missing_secret_service_is_a_typed_error_on_linux_only() {
+        let down = || keyring::Error::PlatformFailure("no bus".into());
+        let linux = secret_error(down(), true);
+        assert!(matches!(linux, SecretError::StoreUnavailable(_)));
+        assert!(linux.to_string().starts_with(STORE_UNAVAILABLE_PREFIX));
+        assert!(matches!(
+            secret_error(keyring::Error::NoStorageAccess("locked".into()), true),
+            SecretError::StoreUnavailable(_)
+        ));
+        assert!(matches!(secret_error(down(), false), SecretError::Other(_)));
+        assert!(matches!(
+            secret_error(keyring::Error::NoEntry, true),
+            SecretError::Other(_)
+        ));
     }
 
     fn row(scope: &str, key: &str) -> SecretRow {
