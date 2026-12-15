@@ -5,17 +5,58 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
+# A newer push to a PR cancels its older run; runs on main always finish.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Decides which jobs a PR needs. Pushes to main and manual runs run everything.
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}
+      frontend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.frontend == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            rust:
+              - 'crates/**'
+              - 'apps/desktop/src-tauri/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.cargo/**'
+              - 'deny.toml'
+              - 'scripts/**'
+              - '.github/actions/**'
+              - '.github/workflows/ci.yml'
+            frontend:
+              - 'packages/ui/**'
+              - 'apps/desktop/src/**'
+              - 'apps/desktop/index.html'
+              - 'apps/desktop/package.json'
+              - 'apps/desktop/tsconfig.json'
+              - 'apps/desktop/vite.config.ts'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - '.github/workflows/ci.yml'
+
   frontend:
     name: Frontend (TypeScript & Vite Build)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,9 +81,16 @@ jobs:
       - name: Build desktop frontend bundle
         run: pnpm build:desktop
 
+  # The two Rust jobs link a prebuilt libduckdb (`--no-default-features` drops `bundled-duckdb`)
+  # instead of compiling DuckDB's C++ sources. Shipped bundles are built only by release.yml.
   rust-checks:
     name: Rust (fmt, clippy, test)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: macos-15
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4
 
@@ -67,33 +115,32 @@ jobs:
       - name: Fetch the bundled uv and evcxr_jupyter sidecars
         run: scripts/fetch-sidecars.sh
 
+      - uses: ./.github/actions/libduckdb
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 
       - name: Run Clippy
         # NOTE: Do NOT use --all-features because jupyter-zmq-client has mutually
         # exclusive async/crypto feature flags.
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
 
       - name: Run workspace unit tests
-        run: cargo test --workspace
+        run: cargo test --workspace --no-default-features
 
+  # Clippy rather than `cargo check`: it covers the Linux-only code with the same compile cost.
   linux-checks:
-    name: Linux (fmt, clippy, test, deb + AppImage bundle)
+    name: Linux (clippy, test)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     env:
-      # lld links the debug test binaries and the release bundle noticeably faster than GNU ld.
+      # lld links the debug test binaries noticeably faster than GNU ld.
       RUSTFLAGS: -C link-arg=-fuse-ld=lld
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install Tauri system dependencies
         run: |
@@ -110,14 +157,11 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
+          components: clippy
 
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
 
       - name: Fetch the bundled uv and evcxr_jupyter sidecars
         run: scripts/fetch-sidecars.sh x86_64-unknown-linux-gnu
@@ -125,33 +169,18 @@ jobs:
       - name: Ensure apps/desktop/dist placeholder exists for tauri-build
         run: mkdir -p apps/desktop/dist
 
-      - name: Check formatting
-        run: cargo fmt --all -- --check
+      - uses: ./.github/actions/libduckdb
 
       - name: Run Clippy
-        # NOTE: Do NOT use --all-features because jupyter-zmq-client has mutually
-        # exclusive async/crypto feature flags.
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
 
       - name: Run workspace unit tests
-        run: cargo test --workspace
-
-      - name: Build the .deb and .AppImage bundles (unsigned CI check)
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # linuxdeploy is itself an AppImage, and runners have no FUSE.
-          APPIMAGE_EXTRACT_AND_RUN: 1
-        with:
-          args: --bundles deb,appimage
-
-      - name: Check the bundles exist and the binary carries no WebDriver plugin
-        run: |
-          ls target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage
-          scripts/check-release-binary.sh target/release/kernbook-app
+        run: cargo test --workspace --no-default-features
 
   supply-chain:
     name: Supply Chain (cargo-deny)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -170,40 +199,3 @@ jobs:
 
       - name: Run the hygiene gates and the release dependency tree check
         run: scripts/check-hygiene.sh --tree
-
-  macos-bundle-check:
-    name: macOS Tauri v2 Bundle Verification
-    needs: [frontend, rust-checks]
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Fetch the bundled uv and evcxr_jupyter sidecars
-        run: scripts/fetch-sidecars.sh
-
-      - name: Build Tauri app (unsigned CI check)
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          args: --bundles app
-
-      - name: Check the release binary carries no WebDriver plugin
-        run: scripts/check-release-binary.sh

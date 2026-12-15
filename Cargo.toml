@@ -15,10 +15,10 @@ publish = false
 
 [workspace.dependencies]
 kernbook-core = { path = "crates/kernbook-core" }
-kernbook-runtime = { path = "crates/kernbook-runtime" }
+kernbook-runtime = { path = "crates/kernbook-runtime", default-features = false }
 kernbook-storage = { path = "crates/kernbook-storage" }
 
-duckdb = { version = "1.20001", features = ["bundled"] }
+duckdb = "1.20001"
 rusqlite = { version = "0.41", features = ["bundled"] }
 keyring = { version = "3", features = ["apple-native"] }
 serde = { version = "1", features = ["derive"] }

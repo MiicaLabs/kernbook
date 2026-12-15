@@ -6,8 +6,10 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-default = ["duckdb"]
+default = ["duckdb", "bundled-duckdb"]
 duckdb = ["dep:duckdb"]
+# Compiles DuckDB into the binary; without it the crate links a libduckdb found through DUCKDB_LIB_DIR.
+bundled-duckdb = ["duckdb", "duckdb/bundled"]
 
 [dependencies]
 duckdb = { workspace = true, optional = true }
