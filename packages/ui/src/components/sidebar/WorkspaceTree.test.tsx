@@ -81,21 +81,38 @@ describe("WorkspaceTree", () => {
     expect(document.activeElement?.getAttribute("data-path")).toBe("/w/docs");
   });
 
-  it("creates a notebook and a folder from the header", () => {
-    const { onCreate } = show();
-    fireEvent.click(screen.getByTestId("tree-create-notebook"));
+  it("opens the name input for a create request and creates in the root", () => {
+    const h = handlers();
+    const handled = vi.fn();
+    const view = (request: { kind: "notebook" | "folder"; id: number }) => (
+      <WorkspaceTree root={ROOT} tree={tree} selectedPath={null} createRequest={request} onCreateRequestHandled={handled} {...h} />
+    );
+    const { rerender } = render(view({ kind: "notebook", id: 1 }));
+    expect(handled).toHaveBeenCalledTimes(1);
     let input = screen.getByTestId("tree-new-notebook-input");
     fireEvent.change(input, { target: { value: "bad/name" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(onCreate).not.toHaveBeenCalled();
+    expect(h.onCreate).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: "idea" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(onCreate).toHaveBeenCalledWith(ROOT, "idea", "notebook");
-    fireEvent.click(screen.getByTestId("tree-create-folder"));
+    expect(h.onCreate).toHaveBeenCalledWith(ROOT, "idea", "notebook");
+    rerender(view({ kind: "folder", id: 2 }));
     input = screen.getByTestId("tree-new-folder-input");
     fireEvent.change(input, { target: { value: "sub" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(onCreate).toHaveBeenLastCalledWith(ROOT, "sub", "folder");
+    expect(h.onCreate).toHaveBeenLastCalledWith(ROOT, "sub", "folder");
+  });
+
+  it("creates inside the selected folder and has no icon buttons next to the Files header", () => {
+    const h = handlers();
+    workspaceTreeStore.set(ROOT, "/w/docs", true);
+    render(<WorkspaceTree root={ROOT} tree={tree} selectedPath="/w/docs/b.md" createRequest={{ kind: "notebook", id: 1 }} {...h} />);
+    const input = screen.getByTestId("tree-new-notebook-input");
+    fireEvent.change(input, { target: { value: "n" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(h.onCreate).toHaveBeenCalledWith("/w/docs", "n", "notebook");
+    expect(screen.queryByTestId("tree-create-notebook")).toBeNull();
+    expect(screen.queryByTestId("tree-create-folder")).toBeNull();
   });
 
   it("renames with F2 and cancels with Escape", () => {

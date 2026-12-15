@@ -1,4 +1,4 @@
-import { ChevronRight, FilePlus2, FileText, Folder, FolderOpen, FolderPlus, MoreHorizontal } from "lucide-react";
+import { ChevronRight, FileText, Folder, FolderOpen, MoreHorizontal } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { WorkspaceEntryKind, WorkspaceTreeNode } from "../../ports";
 import { Button } from "../../primitives/button";
@@ -29,6 +29,10 @@ export interface WorkspaceTreeProps {
   onRename: (path: string, newName: string, kind: "dir" | "file") => Done;
   onMove: (path: string, newParent: string) => Done;
   onDelete: (path: string) => Done;
+  /** Opens the inline name input for a new notebook or folder, inside the selected folder or at the root. */
+  createRequest?: { kind: WorkspaceEntryKind; id: number } | null;
+  /** Called once a `createRequest` has been taken, so a remount does not replay it. */
+  onCreateRequestHandled?: () => void;
 }
 
 interface Row {
@@ -98,7 +102,18 @@ function NameInput({
 }
 
 /** The collapsible folder and notebook tree of the open workspace. Controlled: the parent owns the data and performs the actions. */
-export function WorkspaceTree({ root, tree, selectedPath, onOpen, onCreate, onRename, onMove, onDelete }: WorkspaceTreeProps) {
+export function WorkspaceTree({
+  root,
+  tree,
+  selectedPath,
+  onOpen,
+  onCreate,
+  onRename,
+  onMove,
+  onDelete,
+  createRequest,
+  onCreateRequestHandled,
+}: WorkspaceTreeProps) {
   const expanded = useExpandedPaths(root);
   const open = useMemo(() => new Set(expanded), [expanded]);
   const rows = useMemo(() => flatten(tree, open, root), [tree, open, root]);
@@ -129,6 +144,14 @@ export function WorkspaceTree({ root, tree, selectedPath, onOpen, onCreate, onRe
     setRenaming(null);
     setCreating({ parent: target, kind });
   };
+
+  // A request from outside the tree (the sidebar's New notebook) opens the same inline input as the context menu.
+  useEffect(() => {
+    if (!createRequest) return;
+    startCreate(createRequest.kind);
+    onCreateRequestHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new request should start a create
+  }, [createRequest]);
 
   const toggle = (path: string) => workspaceTreeStore.toggle(root, path);
 
@@ -216,28 +239,11 @@ export function WorkspaceTree({ root, tree, selectedPath, onOpen, onCreate, onRe
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-tree-panel">
-      <div className="flex items-center justify-between px-3 pt-2 pb-1">
-        <h2 className="text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">Files</h2>
-        <div className="flex gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="New notebook"
-            data-testid="tree-create-notebook"
-            onClick={() => startCreate("notebook")}
-          >
-            <FilePlus2 className="size-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="New folder"
-            data-testid="tree-create-folder"
-            onClick={() => startCreate("folder")}
-          >
-            <FolderPlus className="size-3.5" />
-          </Button>
-        </div>
+      <div className="px-3 pt-3 pb-1.5" title={root}>
+        <h2 className="truncate text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
+          <span className="sr-only">Files: </span>
+          {root.split("/").filter(Boolean).pop() ?? "Files"}
+        </h2>
       </div>
 
       <div
