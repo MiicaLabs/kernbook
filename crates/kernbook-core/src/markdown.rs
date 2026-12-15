@@ -1,4 +1,4 @@
-use crate::{Cell, CrateDependency, NotebookDocument};
+use crate::{Cell, CrateDependency, NotebookDocument, PinMode};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -47,6 +47,7 @@ pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> Notebook
     let mut md_buf = String::new();
     let mut in_code = false;
     let mut code_lang = String::new();
+    let mut code_pin = None;
     let mut code_buf = String::new();
 
     for line in body.lines() {
@@ -60,11 +61,9 @@ pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> Notebook
                     md_buf.clear();
                 }
                 in_code = true;
-                code_lang = fence_info
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or(&default_kernel)
-                    .to_string();
+                let mut words = fence_info.split_whitespace();
+                code_lang = words.next().unwrap_or(&default_kernel).to_string();
+                code_pin = parse_pin(words);
                 code_buf.clear();
             } else {
                 md_buf.push_str(line);
@@ -80,6 +79,7 @@ pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> Notebook
                 },
                 source: code_buf.trim_end_matches('\n').to_string(),
                 execution_count: None,
+                pin: code_pin,
             });
             in_code = false;
             code_buf.clear();
@@ -102,6 +102,18 @@ pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> Notebook
         crates,
         cells,
     }
+}
+
+/// Reads the fence attributes after the language: `pinned` (Shortcut) or `pinned background` (Background).
+fn parse_pin<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<PinMode> {
+    if words.next() != Some("pinned") {
+        return None;
+    }
+    Some(if words.next() == Some("background") {
+        PinMode::Background
+    } else {
+        PinMode::Shortcut
+    })
 }
 
 /// Serializes a `NotebookDocument` back to clean, Git-friendly Markdown (no outputs embedded).
@@ -136,10 +148,18 @@ pub fn serialize_markdown_notebook(doc: &NotebookDocument) -> String {
                 out.push('\n');
             }
             Cell::Code {
-                language, source, ..
+                language,
+                source,
+                pin,
+                ..
             } => {
                 out.push_str("```");
                 out.push_str(language);
+                match pin {
+                    Some(PinMode::Shortcut) => out.push_str(" pinned"),
+                    Some(PinMode::Background) => out.push_str(" pinned background"),
+                    None => {}
+                }
                 out.push('\n');
                 out.push_str(source);
                 out.push_str("\n```\n");
@@ -192,5 +212,83 @@ mod tests {
         let out = serialize_markdown_notebook(&doc);
         assert!(!out.contains("kernbook:"), "{out}");
         assert_eq!(parse_markdown_notebook("a.md", &out).cells.len(), 2);
+    }
+
+    fn pins(doc: &NotebookDocument) -> Vec<Option<PinMode>> {
+        doc.cells
+            .iter()
+            .filter_map(|c| match c {
+                Cell::Code { pin, .. } => Some(*pin),
+                Cell::Markdown { .. } => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn pin_attributes_round_trip_and_legacy_fences_stay_unpinned() {
+        let src = "```rust\n1\n```\n\n```rust pinned\n2\n```\n\n```python pinned background\n3\n```\n\n```sql\n4\n```\n";
+        let doc = parse_markdown_notebook("a.md", src);
+        assert_eq!(
+            pins(&doc),
+            [
+                None,
+                Some(PinMode::Shortcut),
+                Some(PinMode::Background),
+                None
+            ]
+        );
+        let out = serialize_markdown_notebook(&doc);
+        assert!(out.contains("```rust pinned\n2"), "{out}");
+        assert!(out.contains("```python pinned background\n3"), "{out}");
+        assert!(out.contains("```rust\n1"), "{out}");
+        assert_eq!(pins(&parse_markdown_notebook("a.md", &out)), pins(&doc));
+    }
+
+    #[test]
+    fn serialization_is_stable_and_reordering_is_lossless() {
+        let src = "---\nkernelspec:\n  name: rust\n---\n\n# Intro\n\n```rust pinned\nlet x = 1;\n```\n\nNotes\n\n```python pinned background\nprint(1)\n```\n";
+        let doc = parse_markdown_notebook("a.md", src);
+        let once = serialize_markdown_notebook(&doc);
+        assert_eq!(
+            once, src,
+            "an already-normalised notebook is byte-identical"
+        );
+
+        let mut moved = doc;
+        let cell = moved.cells.remove(3);
+        moved.cells.insert(0, cell);
+        let out = serialize_markdown_notebook(&moved);
+        let expected = "---\nkernelspec:\n  name: rust\n---\n\n```python pinned background\nprint(1)\n```\n\n# Intro\n\n```rust pinned\nlet x = 1;\n```\n\nNotes\n";
+        assert_eq!(out, expected);
+        assert_eq!(
+            serialize_markdown_notebook(&parse_markdown_notebook("a.md", &out)),
+            out
+        );
+    }
+
+    #[test]
+    fn gfm_blocks_are_preserved_verbatim() {
+        let note = "# Title\n\n- [ ] todo\n- [x] done\n\n> quote\n\n> [!NOTE]\n> callout\n\n---\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n**bold** _it_ `code` ~~gone~~ [l](https://x.y)";
+        let src =
+            format!("---\nkernelspec:\n  name: rust\n---\n\n{note}\n\n```rust\nlet x = 1;\n```\n");
+        let doc = parse_markdown_notebook("a.md", &src);
+        let Some(Cell::Markdown { source, .. }) = doc.cells.first() else {
+            panic!("first cell is markdown");
+        };
+        assert_eq!(source, note);
+        assert_eq!(serialize_markdown_notebook(&doc), src);
+    }
+
+    #[test]
+    fn volatile_state_is_never_written() {
+        let mut doc = parse_markdown_notebook("a.md", "```rust pinned background\nrun();\n```\n");
+        if let Some(Cell::Code {
+            execution_count, ..
+        }) = doc.cells.first_mut()
+        {
+            *execution_count = Some(7);
+        }
+        let out = serialize_markdown_notebook(&doc);
+        assert_eq!(out.matches('7').count(), 0, "{out}");
     }
 }
