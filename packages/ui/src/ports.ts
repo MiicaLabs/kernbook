@@ -35,6 +35,9 @@ export type CellStreamEvent = ExecutionEvent;
 /** A language whose kernel is missing from the machine and that kernbook can set up. */
 export type MissingRuntime = "python" | "rust";
 
+/** The language of a cell that can run as a background task; `ts` and `js` share the Deno runtime. */
+export type BackgroundLanguage = "rust" | "python" | "ts" | "js" | "go";
+
 /** What `executeCell` and `startKernel` reject with when no kernel of that language is installed. */
 export class RuntimeMissingError extends Error {
   language: MissingRuntime;
@@ -58,7 +61,7 @@ export interface DoctorCheck {
   badge: string;
   severity: "ok" | "warning" | "error";
   /** The language this check belongs to; Configure for a language runs only the steps of its checks. */
-  language?: "python" | "rust" | null;
+  language?: "python" | "rust" | "typescript" | "go" | null;
   /** Short name of the check to fix first (for example `rustc`); Configure waits for it. */
   requires?: string | null;
   remediation_cmd?: string | null;
@@ -118,7 +121,7 @@ export type BackgroundTaskEvent =
   | { type: "exited"; code: number | null };
 
 export interface BackgroundTaskInfo extends BackgroundTaskRef {
-  language: "rust" | "python";
+  language: BackgroundLanguage;
   state: BackgroundTaskState;
 }
 
@@ -347,7 +350,7 @@ export interface KernbookTransport {
   // Background tasks (pinned cells in Background mode; Shortcut cells run through `executeCell`)
   startBackgroundTask(
     ref: BackgroundTaskRef,
-    language: "rust" | "python",
+    language: BackgroundLanguage,
     code: string,
     crates: CrateDependency[],
     onEvent: (event: BackgroundTaskEvent) => void,
@@ -357,7 +360,7 @@ export interface KernbookTransport {
   /** Stops, waits for the port to free, then starts again with `code`. */
   restartBackgroundTask(
     ref: BackgroundTaskRef,
-    language: "rust" | "python",
+    language: BackgroundLanguage,
     code: string,
     crates: CrateDependency[],
     onEvent: (event: BackgroundTaskEvent) => void,
