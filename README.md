@@ -68,7 +68,7 @@ On macOS 15 or later you can skip the command: try to open kernbook once, then c
 
 ### Linux (x86_64)
 
-The `.deb` and `.AppImage` packages are built by the `ubuntu-latest` CI job, which went green on pull requests #47 and #48. No Linux package is attached to a release yet, and nobody has run the app interactively on a real Linux desktop, so WebKitGTK behaviour (rendering, focus, system dialogs) is untested. Once a release carries the packages, they install like this:
+GitHub Actions (`ubuntu-latest`) checks that the Linux build compiles, that the tests pass and that the `.deb` and `.AppImage` packages bundle. Interactive checks of WebKitGTK (rendering, focus, system dialogs) and of the D-Bus Secret Service on a real Linux desktop are still manual and have not been done. No Linux package is attached to a release yet. Once one is, the packages install like this:
 
 ```sh
 sudo apt install ./kernbook_<version>_amd64.deb
