@@ -116,6 +116,7 @@ pub fn run() {
             commands::workspace::cmd_list_workspace_tree,
             commands::workspace::cmd_create_workspace_entry,
             commands::workspace::cmd_rename_workspace_entry,
+            commands::workspace::cmd_rename_notebook,
             commands::workspace::cmd_move_workspace_entry,
             commands::workspace::cmd_delete_workspace_entry,
             commands::background::cmd_start_background_task,

@@ -206,6 +206,7 @@ export const mockTransport: KernbookTransport = {
     { kind: "file", name: "http-latency.md", path: MOCK_DOC.path, file_kind: "md" },
   ],
   createWorkspaceEntry: async (parent, name) => `${parent}/${name}`,
+  renameNotebook: async (oldPath) => oldPath,
   renameWorkspaceEntry: async (path) => path,
   moveWorkspaceEntry: async (path) => path,
   deleteWorkspaceEntry: async () => {},

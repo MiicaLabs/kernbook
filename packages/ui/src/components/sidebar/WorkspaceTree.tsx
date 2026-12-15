@@ -26,7 +26,7 @@ export interface WorkspaceTreeProps {
   selectedPath: string | null;
   onOpen: (path: string) => void;
   onCreate: (parent: string, name: string, kind: WorkspaceEntryKind) => Done;
-  onRename: (path: string, newName: string) => Done;
+  onRename: (path: string, newName: string, kind: "dir" | "file") => Done;
   onMove: (path: string, newParent: string) => Done;
   onDelete: (path: string) => Done;
 }
@@ -303,6 +303,11 @@ export function WorkspaceTree({ root, tree, selectedPath, onOpen, onCreate, onRe
                     drop(isDir ? node.path : parent);
                   }}
                   onFocus={() => setActive(node.path)}
+                  onContextMenu={(e) => {
+                    // The app's own menu replaces the WebView's, which offers Reload and Inspect.
+                    e.preventDefault();
+                    e.currentTarget.parentElement?.querySelector<HTMLElement>("[data-menu-trigger]")?.click();
+                  }}
                   onClick={() => {
                     setActive(node.path);
                     if (isDir) toggle(node.path);
@@ -316,11 +321,11 @@ export function WorkspaceTree({ root, tree, selectedPath, onOpen, onCreate, onRe
                     <NameInput
                       initial={node.name}
                       label={`Rename ${node.name}`}
-                      testId="tree-rename-input"
+                      testId={isDir ? "tree-rename-input" : "notebook-rename-input"}
                       onCancel={() => setRenaming(null)}
                       onCommit={(name) => {
                         setRenaming(null);
-                        if (name !== node.name) void onRename(node.path, name);
+                        if (name !== node.name) void onRename(node.path, name, node.kind);
                       }}
                     />
                   ) : (
@@ -367,7 +372,7 @@ export function WorkspaceTree({ root, tree, selectedPath, onOpen, onCreate, onRe
                       </>
                     )}
                     <DropdownMenuItem
-                      data-testid="tree-menu-rename"
+                      data-testid={isDir ? "tree-menu-rename" : "notebook-rename-trigger"}
                       onClick={() => {
                         setCreating(null);
                         setRenaming(node.path);

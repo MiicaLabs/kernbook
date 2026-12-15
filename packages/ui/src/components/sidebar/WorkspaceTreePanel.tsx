@@ -58,7 +58,16 @@ export function WorkspaceTreePanel({
             if (kind === "notebook") onOpen(path);
           })
         }
-        onRename={(path, newName) => attempt(async () => relocate(path, await transport.renameWorkspaceEntry(path, newName)))}
+        onRename={(path, newName, kind) =>
+          attempt(async () =>
+            relocate(
+              path,
+              await (kind === "file"
+                ? transport.renameNotebook(path, newName)
+                : transport.renameWorkspaceEntry(path, newName)),
+            ),
+          )
+        }
         onMove={(path, newParent) => attempt(async () => relocate(path, await transport.moveWorkspaceEntry(path, newParent)))}
         onDelete={(path) =>
           attempt(async () => {
