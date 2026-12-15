@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./primitives/dropdown-menu";
+import {
+  ChevronDown,
   Cpu,
   FilePlus2,
   FileText,
   FileX,
-  FileUp,
   FolderOpen,
   KeyRound,
   LogOut,
@@ -433,6 +440,15 @@ function KernbookShell() {
       setRoute("notebook");
     });
 
+  // With a folder open a new notebook is a file of that folder, named in the tree; without one it is a draft.
+  const [treeRequest, setTreeRequest] = useState<{ kind: "notebook" | "folder"; id: number } | null>(null);
+  const askTree = (kind: "notebook" | "folder") => {
+    setLeftOpen(true);
+    setTreeRequest({ kind, id: Date.now() });
+  };
+  const folderOpen = !!status?.workspace_dir;
+  const newNotebookHere = () => (folderOpen ? askTree("notebook") : newNotebook());
+
   const closeNotebook = () =>
     discardable(() => {
       void transport.closeNotebook().catch(() => {});
@@ -509,7 +525,7 @@ function KernbookShell() {
     theme: toggleDark,
     save: () => void save(),
     saveAs: () => void save(true),
-    newNotebook,
+    newNotebook: newNotebookHere,
     openNotebook: openDialog,
     interrupt,
   };
@@ -876,37 +892,72 @@ function KernbookShell() {
             )}
             {!emptyShell && (
               <div className="p-3 flex flex-col gap-4 min-h-0 overflow-y-auto">
-                <div className="flex items-center justify-between gap-2 px-1">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    data-testid="sidebar-new-notebook"
-                    onClick={() => void newNotebook()}
-                    aria-label={`New notebook (${shortcutLabel("newNotebook")})`}
-                    title={`New notebook (${shortcutLabel("newNotebook")}) in ${workspaceName}`}
-                    className="h-7 min-w-0 gap-1.5 rounded-[6px] border-divider px-2 text-[12px] text-on-surface"
-                  >
-                    <FilePlus2 aria-hidden className="size-3.5 shrink-0" />
-                    <span className="truncate">New notebook</span>
-                  </Button>
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    {[
-                      { id: "sidebar-open-notebook", label: `Open notebook (${shortcutLabel("openNotebook")})`, icon: FileUp, onClick: openDialog },
-                      { id: "sidebar-open-folder", label: "Open folder", icon: FolderOpen, onClick: openFolder },
-                    ].map(({ id, label, icon: Icon, onClick }) => (
-                      <Button
-                        key={label}
-                        data-testid={id}
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={() => void onClick()}
-                        aria-label={label}
-                        title={label}
-                        className="rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-testid="sidebar-new-notebook"
+                      onClick={() => void newNotebookHere()}
+                      aria-label={`New notebook (${shortcutLabel("newNotebook")})`}
+                      title={`New notebook (${shortcutLabel("newNotebook")}) in ${workspaceName}`}
+                      className={`h-8 min-w-0 flex-1 justify-start gap-1.5 rounded-[6px] border-divider px-2.5 text-[12px] text-on-surface ${folderOpen ? "rounded-r-none" : ""}`}
+                    >
+                      <FilePlus2 aria-hidden className="size-3.5 shrink-0" />
+                      <span className="truncate">New notebook</span>
+                    </Button>
+                    {folderOpen && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            data-testid="sidebar-new-menu"
+                            aria-label="More ways to create"
+                            className="h-8 w-7 rounded-[6px] rounded-l-none border-l-0 border-divider px-0 text-on-surface"
+                          />
+                        }
                       >
-                        <Icon className="w-3.5 h-3.5" />
-                      </Button>
-                    ))}
+                        <ChevronDown aria-hidden className="size-3.5" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem data-testid="sidebar-menu-new-notebook" onClick={() => askTree("notebook")}>
+                          New notebook in folder
+                        </DropdownMenuItem>
+                        <DropdownMenuItem data-testid="sidebar-menu-new-folder" onClick={() => askTree("folder")}>
+                          New folder…
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem data-testid="sidebar-menu-new-scratch" onClick={() => void newNotebook()}>
+                          New scratch notebook
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <Button
+                      data-testid="sidebar-open-folder"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void openFolder()}
+                      className="h-8 min-w-0 gap-1.5 rounded-[6px] border-divider px-2 text-[12px] text-on-surface"
+                    >
+                      <FolderOpen aria-hidden className="size-3.5 shrink-0" />
+                      <span className="truncate">Open folder</span>
+                    </Button>
+                    <Button
+                      data-testid="sidebar-open-notebook"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void openDialog()}
+                      title={`Open notebook (${shortcutLabel("openNotebook")})`}
+                      className="h-8 min-w-0 gap-1.5 rounded-[6px] border-divider px-2 text-[12px] text-on-surface"
+                    >
+                      <FileText aria-hidden className="size-3.5 shrink-0" />
+                      <span className="truncate">Open file</span>
+                    </Button>
                   </div>
                 </div>
 
@@ -932,6 +983,8 @@ function KernbookShell() {
                       root={status.workspace_dir}
                       selectedPath={doc?.path ?? null}
                       onOpen={(path) => void openFile(path)}
+                      createRequest={treeRequest}
+                      onCreateRequestHandled={() => setTreeRequest(null)}
                       onPathChanged={(from, to) => {
                         // The open notebook follows its file; its cells and unsaved edits are untouched.
                         setDoc((d) =>
@@ -1070,7 +1123,7 @@ function KernbookShell() {
               onOpenWorkspace={(path) => void openWorkspace(path)}
               onRemoveWorkspace={(path) => void removeRecentWorkspace(path)}
               onOpenFolder={() => void openFolder()}
-              onNewNotebook={newNotebook}
+              onNewNotebook={newNotebookHere}
               onOpenNotebook={() => void openDialog()}
               onOpenStarter={openStarter}
               starterExists={starterExists}
@@ -1203,7 +1256,7 @@ function KernbookShell() {
         onNavigate={setRoute}
         files={files}
         onOpenFile={openFile}
-        onNewNotebook={newNotebook}
+        onNewNotebook={newNotebookHere}
         onSave={() => (doc ? void save() : toast.info("Open a notebook first"))}
         onSaveAs={() => (doc ? void save(true) : toast.info("Open a notebook first"))}
         onToggleTheme={toggleDark}

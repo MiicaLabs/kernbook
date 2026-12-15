@@ -15,12 +15,16 @@ export function WorkspaceTreePanel({
   onOpen,
   onPathChanged,
   onDeleted,
+  createRequest,
+  onCreateRequestHandled,
 }: {
   root: string;
   selectedPath: string | null;
   onOpen: (path: string) => void;
   onPathChanged?: (from: string, to: string) => void;
   onDeleted?: (path: string) => void;
+  createRequest?: { kind: "notebook" | "folder"; id: number } | null;
+  onCreateRequestHandled?: () => void;
 }) {
   const transport = useTransport();
   const { tree, error, reload } = useWorkspaceTree();
@@ -52,6 +56,8 @@ export function WorkspaceTreePanel({
         tree={tree}
         selectedPath={selectedPath}
         onOpen={onOpen}
+        createRequest={createRequest}
+        onCreateRequestHandled={onCreateRequestHandled}
         onCreate={(parent, name, kind) =>
           attempt(async () => {
             const path = await transport.createWorkspaceEntry(parent, name, kind);

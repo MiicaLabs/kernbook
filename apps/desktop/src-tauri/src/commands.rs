@@ -805,9 +805,9 @@ pub async fn cmd_set_onboarding_completed(state: State<'_, AppState>) -> Result<
 
 const DEFAULT_FOLDER_KEY: &str = "default_folder";
 
-/// The folder new notebooks are saved into: the user's choice, else `~/Documents/Kernbook`.
+/// The folder new notebooks are saved into: the user's choice while it still exists, else `~/Documents/Kernbook`.
 fn default_folder(stored: Option<String>, home: &std::ffi::OsStr) -> PathBuf {
-    stored.filter(|path| !path.is_empty()).map_or_else(
+    stored.filter(|path| Path::new(path).is_dir()).map_or_else(
         || PathBuf::from(home).join("Documents").join("Kernbook"),
         PathBuf::from,
     )
@@ -1466,9 +1466,14 @@ mod tests {
             default_folder(Some(String::new()), home),
             PathBuf::from("/Users/me/Documents/Kernbook")
         );
+        let existing = std::env::temp_dir();
         assert_eq!(
-            default_folder(Some("/work/notes".into()), home),
-            PathBuf::from("/work/notes")
+            default_folder(Some(existing.to_string_lossy().into_owned()), home),
+            existing
+        );
+        assert_eq!(
+            default_folder(Some("/gone/folder".into()), home),
+            PathBuf::from("/Users/me/Documents/Kernbook")
         );
     }
 
