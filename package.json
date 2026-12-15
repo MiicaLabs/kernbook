@@ -6,6 +6,6 @@
     "dev:desktop": "pnpm --filter @kernbook/desktop dev",
     "build:desktop": "pnpm --filter @kernbook/desktop build",
     "typecheck": "pnpm -r --if-present run typecheck",
-    "ui:add": "pnpm --filter @kernbook/ui dlx shadcn@latest add"
+    "ui:add": "pnpm -C packages/ui dlx shadcn@latest add"
   }
 }

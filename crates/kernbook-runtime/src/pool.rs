@@ -97,6 +97,9 @@ struct Warmed<K> {
     warmup_cell_ms: u64,
 }
 
+/// Empties the compile cache and returns the bytes freed; runs on a blocking thread.
+type PurgeJob = Box<dyn FnOnce() -> std::result::Result<u64, String> + Send>;
+
 enum Msg<K> {
     Prewarm {
         req: PrewarmRequest,
@@ -136,8 +139,9 @@ enum Msg<K> {
     Gc {
         reply: oneshot::Sender<Vec<Arc<K>>>,
     },
-    PreparePurge {
-        reply: oneshot::Sender<std::result::Result<Vec<Arc<K>>, String>>,
+    Purge {
+        job: PurgeJob,
+        reply: oneshot::Sender<std::result::Result<u64, String>>,
     },
     Shutdown {
         reply: oneshot::Sender<Vec<Arc<K>>>,
@@ -183,7 +187,7 @@ impl<S: KernelSpawner> Actor<S> {
             self.handle(msg).await;
         }
         // Every handle is gone: nothing can stop these kernels later.
-        let leftovers = self.take_everything();
+        let leftovers = self.take_everything().await;
         for kernel in leftovers {
             kernel.kill();
         }
@@ -232,7 +236,7 @@ impl<S: KernelSpawner> Actor<S> {
                     Vec::new()
                 } else {
                     self.last = Some(req.clone());
-                    self.evaluate(req)
+                    self.evaluate(req).await
                 };
                 self.done(reply, evicted);
             }
@@ -240,11 +244,14 @@ impl<S: KernelSpawner> Actor<S> {
                 let mut evicted = Vec::new();
                 self.enabled = enabled;
                 if !enabled {
-                    evicted.extend(self.clear_slot(Slot::Disabled(DisabledReason::Preference)));
+                    evicted.extend(
+                        self.clear_slot(Slot::Disabled(DisabledReason::Preference))
+                            .await,
+                    );
                 } else if matches!(self.slot, Slot::Disabled(DisabledReason::Preference)) {
                     self.slot = Slot::Cold;
                     if let (Some(last), false) = (self.last.clone(), self.closed) {
-                        evicted = self.evaluate(last);
+                        evicted = self.evaluate(last).await;
                     }
                 }
                 self.done(reply, evicted);
@@ -287,7 +294,7 @@ impl<S: KernelSpawner> Actor<S> {
                     Some(last) if !self.closed => {
                         last.trusted = trusted;
                         let last = last.clone();
-                        self.evaluate(last)
+                        self.evaluate(last).await
                     }
                     _ => Vec::new(),
                 };
@@ -300,14 +307,14 @@ impl<S: KernelSpawner> Actor<S> {
                     Slot::Warm { at_ms, .. } if now.saturating_sub(at_ms) >= WARM_TTL_MS
                 );
                 let evicted = if expired {
-                    self.clear_slot(Slot::Cold).into_iter().collect()
+                    self.clear_slot(Slot::Cold).await.into_iter().collect()
                 } else {
                     Vec::new()
                 };
                 self.done(reply, evicted);
             }
-            Msg::PreparePurge { reply } => {
-                let answer = self.prepare_purge();
+            Msg::Purge { job, reply } => {
+                let answer = self.purge(job).await;
                 self.done(reply, answer);
             }
             Msg::Shutdown { reply } => {
@@ -315,19 +322,21 @@ impl<S: KernelSpawner> Actor<S> {
                 for (_, waiter) in self.waiters.drain(..) {
                     let _ = waiter.send(Claim::Closed);
                 }
-                let everything = self.take_everything();
+                let everything = self.take_everything().await;
                 self.done(reply, everything);
             }
         }
     }
 
-    /// Replaces the slot with `next`. Returns the kernel a warm slot held; a warm-up in flight is cancelled and
-    /// whoever waited for it is told to start its own kernel.
-    fn clear_slot(&mut self, next: Slot<S::Kernel>) -> Option<Arc<S::Kernel>> {
+    /// Replaces the slot with `next`. Returns the kernel a warm slot held. A warm-up in flight is cancelled, and
+    /// waited for: dropping it kills the process group of the kernel it was starting. Whoever waited for it is
+    /// told to start its own kernel.
+    async fn clear_slot(&mut self, next: Slot<S::Kernel>) -> Option<Arc<S::Kernel>> {
         match std::mem::replace(&mut self.slot, next) {
             Slot::Warm { kernel, .. } => Some(kernel),
             Slot::Warming { task, .. } => {
                 task.abort();
+                let _ = task.await;
                 for (_, waiter) in self.waiters.drain(..) {
                     let _ = waiter.send(Claim::Spawn);
                 }
@@ -337,14 +346,14 @@ impl<S: KernelSpawner> Actor<S> {
         }
     }
 
-    fn take_everything(&mut self) -> Vec<Arc<S::Kernel>> {
-        let mut kernels: Vec<_> = self.clear_slot(Slot::Cold).into_iter().collect();
+    async fn take_everything(&mut self) -> Vec<Arc<S::Kernel>> {
+        let mut kernels: Vec<_> = self.clear_slot(Slot::Cold).await.into_iter().collect();
         kernels.extend(self.attached.drain(..).map(|a| a.kernel));
         kernels
     }
 
     /// Applies the prewarm rules to the slot; returns the warm kernel they make obsolete.
-    fn evaluate(&mut self, req: PrewarmRequest) -> Vec<Arc<S::Kernel>> {
+    async fn evaluate(&mut self, req: PrewarmRequest) -> Vec<Arc<S::Kernel>> {
         let disabled = if !self.enabled {
             Some(DisabledReason::Preference)
         } else if !req.trusted {
@@ -357,6 +366,7 @@ impl<S: KernelSpawner> Actor<S> {
         if let Some(reason) = disabled {
             return self
                 .clear_slot(Slot::Disabled(reason))
+                .await
                 .into_iter()
                 .collect();
         }
@@ -416,9 +426,9 @@ impl<S: KernelSpawner> Actor<S> {
     async fn warmed(&mut self, epoch: u64, outcome: Result<Warmed<S::Kernel>>) {
         let current = matches!(self.slot, Slot::Warming { epoch: e, .. } if e == epoch);
         match outcome {
-            // The slot was disabled or the pool closed meanwhile.
+            // The slot was disabled or the pool closed meanwhile: an idle neutral kernel nobody needs.
             Ok(warmed) if !current => {
-                tokio::spawn(async move { warmed.kernel.stop().await });
+                warmed.kernel.kill();
                 return;
             }
             Err(_) if !current => return,
@@ -494,25 +504,30 @@ impl<S: KernelSpawner> Actor<S> {
         });
     }
 
-    /// The cache can be purged unless a Rust cell is running or the slot is warming; a warm slot is taken
-    /// out so the caller stops it first.
-    fn prepare_purge(&mut self) -> std::result::Result<Vec<Arc<S::Kernel>>, String> {
+    /// Runs `job` (the purge of the compile cache) with the Rust kernels out of its way, as one step of the
+    /// actor: no kernel is handed out meanwhile, and every Rust kernel of a notebook is paused, so no cell
+    /// can start. Refused while a Rust cell is running or the slot is warming. An idle warm slot is stopped
+    /// first, so nothing keeps references to the purged entries. A kernel of a notebook, idle, is left
+    /// running: stopping it would lose the user's variables.
+    async fn purge(&mut self, job: PurgeJob) -> std::result::Result<u64, String> {
         if matches!(self.slot, Slot::Warming { .. }) {
             return Err("the Rust kernel is warming up: try again in a moment".into());
         }
-        if self
-            .attached
-            .iter()
-            .any(|a| a.language == RUST && a.kernel.is_busy())
-        {
-            return Err("a Rust cell is running: wait for it to finish or interrupt it".into());
+        let mut paused = Vec::new();
+        for attached in self.attached.iter().filter(|a| a.language == RUST) {
+            let Some(pause) = attached.kernel.try_pause() else {
+                return Err("a Rust cell is running: wait for it to finish or interrupt it".into());
+            };
+            paused.push(pause);
         }
-        let warm = matches!(self.slot, Slot::Warm { .. });
-        Ok(if warm {
-            self.clear_slot(Slot::Cold).into_iter().collect()
-        } else {
-            Vec::new()
-        })
+        if let Some(warm) = self.clear_slot(Slot::Cold).await {
+            warm.stop().await;
+        }
+        let freed = tokio::task::spawn_blocking(job)
+            .await
+            .map_err(|e| e.to_string())?;
+        drop(paused);
+        freed
     }
 }
 
@@ -714,16 +729,18 @@ impl<S: KernelSpawner> KernelPool<S> {
         }
     }
 
-    /// Gets the Rust kernels out of the way of a purge of the compile cache. Refused while a Rust cell is
-    /// running or the slot is warming; an idle warm slot is stopped, leaving the slot cold. A kernel already
-    /// handed to a notebook and idle is left alone.
-    pub async fn prepare_cache_purge(&self) -> std::result::Result<(), String> {
-        let evicted = self
-            .ask(|reply| Msg::PreparePurge { reply })
-            .await
-            .map_err(|e| e.to_string())??;
-        stop_all(evicted).await;
-        Ok(())
+    /// Runs `purge`, which empties EvCxR's compile cache, as one serialized step: nothing starts a cell or hands out a kernel while it runs.
+    /// Returns what `purge` returns, or why it was refused.
+    pub async fn purge_cache(
+        &self,
+        purge: impl FnOnce() -> std::result::Result<u64, String> + Send + 'static,
+    ) -> std::result::Result<u64, String> {
+        self.ask(|reply| Msg::Purge {
+            job: Box::new(purge),
+            reply,
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     /// Stops every kernel the pool owns, warm or handed out: each gets `grace` to exit, then the process group of

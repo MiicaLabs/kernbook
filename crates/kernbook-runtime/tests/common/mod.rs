@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use kernbook_runtime::clock::Clock;
 use kernbook_runtime::pool::{KernelPool, PoolStateDto, PrewarmRequest, WarmSlotState};
-use kernbook_runtime::spawner::{KernelSpawner, PooledKernel, SpawnRequest};
+use kernbook_runtime::spawner::{KernelSpawner, Pause, PooledKernel, SpawnRequest};
 use kernbook_runtime::{Error, Result};
 use tokio::sync::Semaphore;
 
@@ -36,7 +36,10 @@ pub struct KernelData {
     pub ran: Mutex<Vec<String>>,
     pub stopped: AtomicBool,
     pub killed: AtomicBool,
+    /// A cell is running.
     pub busy: AtomicBool,
+    /// The pool is holding off new cells.
+    pub paused: AtomicBool,
     pub hang_on_stop: bool,
     fail_cells: bool,
     cell_cost_ms: u64,
@@ -53,6 +56,14 @@ impl FakeKernel {
 
     pub fn killed(&self) -> bool {
         self.0.killed.load(SeqCst)
+    }
+
+    /// Starts a cell like a user would: waits while the pool holds cells off, then the kernel is busy.
+    pub async fn start_cell(&self) {
+        while self.0.paused.load(SeqCst) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        self.0.busy.store(true, SeqCst);
     }
 
     pub fn ran(&self) -> Vec<String> {
@@ -74,8 +85,12 @@ impl PooledKernel for FakeKernel {
         !self.stopped() && !self.killed()
     }
 
-    fn is_busy(&self) -> bool {
-        self.0.busy.load(SeqCst)
+    fn try_pause(&self) -> Option<Pause> {
+        if self.0.busy.load(SeqCst) {
+            return None;
+        }
+        self.0.paused.store(true, SeqCst);
+        Some(Pause::new(Unpause(self.0.clone())))
     }
 
     async fn stop(&self) {
@@ -90,6 +105,28 @@ impl PooledKernel for FakeKernel {
     }
 }
 
+struct Unpause(Arc<KernelData>);
+
+impl Drop for Unpause {
+    fn drop(&mut self) {
+        self.0.paused.store(false, SeqCst);
+    }
+}
+
+/// Counts a spawn that was dropped before it finished: the real spawner kills the kernel's process group then.
+struct InFlight<'a> {
+    cancelled: &'a AtomicU64,
+    done: bool,
+}
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        if !self.done {
+            self.cancelled.fetch_add(1, SeqCst);
+        }
+    }
+}
+
 /// Starts [`FakeKernel`]s. Clones share the same settings and the same list of kernels.
 #[derive(Clone)]
 pub struct FakeSpawner(pub Arc<SpawnerData>);
@@ -101,6 +138,8 @@ pub struct SpawnerData {
     pub fail_spawn: AtomicBool,
     pub fail_cells: AtomicBool,
     pub hang_on_stop: AtomicBool,
+    /// Spawns dropped before they finished.
+    pub cancelled: AtomicU64,
     /// Every spawn takes one permit; tests that need to hold a spawn open start with none.
     pub gate: Semaphore,
     pub kernels: Mutex<Vec<FakeKernel>>,
@@ -115,6 +154,7 @@ impl FakeSpawner {
             fail_spawn: AtomicBool::new(false),
             fail_cells: AtomicBool::new(false),
             hang_on_stop: AtomicBool::new(false),
+            cancelled: AtomicU64::new(0),
             gate: Semaphore::new(1 << 20),
             kernels: Mutex::new(Vec::new()),
         }))
@@ -140,6 +180,10 @@ impl KernelSpawner for FakeSpawner {
     type Kernel = FakeKernel;
 
     async fn spawn(&self, req: SpawnRequest) -> Result<FakeKernel> {
+        let mut flight = InFlight {
+            cancelled: &self.0.cancelled,
+            done: false,
+        };
         self.0.gate.acquire().await.unwrap().forget();
         if self.0.fail_spawn.load(SeqCst) {
             return Err(Error::Kernel("spawn failed".into()));
@@ -152,12 +196,14 @@ impl KernelSpawner for FakeSpawner {
             stopped: AtomicBool::new(false),
             killed: AtomicBool::new(false),
             busy: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
             hang_on_stop: self.0.hang_on_stop.load(SeqCst),
             fail_cells: self.0.fail_cells.load(SeqCst),
             cell_cost_ms: self.0.cell_cost_ms.load(SeqCst),
             clock: self.0.clock.clone(),
         }));
         self.0.kernels.lock().unwrap().push(kernel.clone());
+        flight.done = true;
         Ok(kernel)
     }
 }

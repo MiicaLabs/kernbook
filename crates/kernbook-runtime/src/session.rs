@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -16,6 +17,7 @@ use tokio::time::timeout;
 use zeromq::prelude::*;
 use zeromq::{DealerSocket, SubSocket, ZmqMessage};
 
+use crate::spawner::Pause;
 use crate::{Error, Result, evcxr::ConnectionInfo, variables};
 
 const DELIMITER: &[u8] = b"<IDS|MSG>";
@@ -123,7 +125,7 @@ pub struct Session {
     /// The kernel process has been waited for, so its id may be reused and must not be signalled.
     reaped: AtomicBool,
     child: Mutex<Child>,
-    io: Mutex<Io>,
+    io: Arc<Mutex<Io>>,
     control: Mutex<DealerSocket>,
 }
 
@@ -181,6 +183,8 @@ impl Session {
         connection_file: PathBuf,
         mut child: Child,
     ) -> Result<Self> {
+        // Armed until the kernel is up: a start that fails or is cancelled takes the whole process group down.
+        let mut group = KillGroupOnDrop(child.id());
         let id = uuid::Uuid::new_v4().to_string();
         let endpoint = |port: u16| format!("tcp://{}:{port}", conn.ip);
         let mut shell = DealerSocket::new();
@@ -206,10 +210,13 @@ impl Session {
                 r.map_err(|_| Error::Kernel(format!("kernel '{name}' did not start within 30 s")))??;
             }
             status = child.wait() => {
+                // The kernel is gone and waited for: its id must not be signalled.
+                group.0 = None;
                 return Err(Error::Kernel(format!("kernel '{name}' exited during startup ({})", status?)));
             }
         }
 
+        group.0 = None;
         Ok(Self {
             name: name.to_string(),
             key,
@@ -220,7 +227,7 @@ impl Session {
             pid: child.id(),
             reaped: AtomicBool::new(false),
             child: Mutex::new(child),
-            io: Mutex::new(Io { shell, iopub }),
+            io: Arc::new(Mutex::new(Io { shell, iopub })),
             control: Mutex::new(control),
         })
     }
@@ -239,6 +246,11 @@ impl Session {
     /// A cell is running: the execution lock is taken.
     pub fn is_busy(&self) -> bool {
         self.io.try_lock().is_err()
+    }
+
+    /// Holds off new cells for as long as the returned guard lives. `None` while a cell is running.
+    pub fn try_pause(&self) -> Option<Pause> {
+        self.io.clone().try_lock_owned().ok().map(Pause::new)
     }
 
     /// Runs `code` as the kernel's own housekeeping, outside its history and without reporting its output.
@@ -494,16 +506,31 @@ impl Session {
     /// kernel would leave a busy worker running on its own. Does nothing once the kernel has been waited for,
     /// as its id may belong to another process by then.
     pub fn kill_group(&self) {
-        let Some(pid) = self.pid.filter(|_| !self.reaped.load(Ordering::Relaxed)) else {
-            return;
-        };
-        let group = format!("-{pid}");
-        if let Err(e) = std::process::Command::new("kill")
-            .args(["-KILL", "--", &group])
-            .stderr(Stdio::null())
-            .status()
-        {
-            tracing::warn!("could not kill the kernel's process group: {e}");
+        if let Some(pid) = self.pid.filter(|_| !self.reaped.load(Ordering::Relaxed)) {
+            kill_process_group(pid);
+        }
+    }
+}
+
+/// SIGKILLs the process group `pid` leads.
+fn kill_process_group(pid: u32) {
+    if let Err(e) = std::process::Command::new("kill")
+        .args(["-KILL", "--", &format!("-{pid}")])
+        .stderr(Stdio::null())
+        .status()
+    {
+        tracing::warn!("could not kill the kernel's process group: {e}");
+    }
+}
+
+/// Kills the process group of a kernel that is still starting if the start fails or is dropped. It is
+/// declared after the `Child`, so it runs first, while the kernel has not been waited for yet.
+struct KillGroupOnDrop(Option<u32>);
+
+impl Drop for KillGroupOnDrop {
+    fn drop(&mut self) {
+        if let Some(pid) = self.0 {
+            kill_process_group(pid);
         }
     }
 }
@@ -722,6 +749,45 @@ mod tests {
         assert_eq!(python, ("KeyboardInterrupt".into(), String::new()));
         let compile = interrupted_error("Error", "cannot find value `x`");
         assert_eq!(compile, ("Error".into(), "cannot find value `x`".into()));
+    }
+
+    /// A start that is dropped before the kernel answers must not leave the kernel's children behind.
+    #[tokio::test]
+    async fn a_cancelled_start_kills_the_whole_process_group() {
+        let dir = tempfile::tempdir().unwrap();
+        let pidfile = dir.path().join("child.pid");
+        // A "kernel" that never answers, with a child of its own like EvCxR's worker.
+        let script = format!("sleep 300 & echo $! > '{}'; wait", pidfile.display());
+        let spec = json!({"argv": ["sh", "-c", script]});
+        let started = timeout(
+            Duration::from_millis(1500),
+            Session::start("fake", spec, &[]),
+        )
+        .await;
+        assert!(started.is_err(), "the fake kernel never answers");
+
+        let child: u32 = std::fs::read_to_string(&pidfile)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let alive = || {
+            std::process::Command::new("kill")
+                .args(["-0", &child.to_string()])
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+        };
+        for _ in 0..30 {
+            if !alive() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let _ = std::process::Command::new("kill")
+            .args(["-KILL", &child.to_string()])
+            .status();
+        panic!("the kernel's child survived a cancelled start");
     }
 
     /// Needs `evcxr_jupyter` registered as the `rust` kernelspec; run with `--ignored`.

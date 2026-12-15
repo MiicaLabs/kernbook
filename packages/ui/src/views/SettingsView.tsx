@@ -85,13 +85,21 @@ export function SettingsView({
             <ToggleGroup
               aria-label="Theme"
               data-testid="theme-select"
+              spacing={0.5}
               value={[theme]}
+              className="rounded-full border border-divider bg-surface-inset p-0.5"
               // Pressing the chosen mode again would leave the group empty.
               onValueChange={([next]) => next && themeStore.set(next as ThemeMode)}
             >
-              <ToggleGroupItem value="system">System</ToggleGroupItem>
-              <ToggleGroupItem value="light">Light</ToggleGroupItem>
-              <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
+              {(["system", "light", "dark"] as const).map((mode) => (
+                <ToggleGroupItem
+                  key={mode}
+                  value={mode}
+                  className="h-6 rounded-full px-3 text-[11px] text-on-surface-variant hover:bg-transparent hover:text-on-surface aria-pressed:bg-surface-card aria-pressed:font-semibold aria-pressed:text-on-surface aria-pressed:shadow-xs"
+                >
+                  {mode[0].toUpperCase() + mode.slice(1)}
+                </ToggleGroupItem>
+              ))}
             </ToggleGroup>
           </SettingRow>
 

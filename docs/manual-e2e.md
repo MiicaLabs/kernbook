@@ -343,18 +343,28 @@ Not covered here: quitting from the Dock menu, which bypasses the confirmation.
 
 ## EXIT — Quitting leaves no kernel process
 
-Setup: the bundled app (`cargo tauri build --bundles app`) or `cargo tauri dev`, a trusted scratch workspace with a Rust cell, and a terminal. Before each launch, run `pgrep -fl evcxr_jupyter` and note any process that already runs (a kernel from another tool is not kernbook's). Each scenario checks that no process outside that baseline remains within 5 seconds of quitting.
+All eight scenarios are automated by `scripts/e2e-exit.sh`. It launches the real app with a scratch `HOME` and workspace, presses `⌘Q` and the window's close button for real, and compares `pgrep -f evcxr_jupyter` with what ran before the launch. It needs the Accessibility permission for the terminal that runs it, and a binary that embeds the frontend:
 
-The WebDriver suite in `e2e/` destroys the window and checks the same thing, but it cannot press `⌘Q` or click the red button, so these scenarios stay manual.
+```bash
+pnpm build:desktop && cargo build -p kernbook-app --features tauri/custom-protocol
+scripts/e2e-exit.sh target/debug/kernbook-app            # all eight
+scripts/e2e-exit.sh target/debug/kernbook-app EXIT-4     # one
+```
+
+Run the steps below by hand only when the script cannot run (no Accessibility permission, a different layout). Setup for a manual run: the bundled app (`cargo tauri build --bundles app`) or `cargo tauri dev`, a trusted scratch workspace with a Rust cell, and a terminal. Before each launch, run `pgrep -fl evcxr_jupyter` and note any process that already runs (a kernel from another tool is not kernbook's). Each scenario checks that no process outside that baseline remains within 5 seconds of quitting.
+
+Not covered: a force quit (`kill -KILL`) or a crash skips the exit handler, so the kernels keep running until they are killed. A plain `kill -TERM` is covered by EXIT-7 and EXIT-8.
 
 | Id | Steps | Expected |
 |----|-------|----------|
-| EXIT-1 Cmd+Q after a run | Run `1 + 1` in a Rust cell, press `⌘Q`, confirm the quit prompt if one shows, then run `pgrep -fl evcxr_jupyter`. | No new `evcxr_jupyter` process. |
-| EXIT-2 Red button after a run | Launch again, run `1 + 1`, click the red traffic light and confirm the quit prompt, then run `pgrep -fl evcxr_jupyter`. | No new `evcxr_jupyter` process. |
-| EXIT-3 Pre-warmed kernel only | Launch with a notebook that has a Rust cell, run nothing, wait until Runtimes shows the pool badge as `Warm`, press `⌘Q`, then run `pgrep -fl evcxr_jupyter`. | No new process: the idle warm kernel is stopped too. |
-| EXIT-4 Cmd+Q during a busy cell | Run `loop {}` in a Rust cell. In the terminal, run `ps -o pid,ppid,pgid,command -p "$(pgrep -f evcxr_jupyter | paste -sd, -)"` and note the process group of the kernel (`evcxr_jupyter --control_file …`) and its worker (`evcxr_jupyter`, no arguments). Press `⌘Q` and confirm. Run `pgrep -fl evcxr_jupyter` and `pgrep -g <that group id>`. | Both commands print nothing. The worker is not left running with parent `1`. |
-| EXIT-5 Red button during a busy cell | Repeat EXIT-4, closing with the red traffic light instead of `⌘Q`. | Same as EXIT-4. |
-| EXIT-6 Quit while warming | Launch and press `⌘Q` within a second or two of the window appearing, while the pool badge still reads `Warming`. Run `pgrep -fl evcxr_jupyter`. | No new process. |
+| EXIT-1 Cmd+Q after a run (automated) | Run `1 + 1` in a Rust cell, press `⌘Q`, confirm the quit prompt if one shows, then run `pgrep -fl evcxr_jupyter`. | No new `evcxr_jupyter` process. |
+| EXIT-2 Red button after a run (automated) | Launch again, run `1 + 1`, click the red traffic light and confirm the quit prompt, then run `pgrep -fl evcxr_jupyter`. | No new `evcxr_jupyter` process. |
+| EXIT-3 Pre-warmed kernel only (automated) | Launch with a notebook that has a Rust cell, run nothing, wait until Runtimes shows the pool badge as `Warm`, press `⌘Q`, then run `pgrep -fl evcxr_jupyter`. | No new process: the idle warm kernel is stopped too. |
+| EXIT-4 Cmd+Q during a busy cell (automated) | Run `loop {}` in a Rust cell. In the terminal, run `ps -o pid,ppid,pgid,command -p "$(pgrep -f evcxr_jupyter | paste -sd, -)"` and note the process group of the kernel (`evcxr_jupyter --control_file …`) and its worker (`evcxr_jupyter`, no arguments). Press `⌘Q` and confirm. Run `pgrep -fl evcxr_jupyter` and `pgrep -g <that group id>`. | Both commands print nothing. The worker is not left running with parent `1`. |
+| EXIT-5 Red button during a busy cell (automated) | Repeat EXIT-4, closing with the red traffic light instead of `⌘Q`. | Same as EXIT-4. |
+| EXIT-6 Quit while warming (automated; the script retries until the quit lands before the Warm log line) | Launch and press `⌘Q` within a second or two of the window appearing, while the pool badge still reads `Warming`. Run `pgrep -fl evcxr_jupyter`. | No new process. |
+| EXIT-7 SIGTERM while warm (automated) | Wait until the pool badge reads `Warm`, then run `kill -TERM <kernbook pid>` and `pgrep -fl evcxr_jupyter`. | The app exits through the same shutdown as a quit and no new process remains. |
+| EXIT-8 SIGTERM during a busy cell (automated) | Run `loop {}`, then `kill -TERM <kernbook pid>` and check `pgrep -fl evcxr_jupyter` and `pgrep -g <kernel group id>`. | Both print nothing. |
 
 ---
 
