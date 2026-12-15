@@ -5,45 +5,52 @@
   </picture>
 </p>
 
-<p align="center"><strong>A native, local, polyglot notebook for plain Markdown.</strong></p>
+<p align="center"><strong>A native, local-first, polyglot engineering notebook for plain Markdown.</strong></p>
 
-**kernbook** is a native desktop app for notebooks stored as plain Markdown (`.md`). It talks to the open Jupyter protocol over ZeroMQ and to embedded engines, so any language with a Jupyter kernel can run in a cell.
+**kernbook** is a native desktop app for executable notebooks stored as plain Markdown (`.md`). It talks to the open Jupyter protocol over ZeroMQ and to embedded engines, keeping every notebook Git-friendly, local-first, and free of embedded generative AI.
 
-**kernbook runs Rust (EvCxR), Python (ipykernel), SQL (embedded DuckDB), TypeScript and JavaScript (Deno) and Go (gonb).** It targets macOS and builds for Linux. The roadmap adds any other Jupyter kernel (Julia, R…) and Windows.
+**kernbook runs Rust (EvCxR), Python (ipykernel), SQL (embedded DuckDB), TypeScript and JavaScript (Deno), and Go (gonb).** It runs on macOS and builds for Linux (`x86_64`).
 
-A notebook is a `.md` file: YAML frontmatter plus fenced code blocks. `.ipynb` is not supported yet.
+A notebook is a plain `.md` file: YAML frontmatter plus Markdown notes and fenced code blocks. Execution outputs, PIDs, ports, and secrets are never written into `.md` files.
+
+## Principles
+
+- **Plain, diff-friendly `.md` on disk:** Standard Markdown files that open cleanly in any editor or Git diff.
+- **Local-first & native:** Tauri v2 and Rust with zero cloud lock-in and zero telemetry.
+- **Zero embedded AI:** No LLM sidebars or prompt wrappers in the desktop app. A programmable CLI and local `stdio` MCP bridge are planned in `v1.2` so external tools can drive kernbook cleanly.
+- **Focused engineering scope:** Built for executable notes, prototyping, and runbooks—no knowledge-graph or wikilink bloat.
 
 ## Layout
 
 | Path | Role |
 |------|------|
-| `crates/kernbook-core` | Domain models and the `.md` codec. No I/O. |
-| `crates/kernbook-runtime` | Jupyter-over-ZeroMQ client (EvCxR, Python) and environment Doctor checks. |
-| `crates/kernbook-storage` | Atomic file writes, SQLite (WAL) writer, macOS Keychain secrets. |
-| `apps/desktop/src-tauri` | Thin Tauri shell: IPC commands, `Channel` streaming of cell output, window ACL. |
-| `packages/ui` | `@kernbook/ui`: shared React 19, Tailwind v4, CodeMirror 6 UI. No Tauri imports; the host injects a `KernbookTransport`. |
+| `crates/kernbook-core` | Domain models and the lossless `.md` codec. No I/O. |
+| `crates/kernbook-runtime` | Jupyter-over-ZeroMQ client (EvCxR, Python, Deno, Go `gonb`), embedded DuckDB SQL runner, isolated `BackgroundTaskActor` (`setpgid`), and environment Doctor checks. |
+| `crates/kernbook-storage` | Atomic file writes, SQLite (WAL) output cache & Workspace Trust store, macOS Keychain and Linux D-Bus Secret Service integration. |
+| `apps/desktop/src-tauri` | Thin Tauri v2 shell: IPC commands, `Channel` streaming of cell output, workspace path confinement, and window ACL. |
+| `packages/ui` | `@kernbook/ui`: shared React 19, Tailwind v4, CodeMirror 6, and Tiptap 3 UI. No Tauri imports; the host injects a `KernbookTransport`. |
 | `apps/desktop` | Vite app that wires `@kernbook/ui` to Tauri (`src/tauri-adapter.ts`). |
-| `assets/brand` | Visual identity "Les Feuillets Polyglottes": OS icons, marks, lockups, tray icons, DMG and NSIS installer art, web favicons and social previews. |
+| `assets/brand` | Visual identity "Les Feuillets Polyglottes": OS icons, marks, lockups, tray icons, DMG and installer art, web favicons, and social previews. |
 
-Secrets live in the Keychain, never in notebooks.
+Secrets live in the OS Keychain (macOS) or D-Bus Secret Service (Linux), never in notebooks.
 
 ## Requirements
 
-- macOS, or Linux x86_64 (Windows is on the roadmap)
-- Node 22+ and [pnpm](https://pnpm.io) (a single root workspace)
+- macOS 13+, or Linux `x86_64` (Windows is on the roadmap)
+- Node 22+ and [pnpm](https://pnpm.io) (single root workspace)
 - Rust (stable) and the [Tauri v2 prerequisites](https://tauri.app/start/prerequisites/)
-- Kernels, all optional:
-  - Rust: `evcxr_jupyter` (bundled with the app; it still needs a Rust toolchain)
-  - Python: `ipykernel` (installed in an app-managed environment by `uv`, also bundled)
-  - TypeScript and JavaScript: [Deno](https://deno.com) 1.37 or newer (`brew install deno`), which provides `deno jupyter`. TypeScript and JavaScript cells share one kernel.
-  - Go: `go`, plus the `gonb` kernel and the `goimports` and `gopls` tools it uses. The Doctor shows the install commands: `brew install go`, then `go install github.com/janpfeifer/gonb@latest`, `go install golang.org/x/tools/cmd/goimports@latest` and `go install golang.org/x/tools/gopls@latest`.
-  - Other Jupyter kernels (Julia, R…): roadmap
+- Runtimes and kernels (all optional except embedded DuckDB SQL):
+  - **Rust:** `evcxr_jupyter` (bundled with the app; requires a local Rust toolchain)
+  - **Python:** `ipykernel` (installed in an app-managed environment via bundled `uv`)
+  - **SQL:** embedded DuckDB (built in, zero external setup)
+  - **TypeScript and JavaScript:** [Deno](https://deno.com) 1.37 or newer (`brew install deno`), providing `deno jupyter`. TypeScript and JavaScript cells share one kernel.
+  - **Go:** `go`, plus `gonb`, `goimports`, and `gopls`. Doctor shows the exact install commands: `brew install go`, then `go install github.com/janpfeifer/gonb@latest`, `go install golang.org/x/tools/cmd/goimports@latest`, and `go install golang.org/x/tools/gopls@latest`.
 
-The Doctor view reports what is missing, and Configure sets up Python and Rust from the app (`rustup`, `rust-src`, the Rust and Python kernels, Xcode Command Line Tools). Deno and Go are not set up by the app: a missing one shows as a warning with its install command and never blocks the other languages.
+The Doctor view reports what is missing, and Configure sets up Python and Rust from the app (`rustup`, `rust-src`, the Rust and Python kernels, Xcode Command Line Tools). Deno and Go are not auto-installed by the app: a missing runtime shows as a warning with its install command and never blocks the other languages.
 
 ## Installation
 
-kernbook runs on macOS 13 or later, on Apple silicon and Intel.
+kernbook runs on macOS 13 or later, on Apple Silicon and Intel.
 
 ### macOS with Homebrew
 
@@ -52,9 +59,9 @@ brew install --cask miicalabs/tap/kernbook
 xattr -cr /Applications/kernbook.app
 ```
 
-Homebrew no longer accepts `--no-quarantine`, so the second command clears the quarantine flag once the install is done.
+Homebrew no longer accepts `--no-quarantine`, so the second command clears the quarantine flag once the install finishes.
 
-### macOS with the .dmg
+### macOS with the `.dmg`
 
 Download `kernbook_<version>_universal.dmg` from the [Releases](https://github.com/MiicaLabs/kernbook/releases) page and drag kernbook to Applications. Before the first launch, run:
 
@@ -62,20 +69,20 @@ Download `kernbook_<version>_universal.dmg` from the [Releases](https://github.c
 xattr -cr /Applications/kernbook.app
 ```
 
-kernbook does not have a paid Apple Developer certificate yet, so Gatekeeper blocks the first launch. The source is public, and every release after `0.1.0-beta.1` ships a `SHA256SUMS` file: run `shasum -a 256 -c SHA256SUMS --ignore-missing` next to the download to check it.
+kernbook does not have a paid Apple Developer certificate yet, so Gatekeeper blocks the first launch. The source is public, and releases after `0.1.0-beta.1` ship a `SHA256SUMS` file: run `shasum -a 256 -c SHA256SUMS --ignore-missing` next to the download to verify it.
 
-On macOS 15 or later you can skip the command: try to open kernbook once, then click **Open Anyway** next to it in System Settings, Privacy & Security.
+On macOS 15 or later you can skip the command: try to open kernbook once, then click **Open Anyway** in **System Settings → Privacy & Security**.
 
-### Linux (x86_64)
+### Linux (`x86_64`)
 
-GitHub Actions (`ubuntu-latest`) checks that the Linux build compiles, that the tests pass and that the `.deb` and `.AppImage` packages bundle. Interactive checks of WebKitGTK (rendering, focus, system dialogs) and of the D-Bus Secret Service on a real Linux desktop are still manual and have not been done. No Linux package is attached to a release yet. Once one is, the packages install like this:
+GitHub Actions (`ubuntu-latest`) verifies that the Linux build compiles, tests pass, and `.deb` and `.AppImage` packages bundle cleanly. Interactive desktop testing of WebKitGTK (rendering, focus, native dialogs) and D-Bus Secret Service on a real Linux desktop is still manual and has not been completed yet. Once Linux packages are attached to a release, install them with:
 
 ```sh
 sudo apt install ./kernbook_<version>_amd64.deb
 chmod +x kernbook_<version>_amd64.AppImage && ./kernbook_<version>_amd64.AppImage
 ```
 
-Secrets are stored in the Secret Service (GNOME Keyring or KWallet) and are never written to disk in plain text. Without one running, saving a secret fails and the Doctor view says so. Rust cells link faster with `mold` or `lld` installed; the Doctor view shows which linker was found.
+Secrets are stored in the D-Bus Secret Service (GNOME Keyring or KWallet) and are never written to disk in plain text. Without an active Secret Service daemon, saving a secret fails and the Doctor view reports it. Rust cells link faster with `mold` or `lld` installed; Doctor reports which linker was found.
 
 ## Develop
 
@@ -84,7 +91,7 @@ pnpm install
 cd apps/desktop && cargo tauri dev   # needs `cargo install tauri-cli --version "^2"`
 ```
 
-Frontend only: `pnpm dev:desktop`, then open http://localhost:5173. IPC calls fail outside the Tauri shell.
+Frontend only: `pnpm dev:desktop`, then open `http://localhost:5173` (IPC calls fail outside the Tauri shell).
 
 ## Build and check
 
@@ -96,49 +103,59 @@ pnpm typecheck
 
 ## Shortcuts
 
-| Keys | Action |
-|------|--------|
-| ⌘N | New notebook |
-| ⌘O | Open notebook |
-| ⌘S | Save |
-| ⇧⌘S | Save As |
-| ⌘P | Command palette (commands and notebooks) |
-| ⌘K | Open Secrets |
-| ⌘, | Open Settings |
-| ⇧⌘L | Toggle light / dark |
-| ⌘. | Interrupt execution |
-| ⇧↵ or ⌘↵ | Run the current code cell (inside its editor) |
-| ⇧↵ or Esc | Leave the edit mode of a note |
-| Esc | Close the palette or a dialog |
-| ⌘Q or ⌘W | Quit: always asks first, and offers to save unsaved edits |
+Shortcuts adapt dynamically to **`⌘` on macOS** and **`Ctrl` on Linux**.
 
-⌘. interrupts the running cell without stopping the kernel. A Python, Deno or Go kernel keeps its variables. The Rust (EvCxR) worker restarts after an interrupt, so Rust variables from earlier cells are lost; the cell output says so.
+| macOS | Linux | Action |
+|-------|-------|--------|
+| `⌘N` | `Ctrl+N` | New notebook (inline inside the open folder, or scratch notebook if none is open) |
+| `⌘O` | `Ctrl+O` | Open notebook |
+| `⌘S` | `Ctrl+S` | Save |
+| `⇧⌘S` | `Ctrl+Shift+S` | Save As |
+| `⌘P` | `Ctrl+P` | Command palette (commands and notebooks) |
+| `⌘K` | `Ctrl+K` | Open Secrets |
+| `⌘,` | `Ctrl+,` | Open Settings |
+| `⇧⌘L` | `Ctrl+Shift+L` | Toggle light / dark |
+| `⌘.` | `Ctrl+.` | Interrupt execution |
+| `⇧↵` or `⌘↵` | `Shift+Enter` or `Ctrl+Enter` | Run the current code cell (inside its editor) |
+| `⇧↵` or `Esc` | `Shift+Enter` or `Esc` | Leave edit mode of a note |
+| `Esc` | `Esc` | Close the palette or a dialog |
+| `⌘Q` or `⌘W` | `Ctrl+Q` or `Ctrl+W` | Quit / close: asks first and offers to save unsaved edits |
 
-Only a plain ⌘ chord (with ⇧ where listed) triggers a shortcut; ⌃ and ⌥ combinations are left to the system. The sidebar and the Inspector have no shortcut. Quitting through the Dock menu is not covered by the confirmation.
+`⌘.` (`Ctrl+.`) interrupts the running cell without stopping the kernel. Python, Deno, and Go kernels keep their variables. The Rust (EvCxR) worker restarts after an interrupt, so Rust variables from earlier cells are lost; the cell output states this.
+
+On macOS, only plain `⌘` chords (with `⇧` where listed) trigger shortcuts; `⌃` and `⌥` combinations are left to the system. The sidebar and Inspector have no shortcut. Quitting through the macOS Dock menu is not covered by the confirmation dialog.
 
 ## Status and roadmap
 
-### Working (v1)
+### Working on `main`
 
-- Notebooks are `.md` files: New, Open, Open Folder, Save, Save As. The last folder and notebook reopen at launch, and closing the window with unsaved edits asks first.
-- Cells run on a Rust (EvCxR), Python (ipykernel), Deno (TypeScript and JavaScript) or gonb (Go) kernel, one kernel at a time. Kernelspecs are found in `$JUPYTER_PATH`, `~/Library/Jupyter/kernels`, `/opt/homebrew/share/jupyter/kernels` and `/usr/local/share/jupyter/kernels`. Run, Run All, interrupt, restart and stop work.
-- TypeScript and JavaScript cells run on `deno jupyter`, with state shared between cells and `Deno.jupyter.display` for rich output. Go cells run on `gonb`: a cell that declares variables or imports runs as written, but a statement such as `fmt.Println(x)` needs a line holding `%%` above it (`import "fmt"`, then `%%`, then `fmt.Println(x)`). `⌘.` interrupts a busy Deno or Go cell and leaves the kernel running. Pinned background cells also run in TypeScript, JavaScript and Go: Deno runs the cell as a script, and Go builds it, then runs the binary. Both need a trusted folder, like every other language.
-- SQL cells run on an embedded DuckDB (in-process, in-memory). Tables persist between cells until Reset in Runtimes, a restart or a folder change. Results show as a table capped at 500 rows, and `⌘.` interrupts a query. DuckDB can read local files, so SQL follows the same Workspace Trust rule as code.
-- The last run of each code cell is cached in SQLite, never in the `.md` file, and comes back when the notebook is reopened with a `Cached` badge (`Cached · Edited` once the code changed). A run whose output exceeds 512 KB is not cached. `Clear` on a cell also drops its cached run.
-- Welcome lists the 10 most recent notebooks (opened or saved). Click one to open it with its folder, or `×` on hover to drop it from the list. Files deleted from the disk disappear from it.
-- Notes cells hold Markdown, rendered as a preview and edited in place (double-click, `⇧↵` to leave). Add them with `+ Notes` in the insert bar next to `+ Code` and `+ SQL`. The Inspector Outline lists their headings.
-- Crates listed in the notebook frontmatter are loaded with `:dep` before a Rust kernel runs a cell. Add one as `name` or `name@version` from the Inspector; errors show in the UI. Removing a crate asks for a kernel restart, because EvCxR cannot unload crates.
-- Workspace Trust is kept per folder in SQLite. Every folder starts in Restricted Mode (cells do not run) until you trust it. Without a saved folder the app opens on Welcome, never on `$HOME`.
-- Settings: theme, Reduce Motion, canvas width, execution counters and Workspace Trust. They are saved and restored at launch.
-- Doctor checks the environment, Auto-Configure repairs it, and secrets live in the Keychain.
-- The Inspector Variables tab lists the DuckDB tables and views (`N cols · M rows`, or `N cols · view`: a view is never queried), the Python variables (name, type, a `repr` cut at 120 characters, with any active secret value replaced by `[REDACTED]`; modules and imported functions or classes are left out) and the Rust variables (name and type only: a value is never evaluated). It refreshes after each successful run, after Reset SQL, Restart, Stop or a folder change, and with `Refresh`. A kernel that is running a cell is skipped, never interrupted, and listing does not count as a run.
-- A kernel started in a trusted workspace receives the Global secrets and those of its own folder as environment variables (a Workspace secret overrides a Global one of the same name; another folder's secrets are never listed or injected); Restricted Mode injects none, and revoking trust stops the kernel. Each secret shows when it was last injected. After a secret changes, restart the running kernel to apply it. Reveal asks for Touch ID or your Mac password and hides the value after 15 s.
+- **Markdown notebooks & workspace tree:** Plain `.md` files with New, Open, Open Folder, Save, and Save As. Clicking **New notebook** while a workspace folder is open creates the file inline inside that folder. The last folder and notebook reopen at launch, and Welcome lists the 10 most recent notebooks (removing deleted files automatically).
+- **Rich Markdown notes (Tiptap 3):** Block-based editing with `/` slash commands, floating formatting bar, lazy mounting for large notebooks, and lossless **Rich ↔ Raw `.md`** toggling. Add note cells with `+ Notes`, and jump across headings from the Inspector Outline.
+- **Five local runtimes:**
+  - **Rust (EvCxR)** with `:dep` crate management from the Inspector (frontmatter-synced; removing a crate prompts a kernel restart because EvCxR cannot unload crates).
+  - **Python (`ipykernel`)** managed via `uv`.
+  - **TypeScript & JavaScript (`deno jupyter`)** sharing one kernel with `Deno.jupyter.display` rich outputs.
+  - **Go (`gonb`)** where declarations/imports run directly and statements like `fmt.Println(x)` go below a `%%` line (`import "fmt"`, then `%%`, then `fmt.Println(x)`).
+  - **SQL (embedded DuckDB)** running in-process and in-memory with persistent tables per session, virtualized tables capped at 500 rows, and `⌘.` / `Ctrl+.` query interruption.
+  - Kernelspecs are discovered from `$JUPYTER_PATH`, `~/Library/Jupyter/kernels`, `/opt/homebrew/share/jupyter/kernels`, and `/usr/local/share/jupyter/kernels`.
+- **Pinned cells & isolated background tasks:** Pin cells in **Shortcut** mode (runs on the notebook kernel) or **Background** mode (runs in an isolated `BackgroundTaskActor` for local servers and watchers in Rust, Python, TypeScript, JavaScript, and Go). Rust and Go use 2-phase build-then-run execution with automatic `localhost` port detection, a streaming log drawer, and Unix process-group (`setpgid`) cleanup leaving zero orphan processes on stop or quit.
+- **Sandboxed rich outputs:** Native rendering for HTML (`DOMPurify` + empty `<iframe sandbox="">`), SVG (`blob:` image isolation), PNG, and structured JSON/tables under a strict `script-src 'self'` CSP.
+- **Output caching & Inspector Variables:** The last run of each code cell (up to 512 KB) is cached in SQLite—never in `.md`—and restored on reopen with a `Cached` (`Cached · Edited`) badge. Inspector Variables lists DuckDB tables/views (`N cols · M rows`, never querying views), Python variables (`repr` capped at 120 chars with active secrets replaced by `[REDACTED]`), and Rust variable names/types without evaluating values.
+- **Workspace Trust & Secret Isolation:** Workspace Trust is stored per folder in SQLite; every folder opens in Restricted Mode until trusted (covering all 5 runtimes, DuckDB local file reads, and background tasks). Trusted kernels receive Global and Workspace secrets as environment variables only (Workspace overrides Global; other folders' secrets are never injected). Revealing a secret requires Touch ID / OS authentication and auto-hides after 15 s.
+- **Doctor & Settings:** Environment diagnostics with Auto-Configure for Rust/Python, Light/Dark/System themes, Reduce Motion, canvas width, and Workspace Trust controls.
 
-### Roadmap
+### Finalizing `v1.0.0` (Milestone 5 — Next)
 
-- `.ipynb` import and export
-- Windows, and interactive testing on a real Linux desktop
-- More kernels: Julia, R and any Jupyter kernel
+- **Git & GitHub Sync:** Local-first status, commit, pull, push, and conflict abort with a hardened 3-tier auth cascade (native SSH/Git, automatic `gh` CLI bridge, and 1-click GitHub OAuth Device Flow stored in Keychain / Secret Service).
+- **Declarative `.kernbook` manifest:** Optional non-executable TOML workspace settings (`default_language`, `ignore_paths`) with anti-secret and Trust guards.
+- **Bilingual UI (EN / FR), Theme Presets & Settings Redesign:** Full English/French localization, curated *Quiet Studio* presets, searchable 7-section Settings with live code previews, and passive GitHub Releases update notifications.
+- **Automated v1.0 Community Release Pipeline:** GitHub Releases (`SHA256SUMS.txt`), Homebrew tap updates, and Linux `.deb`/`.AppImage` attachments.
+
+### Post-`v1.0` Roadmap
+
+- **v1.2 — Programmable CLI, Local `stdio` MCP Bridge & Ergonomics:** `kernbook` CLI (`new`, `cell`, `run`, `search`, `doctor` with `--json` output and Workspace Trust enforcement), local `stdio` MCP server (`kernbook mcp`) for external agents, `⌘K` / `Ctrl+K` SQLite FTS5 full-text search, project toolchain auto-detection (`.venv`, `mise.toml`, `rust-toolchain.toml`, `go.mod`), per-cell execution metrics, and local file Watch mode.
+- **v2.0 — Executable Runbooks & Connected Data:** Native HTTP/REST/GraphQL cells, Shell (`bash`/`zsh`) cells, declarative runbook parameters, external SQL connections (PostgreSQL, MySQL, SQLite with read-only guard), and a cross-language Arrow/DuckDB data bridge.
+- **v2.5 — CI Verification, Remote Kernels & Ecosystem:** Headless `kernbook test` for CI documentation checks, remote/container Jupyter kernels (Docker, Nix, SSH), offline Mermaid diagrams, `.ipynb` import/export, standalone HTML/PDF report export, and Windows support.
 
 ## Contributing and licence
 
