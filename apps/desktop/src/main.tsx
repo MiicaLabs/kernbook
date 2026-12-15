@@ -6,10 +6,12 @@ import "@fontsource/inter/600.css";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/500.css";
 import "./index.css";
-import { KernbookApp, mockTransport } from "@kernbook/ui";
+import { KernbookApp, installProductionGuards, mockTransport } from "@kernbook/ui";
 import { tauriTransport } from "./tauri-adapter";
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+installProductionGuards();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
