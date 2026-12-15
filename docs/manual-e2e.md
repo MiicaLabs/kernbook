@@ -341,19 +341,19 @@ Not covered here: quitting from the Dock menu, which bypasses the confirmation.
 
 ---
 
-## EXIT — Quitting leaves no kernel process
+## EXIT — Quitting leaves no kernel or background process
 
-All eight scenarios are automated by `scripts/e2e-exit.sh`. It launches the real app with a scratch `HOME` and workspace, presses `⌘Q` and the window's close button for real, and compares `pgrep -f evcxr_jupyter` with what ran before the launch. It needs the Accessibility permission for the terminal that runs it, and a binary that embeds the frontend:
+All eleven scenarios are automated by `scripts/e2e-exit.sh`. It launches the real app with a scratch `HOME` and workspace, presses `⌘Q` and the window's close button for real, and compares `pgrep -f evcxr_jupyter` (and, for EXIT-9..11, the background task's `kernbook-bg-*/main.py` process and its port) with what ran before the launch. EXIT-9..11 press Start in the Pinned bar through the accessibility tree. It needs the Accessibility permission for the terminal that runs it, and a binary that embeds the frontend:
 
 ```bash
 pnpm build:desktop && cargo build -p kernbook-app --features tauri/custom-protocol
-scripts/e2e-exit.sh target/debug/kernbook-app            # all eight
+scripts/e2e-exit.sh target/debug/kernbook-app            # all eleven
 scripts/e2e-exit.sh target/debug/kernbook-app EXIT-4     # one
 ```
 
 Run the steps below by hand only when the script cannot run (no Accessibility permission, a different layout). Setup for a manual run: the bundled app (`cargo tauri build --bundles app`) or `cargo tauri dev`, a trusted scratch workspace with a Rust cell, and a terminal. Before each launch, run `pgrep -fl evcxr_jupyter` and note any process that already runs (a kernel from another tool is not kernbook's). Each scenario checks that no process outside that baseline remains within 5 seconds of quitting.
 
-Not covered: a force quit (`kill -KILL`) or a crash skips the exit handler, so the kernels keep running until they are killed. A plain `kill -TERM` is covered by EXIT-7 and EXIT-8.
+Not covered: a force quit (`kill -KILL`) or a crash skips the exit handler, so the kernels keep running until they are killed. A plain `kill -TERM` is covered by EXIT-7, EXIT-8 and EXIT-11.
 
 | Id | Steps | Expected |
 |----|-------|----------|
@@ -365,12 +365,52 @@ Not covered: a force quit (`kill -KILL`) or a crash skips the exit handler, so t
 | EXIT-6 Quit while warming (automated; the script retries until the quit lands before the Warm log line) | Launch and press `⌘Q` within a second or two of the window appearing, while the pool badge still reads `Warming`. Run `pgrep -fl evcxr_jupyter`. | No new process. |
 | EXIT-7 SIGTERM while warm (automated) | Wait until the pool badge reads `Warm`, then run `kill -TERM <kernbook pid>` and `pgrep -fl evcxr_jupyter`. | The app exits through the same shutdown as a quit and no new process remains. |
 | EXIT-8 SIGTERM during a busy cell (automated) | Run `loop {}`, then `kill -TERM <kernbook pid>` and check `pgrep -fl evcxr_jupyter` and `pgrep -g <kernel group id>`. | Both print nothing. |
+| EXIT-9 Close the notebook with a background task (automated) | Open a notebook with a `python pinned background` http.server cell, press Start in the Pinned bar, wait for the port badge, then press Close notebook. Run `nc -z 127.0.0.1 <port>` and `pgrep -fl kernbook-bg-`. | The port refuses connections within 10 s and no `kernbook-bg-` process remains, with the app still running. |
+| EXIT-10 Cmd+Q with a background task (automated) | Start the same task, press `⌘Q` and confirm. Run `nc -z 127.0.0.1 <port>`, `pgrep -fl kernbook-bg-` and `pgrep -fl evcxr_jupyter`. | Port closed, both `pgrep` print nothing new. |
+| EXIT-11 SIGTERM with a background task (automated) | Start the same task, then `kill -TERM <kernbook pid>` and run the three checks of EXIT-10. | Same as EXIT-10. |
+
+---
+
+## BG — Pinned background tasks
+
+Setup: a trusted workspace with a Python environment (Auto-Configure) and a notebook holding a `python pinned background` cell that runs `python -m http.server 0 --bind 127.0.0.1`, and a `rust pinned background` cell that binds a `TcpListener`.
+
+| Id | Steps | Expected |
+|---|---|---|
+| BG-1 Start and port badge | Press Start in the Pinned bar. | State goes Starting then Running (Building first for Rust). A badge `http://127.0.0.1:<port>` appears; the link opens in the system browser. |
+| BG-2 The notebook kernel stays free | While the server runs, run a regular cell that fetches the badge URL. | The cell completes in the usual time; the task stays Running. |
+| BG-3 Restart | Press Restart. | The task stops, then starts again on a fresh port; no "Address already in use" in the log. |
+| BG-4 Stop | Press Stop, then `nc -z 127.0.0.1 <port>` and `pgrep -fl kernbook-bg-`. | Port closed, no process. |
+| BG-5 Log ring | Run a task that prints 2 000 lines. | The log panel keeps the last 500 and the UI stays responsive. |
+| BG-6 Restricted Mode | Revoke trust while a task runs, then try Start. | The task stops; Start fails with `restricted` and a Trust prompt. |
+| BG-7 Clean `.md` | Save the notebook with a task running and open the file in a text editor. | Only the fence ``` ```python pinned background ``` and the source: no pid, port, log or output. |
+
+## WS — Workspace tree
+
+| Id | Steps | Expected |
+|---|---|---|
+| WS-1 External change | With the sidebar open, create `outside.md` from a terminal in the workspace. | The tree shows it within about a second. |
+| WS-2 No echo | Create, rename, move and delete from the sidebar, and save a notebook. | The tree updates once per action and does not refresh again by itself. |
+| WS-3 Confinement | Try renaming to `../x`, moving a folder into itself, deleting the root, and opening a symlink that points outside the workspace. | Each is refused; nothing outside the workspace changes. |
+| WS-4 Notes editor | In a Notes cell, type `/`, pick Heading and Table, paste `<img src=x onerror=alert(1)>` and `<script>alert(1)</script>`, then toggle Raw. | No alert, no script; the raw view is plain GFM and survives a save and reopen unchanged. |
+| WS-5 Rich output | Show HTML with a `<script>`, an `<iframe>`, an SVG with `onload`, and a 20 MB image. | Script and frames never run, the SVG is an inert image, the oversized image is refused with a message. |
+
+## LNX — Linux (WebKitGTK; not run on macOS)
+
+Run on Ubuntu 22.04+ with the `.deb` and again with the `.AppImage` built by CI.
+
+| Id | Steps | Expected |
+|---|---|---|
+| LNX-1 Install and launch | `sudo apt install ./kernbook_<version>_amd64.deb`, launch from the menu; repeat with the AppImage. | The window opens, fonts and scrollbars match the tokens, `⌘` hints read `Ctrl`. |
+| LNX-2 Doctor | Open the Doctor view with and without GNOME Keyring, and with and without `mold`. | Secret Service and Linker cards show their state; a missing Secret Service warns with remediation text. |
+| LNX-3 Secrets without a keyring | Stop the keyring, then save a secret. | The save fails with the "no secret store" message; nothing is written to disk in plain text. |
+| LNX-4 Exit | Run EXIT-1, EXIT-7 and EXIT-11 by hand (`pgrep`, `kill -TERM`). | No `evcxr_jupyter` and no background process remains. |
 
 ---
 
 ## Release smoke (before tagging)
 
-Run NB-3, CELL-1, SQL-1, CACHE-1, REC-2, CRATE-1, TRUST-2, RT-3, DOC-1, SET-5, SEC-2, SEC-7, SEC-21, EXIT-1, EXIT-2, EXIT-4 on the bundled app (`cargo tauri build --bundles app`), not only in dev mode.
+Run NB-3, CELL-1, SQL-1, CACHE-1, REC-2, CRATE-1, TRUST-2, RT-3, DOC-1, SET-5, SEC-2, SEC-7, SEC-21, EXIT-1, EXIT-2, EXIT-4, EXIT-9, BG-3, WS-3 on the bundled app (`cargo tauri build --bundles app`), not only in dev mode.
 
 ---
 

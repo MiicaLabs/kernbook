@@ -1,6 +1,7 @@
 #!/bin/sh
-# Drives the real kernbook app on macOS and checks that closing it leaves no evcxr_jupyter behind (EXIT-1..6 in
-# docs/manual-e2e.md). Real keystrokes (Cmd+Q), the real red close button and real clicks, so the terminal running it
+# Drives the real kernbook app on macOS and checks that closing it leaves no evcxr_jupyter and no background task
+# behind (EXIT-1..11 in docs/manual-e2e.md). EXIT-9..11 start a pinned Python http.server from the Pinned bar, then
+# close the notebook / press Cmd+Q / send SIGTERM and expect its port to be free and its process group gone. Real keystrokes (Cmd+Q), the real red close button and real clicks, so the terminal running it
 # needs the Accessibility permission. The app runs with a scratch HOME and workspace; the toolchain and kernelspec
 # are read from the real home, nothing there is written.
 #
@@ -10,13 +11,14 @@ set -u
 
 APP=${1:?usage: e2e-exit.sh <kernbook-app binary> [EXIT-n ...]}
 shift
-WANT=${*:-EXIT-1 EXIT-2 EXIT-3 EXIT-4 EXIT-5 EXIT-6 EXIT-7 EXIT-8}
+WANT=${*:-EXIT-1 EXIT-2 EXIT-3 EXIT-4 EXIT-5 EXIT-6 EXIT-7 EXIT-8 EXIT-9 EXIT-10 EXIT-11}
 REAL_HOME=$HOME
 S=$(mktemp -d "${TMPDIR:-/tmp}/kernbook-exit.XXXXXX")
 WS=$(cd "$S" && mkdir ws && cd ws && pwd -P)
 DB="$S/home/Library/Application Support/dev.kernbook.app/kernbook.db"
 APP_PID=
 FAILED=0
+BG_USED=
 
 # The first code cell sits at a fixed place for a window of the size in tauri.conf.json.
 CELL_DX=351
@@ -25,6 +27,11 @@ CELL_DY=280
 mkdir -p "$(dirname "$DB")"
 printf '# Exit checks\n\n```rust\n1 + 1\n```\n' >"$WS/run.md"
 printf '# Exit checks\n\n```rust\nloop {}\n```\n' >"$WS/loop.md"
+# A background task: a Python http.server on a port picked now. The Python runner wants .venv/bin/python.
+BG_PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+mkdir -p "$WS/.venv/bin"
+ln -s "$(python3 -c 'import sys; print(sys.executable)')" "$WS/.venv/bin/python"
+printf '# Exit checks\n\n```python pinned background\nimport http.server\nprint("serving on 127.0.0.1:%s", flush=True)\nhttp.server.ThreadingHTTPServer(("127.0.0.1", %s), http.server.SimpleHTTPRequestHandler).serve_forever()\n```\n' "$BG_PORT" "$BG_PORT" >"$WS/bg.md"
 # Same schema as crates/kernbook-storage/src/db.rs; the app opens it with CREATE TABLE IF NOT EXISTS.
 sqlite3 "$DB" "
 CREATE TABLE IF NOT EXISTS trusted_workspaces (path TEXT PRIMARY KEY, trusted_at INTEGER NOT NULL);
@@ -46,6 +53,8 @@ EOF
 swiftc -O "$S/click.swift" -o "$S/click" || { echo "cannot compile the click helper"; exit 2; }
 
 evcxr_pids() { pgrep -f evcxr_jupyter | sort; }
+bg_pids() { pgrep -f 'kernbook-bg-.*main\.py' | sort; }
+bg_port_open() { nc -z 127.0.0.1 "$BG_PORT" 2>/dev/null; }
 log() { sed 's/\x1b\[[0-9;]*m//g' "$S/app.log"; }
 alive() { kill -0 "$APP_PID" 2>/dev/null; }
 
@@ -53,6 +62,7 @@ alive() { kill -0 "$APP_PID" 2>/dev/null; }
 launch() {
   sqlite3 "$DB" "UPDATE app_settings SET value='$WS/$1' WHERE key='last_notebook_path'; DELETE FROM cell_output_cache;" 2>/dev/null
   BASELINE=$(evcxr_pids)
+  BG_BASELINE=$(bg_pids)
   : >"$S/app.log"
   (cd "$S" && HOME="$S/home" XDG_CACHE_HOME="$S/home/.cache" XDG_DATA_HOME="$S/home/.local/share" \
     CARGO_HOME="${CARGO_HOME:-$REAL_HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$REAL_HOME/.rustup}" \
@@ -62,6 +72,21 @@ launch() {
 }
 
 new_pids() { printf '%s\n' "$BASELINE" >"$S/baseline"; evcxr_pids | grep -vxF -f "$S/baseline"; }
+
+new_bg_pids() { printf '%s\n' "$BG_BASELINE" >"$S/bg_baseline"; bg_pids | grep -vxF -f "$S/bg_baseline"; }
+
+click_named() { # presses the first button of the window whose accessibility name or description is $1
+  osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to click (first button of (entire contents of window 1) whose name is \"$1\" or description is \"$1\")" >/dev/null 2>&1
+}
+
+start_bg() { # presses Start in the Pinned bar and waits up to 20 s for the task to listen
+  front || return 1
+  click_named Start || { echo "     could not press Start in the Pinned bar"; return 1; }
+  n=0
+  while [ $n -lt 40 ]; do bg_port_open && return 0; sleep 0.5; n=$((n + 1)); done
+  echo "     the background task never listened on $BG_PORT"
+  return 1
+}
 
 wait_warm() { # up to 40 s for the pool's "rust kernel warm" log line
   n=0
@@ -106,20 +131,32 @@ verdict() { # $1 = scenario id
   while [ $n -lt 20 ] && alive; do sleep 0.5; n=$((n + 1)); done
   if alive; then echo "FAIL $1: the app is still running 10 s after the quit"; FAILED=1; return; fi
   sleep 3
+  bad=0
+  if [ -n "$BG_USED" ]; then
+    bgleft=$(new_bg_pids)
+    if bg_port_open || [ -n "$bgleft" ]; then
+      echo "FAIL $1: background task left behind (port $BG_PORT open: $(bg_port_open && echo yes || echo no), pids: $(echo $bgleft))"
+      bad=1
+    fi
+  fi
   left=$(new_pids)
   if [ -n "$left" ]; then
     echo "FAIL $1: evcxr_jupyter left running:"; ps -o pid=,ppid=,pgid=,pcpu=,command= -p "$(echo "$left" | paste -sd, -)" | cut -c1-110
     log | grep -E "panicked|no reactor" | head -2
-    FAILED=1
+    bad=1
+  fi
+  if [ $bad = 0 ]; then
+    echo "PASS $1: app exited, no evcxr_jupyter left${BG_USED:+, background task gone and port $BG_PORT free}"
   else
-    echo "PASS $1: app exited, no evcxr_jupyter left"
+    FAILED=1
   fi
 }
 
 reset() { # ends only what this run started: the app and the evcxr processes that were not there before
   if alive; then kill -KILL "$APP_PID"; fi
   wait "$APP_PID" 2>/dev/null
-  for pid in $(new_pids); do kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null; done
+  for pid in $(new_pids) $(new_bg_pids); do kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null; done
+  BG_USED=
   sleep 1
 }
 
@@ -148,6 +185,20 @@ for id in $WANT; do
       done
       [ $tries -lt 5 ] || { echo "FAIL EXIT-6: could not land the quit before the slot was Warm in 5 tries"; FAILED=1; continue; } ;;
     EXIT-7) launch run.md; wait_warm; kill -TERM "$APP_PID" ;;
+    EXIT-9 | EXIT-10 | EXIT-11)
+      launch bg.md
+      BG_USED=1
+      wait_warm
+      start_bg || { echo "FAIL $id: the background task did not start"; FAILED=1; reset; continue; }
+      case $id in
+        EXIT-9) # closing the notebook alone must stop the task while the app keeps running
+          click_named "Close notebook" || { echo "FAIL $id: could not press Close notebook"; FAILED=1; reset; continue; }
+          n=0; while [ $n -lt 20 ] && bg_port_open; do sleep 0.5; n=$((n + 1)); done
+          bg_port_open && { echo "FAIL $id: port $BG_PORT still open 10 s after closing the notebook"; FAILED=1; reset; continue; }
+          kill -TERM "$APP_PID" ;;
+        EXIT-10) quit_cmd_q ;;
+        *) kill -TERM "$APP_PID" ;;
+      esac ;;
     *) echo "unknown scenario $id"; continue ;;
   esac
   verdict "$id"
