@@ -80,6 +80,17 @@ jobs:
         with:
           command: check
 
+  hygiene:
+    name: Release hygiene (source gates, WebDriver plugin tree)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Run the hygiene gates and the release dependency tree check
+        run: scripts/check-hygiene.sh --tree
+
   macos-bundle-check:
     name: macOS Tauri v2 Bundle Verification
     needs: [frontend, rust-checks]
@@ -111,3 +122,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           args: --bundles app
+
+      - name: Check the release binary carries no WebDriver plugin
+        run: scripts/check-release-binary.sh

@@ -39,21 +39,39 @@ Secrets live in the Keychain, never in notebooks.
 
 The Doctor view reports what is missing, and Configure sets up Python and Rust from the app (`rustup`, `rust-src`, the Rust and Python kernels, Xcode Command Line Tools).
 
-## Install the beta
+## Installation
 
-Install with Homebrew:
+kernbook runs on macOS 13 or later, on Apple silicon and Intel.
+
+### macOS with Homebrew
 
 ```sh
 brew install --cask miicalabs/tap/kernbook
+xattr -cr /Applications/kernbook.app
 ```
 
-Or download the DMG from the release page and copy kernbook to Applications.
+Homebrew no longer accepts `--no-quarantine`, so the second command clears the quarantine flag once the install is done.
 
-`0.1.0-beta.1` is not signed or notarized, so macOS Gatekeeper blocks the first launch. Once kernbook is
-in Applications, use either method on macOS 15 or later:
+### macOS with the .dmg
 
-- Try to open it once, then open System Settings, Privacy & Security, and click **Open Anyway** next to kernbook.
-- Or run `xattr -dr com.apple.quarantine /Applications/kernbook.app` in a terminal.
+Download `kernbook_<version>_universal.dmg` from the [Releases](https://github.com/MiicaLabs/kernbook/releases) page and drag kernbook to Applications. Before the first launch, run:
+
+```sh
+xattr -cr /Applications/kernbook.app
+```
+
+kernbook does not have a paid Apple Developer certificate yet, so Gatekeeper blocks the first launch. The source is public, and every release after `0.1.0-beta.1` ships a `SHA256SUMS` file: run `shasum -a 256 -c SHA256SUMS --ignore-missing` next to the download to check it.
+
+On macOS 15 or later you can skip the command: try to open kernbook once, then click **Open Anyway** next to it in System Settings, Privacy & Security.
+
+### Linux (coming in v1.0)
+
+The `.deb` and `.AppImage` packages are not published yet. They will install like this:
+
+```sh
+sudo apt install ./kernbook_<version>_amd64.deb
+chmod +x kernbook_<version>_amd64.AppImage && ./kernbook_<version>_amd64.AppImage
+```
 
 ## Develop
 

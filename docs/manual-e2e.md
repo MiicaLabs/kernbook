@@ -341,9 +341,26 @@ Not covered here: quitting from the Dock menu, which bypasses the confirmation.
 
 ---
 
+## EXIT — Quitting leaves no kernel process
+
+Setup: the bundled app (`cargo tauri build --bundles app`) or `cargo tauri dev`, a trusted scratch workspace with a Rust cell, and a terminal. Before each launch, run `pgrep -fl evcxr_jupyter` and note any process that already runs (a kernel from another tool is not kernbook's). Each scenario checks that no process outside that baseline remains within 5 seconds of quitting.
+
+The WebDriver suite in `e2e/` destroys the window and checks the same thing, but it cannot press `⌘Q` or click the red button, so these scenarios stay manual.
+
+| Id | Steps | Expected |
+|----|-------|----------|
+| EXIT-1 Cmd+Q after a run | Run `1 + 1` in a Rust cell, press `⌘Q`, confirm the quit prompt if one shows, then run `pgrep -fl evcxr_jupyter`. | No new `evcxr_jupyter` process. |
+| EXIT-2 Red button after a run | Launch again, run `1 + 1`, click the red traffic light and confirm the quit prompt, then run `pgrep -fl evcxr_jupyter`. | No new `evcxr_jupyter` process. |
+| EXIT-3 Pre-warmed kernel only | Launch with a notebook that has a Rust cell, run nothing, wait until Runtimes shows the pool badge as `Warm`, press `⌘Q`, then run `pgrep -fl evcxr_jupyter`. | No new process: the idle warm kernel is stopped too. |
+| EXIT-4 Cmd+Q during a busy cell | Run `loop {}` in a Rust cell. In the terminal, run `ps -o pid,ppid,pgid,command -p "$(pgrep -f evcxr_jupyter | paste -sd, -)"` and note the process group of the kernel (`evcxr_jupyter --control_file …`) and its worker (`evcxr_jupyter`, no arguments). Press `⌘Q` and confirm. Run `pgrep -fl evcxr_jupyter` and `pgrep -g <that group id>`. | Both commands print nothing. The worker is not left running with parent `1`. |
+| EXIT-5 Red button during a busy cell | Repeat EXIT-4, closing with the red traffic light instead of `⌘Q`. | Same as EXIT-4. |
+| EXIT-6 Quit while warming | Launch and press `⌘Q` within a second or two of the window appearing, while the pool badge still reads `Warming`. Run `pgrep -fl evcxr_jupyter`. | No new process. |
+
+---
+
 ## Release smoke (before tagging)
 
-Run NB-3, CELL-1, SQL-1, CACHE-1, REC-2, CRATE-1, TRUST-2, RT-3, DOC-1, SET-5, SEC-2, SEC-7, SEC-21 on the bundled app (`cargo tauri build --bundles app`), not only in dev mode.
+Run NB-3, CELL-1, SQL-1, CACHE-1, REC-2, CRATE-1, TRUST-2, RT-3, DOC-1, SET-5, SEC-2, SEC-7, SEC-21, EXIT-1, EXIT-2, EXIT-4 on the bundled app (`cargo tauri build --bundles app`), not only in dev mode.
 
 ---
 

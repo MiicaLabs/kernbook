@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { useTransport } from "../context/transport-context";
+import { themeStore, useThemeMode } from "../lib/theme-store";
 import { Button } from "../primitives/button";
 import { Switch } from "../primitives/switch";
-import type { AppPreferences } from "../ports";
+import { ToggleGroup, ToggleGroupItem } from "../primitives/toggle-group";
+import type { AppPreferences, ThemeMode } from "../ports";
 
 export type { AppPreferences };
 
@@ -24,9 +27,23 @@ export function SettingsView({
   const [activeSection, setActiveSection] = useState("general");
   const transport = useTransport();
   const [version, setVersion] = useState<string | null>(null);
+  const theme = useThemeMode();
+  // On until the host says otherwise, which is its default.
+  const [prewarm, setPrewarm] = useState(true);
   useEffect(() => {
     transport.getAppVersion().then(setVersion, () => setVersion(null));
   }, [transport]);
+  useEffect(() => {
+    transport.getPoolState().then((pool) => setPrewarm(pool.prewarm_enabled), () => {});
+  }, [transport]);
+
+  const changePrewarm = (enabled: boolean) => {
+    setPrewarm(enabled);
+    transport.setPrewarmPreference(enabled).catch((err) => {
+      setPrewarm(!enabled);
+      toast.error(`Could not save the setting: ${String(err)}`);
+    });
+  };
 
   const categories = [
     { id: "general", label: "General & Appearance" },
@@ -65,14 +82,17 @@ export function SettingsView({
           </h2>
 
           <SettingRow label="Theme">
-            <div className="inline-flex p-0.5 rounded-full bg-surface-inset border border-divider gap-0.5">
-              <SegmentBtn active={!prefs.dark} onClick={() => onUpdate({ dark: false })}>
-                Light
-              </SegmentBtn>
-              <SegmentBtn active={prefs.dark} onClick={() => onUpdate({ dark: true })}>
-                Dark
-              </SegmentBtn>
-            </div>
+            <ToggleGroup
+              aria-label="Theme"
+              data-testid="theme-select"
+              value={[theme]}
+              // Pressing the chosen mode again would leave the group empty.
+              onValueChange={([next]) => next && themeStore.set(next as ThemeMode)}
+            >
+              <ToggleGroupItem value="system">System</ToggleGroupItem>
+              <ToggleGroupItem value="light">Light</ToggleGroupItem>
+              <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
+            </ToggleGroup>
           </SettingRow>
 
           <SettingRow label="Reduce Motion" divider>
@@ -106,6 +126,15 @@ export function SettingsView({
             <Switch
               checked={prefs.showCounters}
               onCheckedChange={(showCounters) => onUpdate({ showCounters })}
+            />
+          </SettingRow>
+
+          <SettingRow label="Pre-warm Rust kernel on launch" divider>
+            <Switch
+              aria-label="Pre-warm Rust kernel on launch"
+              data-testid="prewarm-toggle"
+              checked={prewarm}
+              onCheckedChange={changePrewarm}
             />
           </SettingRow>
         </section>

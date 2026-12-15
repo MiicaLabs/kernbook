@@ -27,13 +27,27 @@ import { BrandMonogram } from "./components/BrandMonogram";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CommandPalette } from "./components/CommandPalette";
 import { InspectorDrawer } from "./components/InspectorDrawer";
+import { ResizeHandle } from "./components/ResizeHandle";
 import { DraftNotice } from "./components/DraftNotice";
 import { RestrictedBanner } from "./components/RestrictedBanner";
 import { SidebarStart } from "./components/SidebarStart";
 import { TransportProvider, useTransport } from "./context/transport-context";
+import { schedulePostPaintPrewarm } from "./lib/bootstrap";
+import {
+  clampWidth,
+  fitWidths,
+  layoutStore,
+  maxWidth,
+  MIN_SIDEBAR,
+  useSavedWidths,
+  useViewportWidth,
+  type Side,
+} from "./lib/layout-store";
 import { languageStatuses, type LanguageId } from "./lib/language-status";
+import { themeStore, useDark, useThemeMode } from "./lib/theme-store";
 import { shortcutLabel, shortcutOf, type ShortcutId } from "./lib/shortcuts";
 import { languageItems, useAutoConfigure } from "./hooks/use-auto-configure";
+import { useRustCache } from "./hooks/use-rust-cache";
 import { useWorkspaceWatch } from "./hooks/use-workspace-watch";
 import type {
   CachedCellOutput,
@@ -122,6 +136,8 @@ function KernbookShell() {
   // Action waiting for the user to confirm discarding unsaved edits.
   // Trusting a broad folder (home, Downloads, /tmp) waits for a second confirmation.
   const [broadTrustAsk, setBroadTrustAsk] = useState(false);
+  // The code cell the user last focused: the Inspector shows what is relevant to its language.
+  const [activeCellId, setActiveCellId] = useState("");
   const [pendingDiscard, setPendingDiscard] = useState<(() => void) | null>(null);
   // The host decides per folder; Restricted Mode until it has said so.
   const trusted = status?.trusted ?? false;
@@ -144,7 +160,15 @@ function KernbookShell() {
     },
     [transport],
   );
-  const toggleDark = useCallback(() => updatePrefs({ dark: !prefsRef.current.dark }), [updatePrefs]);
+  const savedWidths = useSavedWidths();
+  const viewport = useViewportWidth();
+  const themeMode = useThemeMode();
+  const dark = useDark();
+  const toggleDark = useCallback(() => themeStore.set(themeStore.dark() ? "light" : "dark"), []);
+  // The native window chrome follows the mode, including `system`.
+  useEffect(() => {
+    transport.setWindowTheme(themeMode).catch(() => {});
+  }, [transport, themeMode]);
 
   const refreshFiles = useCallback(
     () => transport.listWorkspaceFiles().then(setFiles, () => setFiles([])),
@@ -184,6 +208,11 @@ function KernbookShell() {
   const [variables, setVariables] = useState<VariableInfo[]>([]);
   const [variablesLoading, setVariablesLoading] = useState(false);
   const variablesRequest = useRef(0);
+  // Until a cell is focused, the first code cell counts as the active one.
+  const activeCell =
+    doc?.cells.find((c) => c.id === activeCellId) ?? doc?.cells.find((c) => c.kind === "code");
+  const activeCellLanguage = activeCell?.kind === "code" ? activeCell.language : undefined;
+  const rustCache = useRustCache(activeCellLanguage === "rust");
   const refreshVariables = useCallback(async () => {
     const request = ++variablesRequest.current;
     if (!trusted) {
@@ -293,15 +322,24 @@ function KernbookShell() {
       (saved) => {
         prefsRef.current = saved;
         setPrefs(saved);
+        // Before the theme had a System mode, dark was a saved preference: keep it for the users who set it.
+        if (saved.dark && !themeStore.chosen()) themeStore.set("dark");
       },
       () => {},
     );
   }, [transport]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", prefs.dark);
     document.documentElement.classList.toggle("reduce-motion", prefs.reduceMotion);
-  }, [prefs.dark, prefs.reduceMotion]);
+  }, [prefs.reduceMotion]);
+
+  // The pre-warm waits until the UI is up, so it never competes with the first paint.
+  useEffect(() => {
+    if (!booted) return;
+    return schedulePostPaintPrewarm(transport, () => [
+      ...new Set(docRef.current?.cells.flatMap((c) => (c.kind === "code" ? [c.language] : [])) ?? []),
+    ]);
+  }, [transport, booted]);
 
   const showOpened = ({ cached_outputs, ...opened }: OpenedNotebook) => {
     syncCrates(opened.crates).catch((err) => toast.error(String(err)));
@@ -581,13 +619,6 @@ function KernbookShell() {
       `Removed crate ${name}`,
     );
 
-  const handleCleanCache = () =>
-    guard(
-      transport.cleanCargoCache().then((freed) => {
-        toast.success(`Cargo cache cleaned (${freed} bytes freed)`);
-        return refreshStatus();
-      }),
-    );
 
   // Code cells are numbered like their editors, which skip the notes.
   let codeCount = 0;
@@ -630,6 +661,10 @@ function KernbookShell() {
   const focusView = view === "onboarding";
   const sidebarOpen = leftOpen && !focusView;
   const emptyShell = status !== null && !status.workspace_dir && !doc;
+  const open = { left: sidebarOpen, right: showInspector };
+  const widths = fitWidths(savedWidths, open, viewport);
+  const resize = (side: Side, width: number) =>
+    layoutStore.set(side, clampWidth(side, width, widths, open, viewport));
   const workspaceName = basename(status?.workspace_dir ?? "") || "Workspace";
   const rustc = status?.rustc_version?.split(" ").slice(0, 2).join(" ") ?? "rustc not found";
 
@@ -652,9 +687,12 @@ function KernbookShell() {
         data-tauri-drag-region
         className="h-11 shrink-0 bg-surface-panel border-b border-divider pl-22 pr-4 flex items-center justify-between gap-3 select-none"
       >
-        {/* 142px = the 230px sidebar minus the 88px left padding, so the toggle ends on the sidebar edge;
+        {/* The sidebar width minus the 88px left padding, so the toggle ends on the sidebar edge;
            with the sidebar hidden it sits next to the logo. */}
-        <div className={`flex shrink-0 items-center ${sidebarOpen ? "w-[142px] justify-between" : "gap-3"}`}>
+        <div
+          className={`flex shrink-0 items-center ${sidebarOpen ? "justify-between" : "gap-3"}`}
+          style={sidebarOpen ? { width: widths.left - 88 } : undefined}
+        >
           <Button
             variant="ghost"
             onClick={() => setRoute("welcome")}
@@ -782,7 +820,7 @@ function KernbookShell() {
             aria-label="Toggle Light and Dark mode"
             className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
           >
-            {prefs.dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </Button>
 
           {isNotebook && (
@@ -815,7 +853,11 @@ function KernbookShell() {
       {/* 2. Studio 3-Column Body */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {sidebarOpen && (
-          <aside className="w-[230px] shrink-0 bg-surface-panel border-r border-divider flex flex-col justify-between select-none">
+          <aside
+            data-testid="sidebar-left"
+            style={{ width: widths.left }}
+            className="shrink-0 bg-surface-panel border-r border-divider flex flex-col justify-between select-none"
+          >
             {emptyShell && (
               <SidebarStart
                 workspaces={workspaces}
@@ -912,6 +954,17 @@ function KernbookShell() {
             </div>
           </aside>
         )}
+        {sidebarOpen && (
+          <ResizeHandle
+            side="left"
+            label="Resize workspace sidebar"
+            width={widths.left}
+            min={MIN_SIDEBAR}
+            max={maxWidth("left", widths, open, viewport)}
+            onResize={(w) => resize("left", w)}
+            onReset={() => layoutStore.reset("left")}
+          />
+        )}
 
         <main className="flex-1 bg-surface overflow-y-auto px-6 py-5">
           {/* Stays mounted behind other views so cell outputs survive navigation. */}
@@ -926,8 +979,11 @@ function KernbookShell() {
                 onUpdateCell={handleUpdateCell}
                 onInsertCell={handleInsertCell}
                 onDeleteCell={handleDeleteCell}
+                onFocusCell={setActiveCellId}
                 onRunEnd={(ok) => {
                   void refreshStatus();
+                  // A run can build crates into the shared cache.
+                  void rustCache.refresh();
                   if (ok) void refreshVariables();
                 }}
                 registerRun={registerRun}
@@ -1005,6 +1061,17 @@ function KernbookShell() {
         </main>
 
         {showInspector && doc && (
+          <ResizeHandle
+            side="right"
+            label="Resize inspector"
+            width={widths.right}
+            min={MIN_SIDEBAR}
+            max={maxWidth("right", widths, open, viewport)}
+            onResize={(w) => resize("right", w)}
+            onReset={() => layoutStore.reset("right")}
+          />
+        )}
+        {showInspector && doc && (
           <InspectorDrawer
             trusted={trusted}
             showCrates={
@@ -1013,8 +1080,10 @@ function KernbookShell() {
             crates={doc.crates}
             onAddCrate={handleAddCrate}
             onRemoveCrate={handleRemoveCrate}
-            onCleanCache={() => void handleCleanCache()}
-            cacheBytes={status?.cargo_cache_bytes ?? 0}
+            width={widths.right}
+            activeCellLanguage={activeCellLanguage}
+            cacheBytes={rustCache.bytes}
+            onClearCache={() => void rustCache.clear()}
             variables={variables}
             variablesLoading={variablesLoading}
             onRefreshVariables={() => void refreshVariables()}

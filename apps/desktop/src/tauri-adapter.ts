@@ -10,13 +10,17 @@ import {
   type ExecutionEvent,
   type KernbookTransport,
   type KernelDescriptor,
+  type KernelTimingReport,
   type MissingRuntime,
   type OpenedNotebook,
+  type PoolStateDto,
   type RecentNotebook,
   type RecentWorkspace,
   type RuntimeStatusSummary,
+  type RustCacheStatus,
   type SecretMeta,
   type SetupEvent,
+  type ThemeMode,
   type VariableInfo,
   type WorkspaceFile,
 } from "@kernbook/ui/ports";
@@ -86,7 +90,18 @@ export const tauriTransport: KernbookTransport = {
     return path;
   },
   getRuntimeStatus: () => invoke<RuntimeStatusSummary>("cmd_get_runtime_status"),
-  cleanCargoCache: () => invoke<number>("cmd_clean_cargo_cache"),
+  triggerPostPaintPrewarm: (notebookLanguages) =>
+    invoke("cmd_trigger_post_paint_prewarm", { notebookLanguages }),
+  getPoolState: () => invoke<PoolStateDto>("cmd_get_pool_state"),
+  setPrewarmPreference: (enabled) => invoke("cmd_set_prewarm_preference", { enabled }),
+  getKernelTiming: () => invoke<KernelTimingReport | null>("cmd_get_kernel_timing"),
+  onPoolStateChanged: (cb) => {
+    const unlisten = listen<PoolStateDto>("pool-state-changed", (event) => cb(event.payload));
+    return () => void unlisten.then((off) => off());
+  },
+  getRustCacheStatus: () => invoke<RustCacheStatus>("cmd_get_rust_cache_status"),
+  clearRustCache: () => invoke<number>("cmd_clear_rust_cache"),
+  setWindowTheme: (mode: ThemeMode) => invoke("cmd_set_window_theme", { mode }),
   listSecrets: () => invoke<SecretMeta[]>("cmd_list_secrets"),
   saveSecret: (scope, key, value) => invoke<SecretMeta>("cmd_save_secret", { scope, key, value }),
   revealSecret: (scope, key) => invoke<string>("cmd_reveal_secret", { scope, key }),

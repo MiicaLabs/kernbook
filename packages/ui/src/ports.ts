@@ -7,6 +7,9 @@ export type ExecutionEvent =
   | { type: "error"; ename: string; evalue: string; traceback: string[] }
   | { type: "completed"; duration_ms: number };
 
+/** The wire type of a cell run's event stream; `ExecutionEvent` under the name the backend contract uses. */
+export type CellStreamEvent = ExecutionEvent;
+
 /** A language whose kernel is missing from the machine and that kernbook can set up. */
 export type MissingRuntime = "python" | "rust";
 
@@ -123,7 +126,6 @@ export interface RuntimeStatusSummary {
   rustc_version: string | null;
   active_kernel: string | null;
   kernel_ready: boolean;
-  cargo_cache_bytes: number;
   /** Whether the current workspace folder is trusted; false while no folder is open. */
   trusted: boolean;
   /** The folder is `$HOME` or a shared location (Downloads, /tmp...): trusting it needs a second confirmation. */
@@ -131,6 +133,37 @@ export interface RuntimeStatusSummary {
   /** Whether the embedded SQL engine holds a connection (it opens on the first SQL cell). */
   sql_ready: boolean;
 }
+
+/** The pre-warmed Rust kernel slot of the host's kernel pool. */
+export type WarmSlotState =
+  | { state: "cold" }
+  | { state: "warming" }
+  /** `warmed_at_ms` is unix milliseconds. */
+  | { state: "warm"; warmed_at_ms: number }
+  | { state: "disabled"; reason: "preference" | "untrusted" | "rust_missing" };
+
+/** Timings of the Rust kernel's start; every field is null until it has been measured. */
+export interface KernelTimingReport {
+  spawn_to_ready_ms: number | null;
+  warmup_cell_ms: number | null;
+  first_user_cell_ms: number | null;
+  first_user_from_warm_slot: boolean | null;
+}
+
+export interface PoolStateDto {
+  rust: WarmSlotState;
+  attached: { language: string; notebook_id: string }[];
+  prewarm_enabled: boolean;
+  timing: KernelTimingReport | null;
+}
+
+/** The shared EvCxR cache on disk; `bytes` is 0 when it does not exist. */
+export interface RustCacheStatus {
+  bytes: number;
+  exists: boolean;
+}
+
+export type ThemeMode = "system" | "light" | "dark";
 
 /** A kernel variable, or a table or view of the SQL engine. */
 export interface VariableInfo {
@@ -200,8 +233,20 @@ export interface KernbookTransport {
   /** Asks for a folder and keeps it as the default; null when the user cancels. */
   chooseDefaultFolder(): Promise<string | null>;
   getRuntimeStatus(): Promise<RuntimeStatusSummary>;
-  /** Returns the bytes freed. */
-  cleanCargoCache(): Promise<number>;
+
+  // Kernel pool (a Rust kernel started ahead of the first run) and the shared EvCxR cache
+  /** Asks the host to warm the kernels the open notebook needs; an empty list means no notebook is open. */
+  triggerPostPaintPrewarm(notebookLanguages: string[]): Promise<void>;
+  getPoolState(): Promise<PoolStateDto>;
+  setPrewarmPreference(enabled: boolean): Promise<void>;
+  getKernelTiming(): Promise<KernelTimingReport | null>;
+  /** Calls `cb` on every pool state change. Returns the function that unsubscribes. */
+  onPoolStateChanged(cb: (state: PoolStateDto) => void): () => void;
+  getRustCacheStatus(): Promise<RustCacheStatus>;
+  /** Returns the bytes freed; rejects while a Rust kernel is running a cell or warming. */
+  clearRustCache(): Promise<number>;
+  /** Tells the host the theme, so the native window chrome follows it; `"system"` follows the OS. */
+  setWindowTheme(mode: ThemeMode): Promise<void>;
 
   // Secrets (values live in the OS keychain, never in the notebook or the database)
   listSecrets(): Promise<SecretMeta[]>;

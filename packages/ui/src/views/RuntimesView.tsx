@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { PoolStatus } from "../components/PoolStatus";
 import { useTransport } from "../context/transport-context";
+import { usePoolState } from "../hooks/use-pool-state";
 import type { KernelDescriptor } from "../ports";
 import { Button } from "../primitives/button";
 
@@ -15,6 +17,7 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
   const [active, setActive] = useState<string | null>(null);
   const [sqlReady, setSqlReady] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
+  const { pool, timing } = usePoolState();
 
   const load = useCallback(async () => {
     const [found, status] = await Promise.all([
@@ -76,6 +79,8 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
           then press Discover Kernels.
         </section>
       )}
+
+      {pool && <PoolStatus pool={pool} timing={timing} />}
 
       <article className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex items-start justify-between gap-3">
         <div className="flex flex-col gap-1.5 min-w-0">
