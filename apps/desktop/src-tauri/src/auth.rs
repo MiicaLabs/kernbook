@@ -147,9 +147,9 @@ mod tests {
         assert!(reveal_after(|| Ok(()), || Err::<String, _>("locked".into())).is_err());
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     #[test]
-    fn without_macos_there_is_no_way_to_authenticate() {
+    fn without_macos_or_linux_there_is_no_way_to_authenticate() {
         assert!(authenticate("x").is_err());
     }
 }
