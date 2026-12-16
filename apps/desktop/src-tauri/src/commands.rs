@@ -25,7 +25,10 @@ use zeroize::Zeroizing;
 
 pub mod background;
 pub mod cache;
+pub mod git;
+pub mod manifest;
 pub mod runtime;
+pub mod updates;
 pub mod window;
 pub mod workspace;
 
@@ -594,7 +597,42 @@ pub async fn cmd_run_doctor(app: tauri::AppHandle) -> Vec<DoctorCheck> {
         Ok(linux) => checks.extend(linux),
         Err(e) => tracing::warn!("the Linux checks did not finish: {e}"),
     }
+    // The Git check spawns `git` and `gh`, which blocks.
+    match tauri::async_runtime::spawn_blocking(|| {
+        kernbook_runtime::git::git_sync_doctor_check_with(&git::KeychainTokenStore)
+    })
+    .await
+    {
+        Ok(check) => checks.push(check),
+        Err(e) => tracing::warn!("the Git check did not finish: {e}"),
+    }
     checks
+}
+
+/// Setting key of the Settings document, one JSON object owned by the UI.
+const USER_PREFERENCES_KEY: &str = "pref.user_json";
+/// Upper bound for the Settings document, so a bug cannot fill the database.
+const USER_PREFERENCES_MAX_BYTES: usize = 16 * 1024;
+
+#[tauri::command]
+pub async fn cmd_get_user_preferences(
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    state.db.get_setting(USER_PREFERENCES_KEY).await
+}
+
+#[tauri::command]
+pub async fn cmd_set_user_preferences(
+    state: State<'_, AppState>,
+    json: String,
+) -> Result<(), String> {
+    if json.len() > USER_PREFERENCES_MAX_BYTES {
+        return Err("preferences are too large".into());
+    }
+    if !serde_json::from_str::<serde_json::Value>(&json).is_ok_and(|v| v.is_object()) {
+        return Err("preferences must be a JSON object".into());
+    }
+    state.db.set_setting(USER_PREFERENCES_KEY, &json).await
 }
 
 /// Opens an `http(s)` URL in the system browser; any other scheme is refused.

@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import { SortableCellList } from "../components/cells/SortableCellList";
 import { PinnedBar } from "../components/pinned/PinnedBar";
 import { useTransport } from "../context/transport-context";
+import { useI18n, type TranslationKey } from "../i18n";
+import { usePreferences } from "../lib/preferences-context";
 import { applyTaskEvent, taskKey, useTasksByCell } from "../stores/pinnedStore";
 import { CodeCell, type CellLanguage } from "../components/CodeCell";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -28,32 +30,33 @@ const toLanguage = (l: string): CellLanguage => (l.startsWith("python") ? "pytho
 const INSERT_BUTTON =
   "h-6 rounded-full border-divider bg-surface-panel px-2.5 text-[11px] text-on-surface-variant hover:border-outline hover:bg-surface-panel hover:text-primary";
 
-const INSERT_KINDS: { kind: NewCellKind; label: string }[] = [
-  { kind: "rust", label: "+ Code" },
-  { kind: "markdown", label: "+ Notes" },
-  { kind: "sql", label: "+ SQL" },
-  { kind: "ts", label: "+ TypeScript" },
-  { kind: "js", label: "+ JavaScript" },
-  { kind: "go", label: "+ Go" },
+const INSERT_LABELS: Record<NewCellKind, TranslationKey> = {
+  rust: "insert.code",
+  python: "insert.code",
+  markdown: "insert.notes",
+  sql: "insert.sql",
+  ts: "insert.ts",
+  js: "insert.js",
+  go: "insert.go",
+};
+
+/** The "+ Code" button adds a cell in the default language of the preferences, then Notes and the fixed languages. */
+const insertKinds = (codeLanguage: CellLanguage): NewCellKind[] => [
+  codeLanguage,
+  "markdown",
+  ...(["sql", "ts", "js", "go"] as const).filter((kind) => kind !== codeLanguage),
 ];
 
-function InsertRow({
-  indent,
-  onInsert,
-}: {
-  indent: boolean;
-  onInsert: (kind: NewCellKind) => void;
-}) {
+function InsertRow({ onInsert }: { onInsert: (kind: NewCellKind) => void }) {
+  const { t } = useI18n();
+  const { defaultCellLanguage } = usePreferences();
   return (
-    <div
-      className={`${indent ? "pl-10" : ""} group flex items-center gap-3 py-0.5 select-none`}
-      aria-label="Insert cell"
-    >
+    <div className="group flex items-center gap-3 py-0.5 select-none" aria-label={t("insert.ariaLabel")}>
       <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 transition-opacity" />
       <div className="inline-flex items-center gap-1.5 opacity-60 group-hover:opacity-100 transition-opacity">
-        {INSERT_KINDS.map(({ kind, label }) => (
+        {insertKinds(defaultCellLanguage).map((kind) => (
           <Button key={kind} variant="outline" onClick={() => onInsert(kind)} className={INSERT_BUTTON}>
-            {label}
+            {t(INSERT_LABELS[kind])}
           </Button>
         ))}
       </div>
@@ -66,7 +69,6 @@ export function NotebookView({
   trusted,
   doc,
   cachedOutputs,
-  showCounters,
   fullWidth,
   onUpdateCell,
   onInsertCell,
@@ -82,7 +84,6 @@ export function NotebookView({
   doc: NotebookDocument;
   /** Runs cached for the cells of `doc`, by cell id. */
   cachedOutputs: Record<string, CachedCellOutput>;
-  showCounters: boolean;
   fullWidth: boolean;
   onUpdateCell: (id: string, patch: { source?: string; language?: string }) => void;
   /** Inserts after `afterIndex` (-1 for the top) and returns the new cell id. */
@@ -97,6 +98,7 @@ export function NotebookView({
   onChangePin: (id: string, pin: PinMode | null) => void;
 }) {
   const transport = useTransport();
+  const { t } = useI18n();
   const runs = useRef(new Map<string, () => Promise<boolean>>());
   const register = (id: string, run: (() => Promise<boolean>) | null) => {
     if (run) runs.current.set(id, run);
@@ -127,14 +129,13 @@ export function NotebookView({
     source.trim() ? setPendingDelete(id) : onDeleteCell(id);
   const insert = (afterIndex: number, kind: NewCellKind) =>
     setNewCellId(onInsertCell(afterIndex, kind));
-  let codeIndex = 0;
 
   return (
     <div
-      className="mx-auto flex flex-col gap-4"
+      className="mx-auto flex flex-col gap-[var(--qs-density-gap)]"
       style={{ maxWidth: fullWidth ? "100%" : 860 }}
     >
-      <InsertRow indent={showCounters} onInsert={(kind) => insert(-1, kind)} />
+      <InsertRow onInsert={(kind) => insert(-1, kind)} />
 
       <SortableCellList ids={doc.cells.map((c) => c.id)} onReorder={onReorder}>
       {(id, { handle }) => {
@@ -154,7 +155,6 @@ export function NotebookView({
             />
           ) : (
             <CodeCell
-              index={++codeIndex}
               notebookPath={doc.path}
               cellIndex={idx}
               cached={cachedOutputs[cell.id]}
@@ -162,7 +162,6 @@ export function NotebookView({
               focused={focusedId === cell.id}
               autoFocus={newCellId === cell.id}
               trusted={trusted}
-              showCounter={showCounters}
               dragHandle={handle}
               pin={cell.pin ?? null}
               onChangePin={(pin) => onChangePin(cell.id, pin)}
@@ -178,7 +177,7 @@ export function NotebookView({
               onDelete={() => requestDelete(cell.id, cell.source)}
             />
           )}
-          <InsertRow indent={showCounters} onInsert={(kind) => insert(idx, kind)} />
+          <InsertRow onInsert={(kind) => insert(idx, kind)} />
         </div>
         );
       }}
@@ -203,9 +202,9 @@ export function NotebookView({
 
       <ConfirmDialog
         open={pendingDelete !== null}
-        title="Delete this cell?"
-        description="Its content is removed from the notebook. Unsaved changes cannot be undone."
-        confirmLabel="Delete cell"
+        title={t("notebook.deleteCellTitle")}
+        description={t("notebook.deleteCellBody")}
+        confirmLabel={t("notebook.deleteCell")}
         onCancel={() => setPendingDelete(null)}
         onConfirm={() => {
           if (pendingDelete) onDeleteCell(pendingDelete);

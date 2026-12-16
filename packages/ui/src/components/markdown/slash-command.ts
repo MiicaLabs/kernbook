@@ -2,28 +2,31 @@ import { Extension } from "@tiptap/core";
 import { ReactRenderer } from "@tiptap/react";
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import { computePosition, flip, offset, shift } from "@floating-ui/dom";
+import type { Translate } from "../../i18n";
 import { SlashMenu, type SlashMenuHandle } from "./SlashMenu";
 import { CODE_CELL_ITEMS, SLASH_ITEMS, filterSlashItems, type CodeCellLanguage, type SlashItem } from "./slash-items";
 
 export interface SlashCommandOptions {
   /** Read on every selection so the host can swap the callback without rebuilding the editor. */
   getInsertCodeCell: () => ((language: CodeCellLanguage) => void) | undefined;
+  /** Read on every keystroke, so the menu follows a language switch without rebuilding the editor. */
+  getTranslate: () => Translate;
 }
 
 /** `/` opens the block menu; the menu is a floating listbox rendered next to the caret. */
 export const SlashCommand = Extension.create<SlashCommandOptions>({
   name: "slashCommand",
 
-  addOptions: () => ({ getInsertCodeCell: () => undefined }),
+  addOptions: () => ({ getInsertCodeCell: () => undefined, getTranslate: () => (key) => key }),
 
   addProseMirrorPlugins() {
-    const { getInsertCodeCell } = this.options;
+    const { getInsertCodeCell, getTranslate } = this.options;
     return [
       Suggestion<SlashItem, SlashItem>({
         editor: this.editor,
         char: "/",
         items: ({ query }) =>
-          filterSlashItems(getInsertCodeCell() ? [...SLASH_ITEMS, ...CODE_CELL_ITEMS] : SLASH_ITEMS, query),
+          filterSlashItems(getInsertCodeCell() ? [...SLASH_ITEMS, ...CODE_CELL_ITEMS] : SLASH_ITEMS, query, getTranslate()),
         command: ({ editor, range, props }) => props.run(editor, range, getInsertCodeCell()),
         render: () => {
           let renderer: ReactRenderer<SlashMenuHandle> | undefined;

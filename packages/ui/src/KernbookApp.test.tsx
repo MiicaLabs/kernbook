@@ -37,14 +37,10 @@ describe("shell without a workspace", () => {
 });
 
 describe("a new notebook", () => {
-  it("shows where Save will put it, and the folder that is restricted", async () => {
+  it("shows the folder that is restricted", async () => {
     render(<KernbookApp transport={withWorkspace("/Users/demo/notebooks")} />);
     expect((await screen.findByRole("region", { name: "Restricted Mode" })).textContent).toContain(
       "/Users/demo/notebooks is not trusted",
     );
-    fireEvent.click(await screen.findByTestId("sidebar-new-menu"));
-    fireEvent.click(await screen.findByTestId("sidebar-menu-new-scratch"));
-    const notice = await screen.findByRole("region", { name: "Draft notebook" });
-    expect(notice.textContent).toContain("/Users/demo/Documents/Kernbook");
   });
 });

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { useTransport } from "../../context/transport-context";
+import { useI18n } from "../../i18n";
 import { Button } from "../../primitives/button";
 import { frameDocument, sanitizeHtml } from "./sanitizeHtml";
 
@@ -10,6 +11,7 @@ import { frameDocument, sanitizeHtml } from "./sanitizeHtml";
  */
 export function RichHtml({ html, trusted }: { html: string; trusted: boolean }) {
   const transport = useTransport();
+  const { t } = useI18n();
   const [revealed, setRevealed] = useState(false);
   const show = trusted || revealed;
   const clean = useMemo(() => (show ? sanitizeHtml(html) : null), [html, show]);
@@ -17,9 +19,9 @@ export function RichHtml({ html, trusted }: { html: string; trusted: boolean }) 
   if (!clean) {
     return (
       <div className="flex items-center gap-3 border-l-2 border-amber bg-surface-inset px-3 py-2 text-[12px] text-on-surface-variant">
-        <span>HTML output is hidden until this workspace is trusted.</span>
+        <span>{t("rich.htmlHidden")}</span>
         <Button variant="outline" size="xs" onClick={() => setRevealed(true)} className="border-divider bg-surface-panel text-on-surface">
-          Preview sanitized HTML
+          {t("rich.htmlPreview")}
         </Button>
       </div>
     );
@@ -30,7 +32,7 @@ export function RichHtml({ html, trusted }: { html: string; trusted: boolean }) 
       <div className="h-[240px] min-h-[80px] max-h-[640px] resize-y overflow-auto border-l-2 border-emerald bg-surface-inset">
         <iframe
           sandbox=""
-          title="HTML output"
+          title={t("rich.htmlTitle")}
           srcDoc={frameDocument(clean.html)}
           data-testid="rich-output-html-frame"
           referrerPolicy="no-referrer"

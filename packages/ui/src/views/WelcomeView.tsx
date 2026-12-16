@@ -1,6 +1,7 @@
 import { ChevronRight, FilePlus2, FileText, FolderOpen, FileUp, TriangleAlert, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandMonogram } from "../components/BrandMonogram";
+import { useI18n, type Translate } from "../i18n";
 import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
 import { Kbd } from "../primitives/kbd";
@@ -13,13 +14,13 @@ const AGO_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 ];
 
 /** "2 hours ago", "yesterday"; `unixSeconds` is a Unix time. */
-function ago(unixSeconds: number): string {
+function ago(unixSeconds: number, locale: string, t: Translate): string {
   const diff = unixSeconds - Date.now() / 1000;
-  const format = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+  const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   for (const [unit, seconds] of AGO_UNITS) {
     if (Math.abs(diff) >= seconds) return format.format(Math.round(diff / seconds), unit);
   }
-  return "just now";
+  return t("time.justNow");
 }
 
 /** Home: shown when no notebook is open. */
@@ -50,25 +51,26 @@ export function WelcomeView({
   onOpenDoctor: () => void;
   shortcuts: { palette: string; newNotebook: string; openNotebook: string };
 }) {
+  const { t, locale } = useI18n();
   return (
     <div className="h-full overflow-y-auto px-6">
       <div className="mx-auto flex min-h-full w-full max-w-[920px] flex-col justify-center gap-8 py-10">
         <header className="flex flex-col gap-2">
           <BrandMonogram size={32} />
           <h1 className="mt-2 text-[26px] leading-8 font-semibold tracking-[-0.4px] text-on-surface">
-            Pick up where you left off
+            {t("welcome.title")}
           </h1>
-          <p className="text-[14px] text-on-surface-variant">Open a recent workspace or start something new.</p>
+          <p className="text-[14px] text-on-surface-variant">{t("welcome.subtitle")}</p>
         </header>
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-10">
-          <section aria-label="Recent workspaces" className="flex min-w-0 flex-col gap-2">
+          <section aria-label={t("welcome.recent")} className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center justify-between px-1">
               <h2 className="text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
-                Recent workspaces
+                {t("welcome.recent")}
               </h2>
               <Button variant="ghost" size="sm" onClick={onOpenFolder} className="text-on-surface-variant">
-                Open Folder…
+                {t("welcome.openFolder")}
               </Button>
             </div>
             {workspaces.length > 0 ? (
@@ -88,17 +90,17 @@ export function WelcomeView({
                         <span className="truncate font-mono text-xs text-on-surface-muted">{w.dir}</span>
                       </span>
                       <Badge variant="outline" className={w.trusted ? "text-emerald" : "text-on-surface-variant"}>
-                        {w.trusted ? "Trusted" : "Restricted"}
+                        {w.trusted ? t("welcome.trusted") : t("welcome.restricted")}
                       </Badge>
                       <span className="shrink-0 text-xs text-on-surface-muted group-hover:invisible group-focus-within:invisible">
-                        {ago(w.last_opened_at)}
+                        {ago(w.last_opened_at, locale, t)}
                       </span>
                       <ChevronRight className="size-4 shrink-0 text-on-surface-muted transition-transform duration-120 ease-out group-hover:translate-x-0.5 group-hover:text-on-surface" />
                     </Button>
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      aria-label={`Remove ${w.name} from recent workspaces`}
+                      aria-label={t("welcome.removeRecent", { name: w.name })}
                       onClick={() => onRemoveWorkspace(w.path)}
                       className="absolute right-9 top-1/2 -translate-y-1/2 text-on-surface-muted opacity-0 hover:bg-transparent hover:text-on-surface group-hover:opacity-100 focus-visible:opacity-100"
                     >
@@ -109,24 +111,24 @@ export function WelcomeView({
               </ul>
             ) : (
               <p className="rounded-[14px] border border-dashed border-divider px-4 py-6 text-center text-xs text-on-surface-muted">
-                Workspaces you open will show up here.
+                {t("welcome.emptyRecent")}
               </p>
             )}
           </section>
 
           <aside className="flex flex-col gap-4">
-            <section aria-label="Quick actions" className="flex flex-col gap-2">
+            <section aria-label={t("welcome.quickActions")} className="flex flex-col gap-2">
               <h2 className="flex min-h-7 items-center px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
-                Quick actions
+                {t("welcome.quickActions")}
               </h2>
               <div className="flex flex-col rounded-[14px] border border-divider bg-surface-card p-1.5">
-                <ActionRow icon={<FilePlus2 />} label="New Notebook" onClick={onNewNotebook}>
+                <ActionRow icon={<FilePlus2 />} label={t("welcome.newNotebook")} onClick={onNewNotebook}>
                   <Kbd>{shortcuts.newNotebook}</Kbd>
                 </ActionRow>
-                <ActionRow icon={<FileUp />} label="Open Notebook…" onClick={onOpenNotebook}>
+                <ActionRow icon={<FileUp />} label={t("welcome.openNotebook")} onClick={onOpenNotebook}>
                   <Kbd>{shortcuts.openNotebook}</Kbd>
                 </ActionRow>
-                <ActionRow icon={<FileText />} label={starterExists === undefined ? "Starter Notebook" : starterExists ? "Open Starter Notebook" : "Create Starter Notebook"} onClick={onOpenStarter}>
+                <ActionRow icon={<FileText />} label={starterExists === undefined ? t("welcome.starter") : starterExists ? t("welcome.openStarter") : t("welcome.createStarter")} onClick={onOpenStarter}>
                   <span className="font-mono text-xs text-on-surface-muted">welcome.md</span>
                 </ActionRow>
               </div>
@@ -139,10 +141,10 @@ export function WelcomeView({
               >
                 <p className="flex items-center gap-2 text-[13px] font-semibold text-on-amber-container">
                   <TriangleAlert className="size-4 shrink-0" />
-                  Part of your environment needs attention
+                  {t("welcome.attention")}
                 </p>
                 <p className="text-xs text-on-amber-container/90">
-                  Some languages may not run until it is fixed. You can keep working in the meantime.
+                  {t("welcome.attentionBody")}
                 </p>
                 <Button
                   variant="outline"
@@ -150,13 +152,13 @@ export function WelcomeView({
                   onClick={onOpenDoctor}
                   className="self-end border-divider bg-surface-panel text-on-surface hover:bg-surface-panel hover:border-outline"
                 >
-                  Check Environment
+                  {t("welcome.checkEnv")}
                 </Button>
               </div>
             )}
 
             <p className="flex items-center gap-2 px-1 text-xs text-on-surface-muted">
-              <Kbd>{shortcuts.palette}</Kbd> opens the command palette
+              <Kbd>{shortcuts.palette}</Kbd> {t("welcome.paletteHint")}
             </p>
           </aside>
         </div>

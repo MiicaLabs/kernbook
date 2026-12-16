@@ -24,6 +24,7 @@ import {
   CommandList,
   CommandShortcut,
 } from "../primitives/command";
+import { useI18n } from "../i18n";
 import type { ActiveRoute } from "../KernbookApp";
 import { shortcutLabel } from "../lib/shortcuts";
 import type { WorkspaceFile } from "../ports";
@@ -53,6 +54,7 @@ export function CommandPalette({
   onRunAll: () => void;
   onInterrupt: () => void;
 }) {
+  const { t } = useI18n();
   const runAndClose = (fn: () => void) => {
     fn();
     onOpenChange(false);
@@ -61,58 +63,58 @@ export function CommandPalette({
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
       <Command>
-        <CommandInput placeholder="Type a command or search notebooks..." />
+        <CommandInput placeholder={t("palette.placeholder")} />
         <CommandList>
-          <CommandEmpty>No matching commands or notebooks.</CommandEmpty>
+          <CommandEmpty>{t("palette.empty")}</CommandEmpty>
 
-          <CommandGroup heading="Execution">
+          <CommandGroup heading={t("palette.group.execution")}>
             <CommandItem onSelect={() => runAndClose(onRunAll)}>
               <Play className="w-4 h-4 mr-2" />
-              <span>Run All Cells</span>
+              <span>{t("palette.runAll")}</span>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(() => onNavigate("runtimes"))}>
               <RotateCcw className="w-4 h-4 mr-2" />
-              <span>Restart Active Kernel</span>
+              <span>{t("palette.restartKernel")}</span>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(onInterrupt)}>
               <Square className="w-4 h-4 mr-2" />
-              <span>Interrupt Execution</span>
+              <span>{t("palette.interrupt")}</span>
               <CommandShortcut>{shortcutLabel("interrupt")}</CommandShortcut>
             </CommandItem>
           </CommandGroup>
 
-          <CommandGroup heading="Workspace">
+          <CommandGroup heading={t("palette.group.workspace")}>
             <CommandItem onSelect={() => runAndClose(onNewNotebook)}>
               <FilePlus2 className="w-4 h-4 mr-2" />
-              <span>New Notebook</span>
+              <span>{t("palette.newNotebook")}</span>
               <CommandShortcut>{shortcutLabel("newNotebook")}</CommandShortcut>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(onSave)}>
               <Save className="w-4 h-4 mr-2" />
-              <span>Save Notebook</span>
+              <span>{t("palette.save")}</span>
               <CommandShortcut>{shortcutLabel("save")}</CommandShortcut>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(onSaveAs)}>
               <Save className="w-4 h-4 mr-2" />
-              <span>Save Notebook As…</span>
+              <span>{t("palette.saveAs")}</span>
               <CommandShortcut>{shortcutLabel("saveAs")}</CommandShortcut>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(() => onNavigate("notebook"))}>
               <PackagePlus className="w-4 h-4 mr-2" />
-              <span>Add Rust Crate Dependency</span>
+              <span>{t("palette.addCrate")}</span>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(() => onNavigate("notebook"))}>
               <Share className="w-4 h-4 mr-2" />
-              <span>Export Notebook to Cargo Project</span>
+              <span>{t("palette.exportCargo")}</span>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(onToggleTheme)}>
               <Contrast className="w-4 h-4 mr-2" />
-              <span>Switch Theme: Light / Dark</span>
+              <span>{t("palette.theme")}</span>
               <CommandShortcut>{shortcutLabel("theme")}</CommandShortcut>
             </CommandItem>
           </CommandGroup>
 
-          <CommandGroup heading="Notebooks">
+          <CommandGroup heading={t("palette.group.notebooks")}>
             {files.map((file) => (
               <CommandItem
                 key={file.path}
@@ -125,27 +127,27 @@ export function CommandPalette({
             ))}
           </CommandGroup>
 
-          <CommandGroup heading="Navigation">
+          <CommandGroup heading={t("palette.group.navigation")}>
             <CommandItem onSelect={() => runAndClose(() => onNavigate("runtimes"))}>
               <Cpu className="w-4 h-4 mr-2" />
-              <span>Open Runtimes Manager</span>
+              <span>{t("palette.runtimes")}</span>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(() => onNavigate("secrets"))}>
               <KeyRound className="w-4 h-4 mr-2" />
-              <span>Open Secrets (Keychain)</span>
+              <span>{t("palette.secrets")}</span>
               <CommandShortcut>{shortcutLabel("secrets")}</CommandShortcut>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(() => onNavigate("doctor"))}>
               <ShieldCheck className="w-4 h-4 mr-2" />
-              <span>Run Environment Doctor</span>
+              <span>{t("palette.doctor")}</span>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(() => onNavigate("onboarding"))}>
               <Sparkles className="w-4 h-4 mr-2" />
-              <span>Show Welcome Setup</span>
+              <span>{t("palette.welcome")}</span>
             </CommandItem>
             <CommandItem onSelect={() => runAndClose(() => onNavigate("settings"))}>
               <Settings className="w-4 h-4 mr-2" />
-              <span>Open Settings</span>
+              <span>{t("palette.settings")}</span>
               <CommandShortcut>{shortcutLabel("settings")}</CommandShortcut>
             </CommandItem>
           </CommandGroup>

@@ -260,6 +260,162 @@ export interface AppPreferences {
   showCounters: boolean;
 }
 
+
+// ---- Git/GitHub sync, workspace manifest, storage, updates, user preferences ----
+
+export type GitAuthSource = "native" | "gh_cli" | "github_oauth" | "none";
+
+export interface GitHubAuthState {
+  connected: boolean;
+  source: GitAuthSource;
+  username: string | null;
+  /** A GitHub OAuth client id is compiled in, so the Device Flow can start. */
+  oauth_configured: boolean;
+  gh_available: boolean;
+  git_user_name: string | null;
+  git_user_email: string | null;
+}
+
+export interface GitHubDeviceFlowChallenge {
+  flow_id: string;
+  user_code: string;
+  verification_uri: string;
+  expires_in_secs: number;
+  interval_secs: number;
+}
+
+export type GitHubDeviceFlowStatus = "pending" | "authorized" | "denied" | "expired" | "cancelled" | "error";
+
+/** One poll of a Device Flow; call again after `interval_secs` while `pending`. */
+export interface GitHubDeviceFlowPoll {
+  status: GitHubDeviceFlowStatus;
+  username: string | null;
+  message: string | null;
+  interval_secs: number;
+}
+
+export type GitPullStrategy = "ff_only" | "rebase";
+
+export interface GitRepoStatus {
+  is_repo: boolean;
+  branch: string | null;
+  remote_url: string | null;
+  /** `owner/name` when the remote is on github.com. */
+  github_repo: string | null;
+  ahead: number;
+  behind: number;
+  staged: string[];
+  modified: string[];
+  untracked: string[];
+  has_conflicts: boolean;
+  conflicted_files: string[];
+  active_auth_source: GitAuthSource;
+}
+
+export interface GitCommitResult {
+  sha: string;
+  summary: string;
+  files_committed: number;
+}
+
+export type GitSyncErrorKind =
+  | "auth_required"
+  | "non_fast_forward"
+  | "no_remote"
+  | "offline"
+  | "conflict"
+  | "timeout"
+  | "other";
+
+export interface GitSyncResult {
+  operation: "pull" | "push" | "abort";
+  ok: boolean;
+  auth_source: GitAuthSource;
+  error: { kind: GitSyncErrorKind; message: string; conflicted_files: string[] } | null;
+  output: string;
+}
+
+export type ManifestLanguage = "sql" | "python" | "rust" | "ts" | "js" | "go";
+
+/** `<workspace>/.kernbook`: declarative only, never a secret, never a command. */
+export interface WorkspaceManifest {
+  schema_version: 1;
+  workspace: {
+    name: string | null;
+    description: string | null;
+    default_language: ManifestLanguage | null;
+    ignore_paths: string[];
+  };
+  runtimes: { enabled: ManifestLanguage[] };
+  sync: { default_branch: string | null; auto_fetch: boolean };
+}
+
+export interface ManifestDiagnostic {
+  level: "error" | "warning";
+  /** Dotted field such as `workspace.ignore_paths`; null for the whole file. */
+  field: string | null;
+  message: string;
+}
+
+export interface ManifestReadResult {
+  /** Null when the file has errors. */
+  manifest: WorkspaceManifest | null;
+  diagnostics: ManifestDiagnostic[];
+}
+
+export interface ManifestWriteResult {
+  /** Nothing is written while false. */
+  ok: boolean;
+  diagnostics: ManifestDiagnostic[];
+}
+
+export interface CacheStats {
+  output_cache_path: string;
+  output_cache_bytes: number;
+  runtime_caches: { label: string; path: string; bytes: number }[];
+}
+
+export interface TrustedWorkspaceEntry {
+  path: string;
+  trusted_at: string | null;
+}
+
+export interface UpdateCheckResult {
+  status: "up_to_date" | "update_available" | "unavailable";
+  current_version: string;
+  latest_version: string | null;
+  release_url: string | null;
+  published_at: string | null;
+}
+
+export type Locale = "en" | "fr";
+export type ThemePreset = "quiet-studio" | "warm-paper" | "high-contrast";
+export type ThemeModeSetting = "auto" | "light" | "dark";
+export type CodeLanguage = "rust" | "python" | "sql" | "ts" | "js" | "go";
+
+/** Everything Settings controls. Saved as one JSON document by the host; the UI owns defaults and migration. */
+export interface UserPreferences {
+  locale: Locale;
+  themeMode: ThemeModeSetting;
+  themePreset: ThemePreset;
+  uiDensity: "comfortable" | "compact";
+  canvasWidth: "readable" | "full";
+  uiZoom: 90 | 100 | 110;
+  animationsMode: "system" | "reduced" | "default";
+  contrastMode: "system" | "high" | "default";
+  /** `"system"`, one of the presets, or a custom name already sanitized to `[a-zA-Z0-9 -]`. */
+  codeFontFamily: string;
+  codeFontSize: 13 | 14 | 15;
+  defaultCellLanguage: CodeLanguage;
+  defaultMarkdownMode: "rich" | "raw";
+  showLineNumbers: boolean;
+  wordWrap: boolean;
+  tabSize: 2 | 4;
+  prewarmRustKernel: boolean;
+  gitPullStrategy: GitPullStrategy;
+  checkForUpdatesOnStartup: boolean;
+}
+
 /**
  * Injected by the host app (Tauri desktop, Web preview, or Storybook).
  * Keeps @kernbook/ui completely free of @tauri-apps/api.
@@ -410,4 +566,32 @@ export interface KernbookTransport {
   // Auto-Configure: runs the whitelisted setup steps (`rust-src`, `evcxr-register`, `xcode-clt`)
   autoConfigure(steps: string[], onEvent: (event: SetupEvent) => void): Promise<void>;
   cancelAutoConfigure(): Promise<void>;
+
+  // Preferences document, Git/GitHub sync, manifest, storage, trust and updates.
+  /** The saved preferences JSON (any older shape), or null before the first save. */
+  getUserPreferences(): Promise<string | null>;
+  setUserPreferences(json: string): Promise<void>;
+
+  gitStatus(): Promise<GitRepoStatus>;
+  gitInit(): Promise<GitRepoStatus>;
+  gitCommit(message: string): Promise<GitCommitResult>;
+  gitPull(strategy: GitPullStrategy): Promise<GitSyncResult>;
+  gitPush(): Promise<GitSyncResult>;
+  gitAbortSync(): Promise<GitSyncResult>;
+  githubAuthStatus(): Promise<GitHubAuthState>;
+  githubDeviceFlowStart(): Promise<GitHubDeviceFlowChallenge>;
+  githubDeviceFlowPoll(flowId: string): Promise<GitHubDeviceFlowPoll>;
+  githubDeviceFlowCancel(flowId: string): Promise<void>;
+  githubAuthDisconnect(): Promise<void>;
+
+  /** The open workspace's `.kernbook`, or null when it has none. */
+  readWorkspaceManifest(): Promise<ManifestReadResult | null>;
+  writeWorkspaceManifest(manifest: WorkspaceManifest): Promise<ManifestWriteResult>;
+
+  getCacheStats(): Promise<CacheStats>;
+  /** Clears cached cell outputs only; notebooks and secrets are never touched. Returns the bytes freed. */
+  clearOutputCache(): Promise<number>;
+  listTrustedWorkspaces(): Promise<TrustedWorkspaceEntry[]>;
+  revokeTrustedWorkspace(path: string): Promise<void>;
+  checkForUpdates(): Promise<UpdateCheckResult>;
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, ChevronDown, ChevronRight, Copy } from "lucide-react";
+import { useI18n } from "../i18n";
 import { foldBacktrace } from "../lib/backtrace";
 import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
@@ -20,6 +21,7 @@ const asTsv = (t: TableResult) =>
   [t.columns, ...t.rows].map((row) => row.join("\t")).join("\n");
 
 function ResultTable({ table, durationMs }: { table: TableResult; durationMs: number | null }) {
+  const { t } = useI18n();
   return (
     <div>
       <div className="overflow-auto max-h-[360px] border-l-2 border-emerald bg-surface-inset [&_[data-slot=table-container]]:overflow-visible">
@@ -60,8 +62,10 @@ function ResultTable({ table, durationMs }: { table: TableResult; durationMs: nu
       </div>
       <p className="px-3 pt-1 font-mono text-[11px] text-on-surface-muted tabular-nums">
         {table.truncated
-          ? `showing ${table.rows.length.toLocaleString()} of ${table.total_rows.toLocaleString()} rows (truncated)`
-          : `${table.total_rows.toLocaleString()} ${table.total_rows === 1 ? "row" : "rows"}`}
+          ? t("output.rowsTruncated", { shown: table.rows.length.toLocaleString(), total: table.total_rows.toLocaleString() })
+          : table.total_rows === 1
+            ? t("output.row")
+            : t("output.rows", { count: table.total_rows.toLocaleString() })}
         {durationMs !== null && ` • ${durationMs} ms`}
       </p>
     </div>
@@ -72,7 +76,6 @@ const TEXT = "px-3 py-2 font-mono text-[13px] leading-relaxed whitespace-pre-wra
 
 /** Result panel under a cell's editor: header, then stdout/result, stderr, error or table. */
 export function CellOutput({
-  index,
   running,
   durationMs,
   stdout,
@@ -86,7 +89,6 @@ export function CellOutput({
   stale = false,
   onClear,
 }: {
-  index: number;
   /** While true the output is still streaming in. */
   running: boolean;
   durationMs: number | null;
@@ -111,6 +113,7 @@ export function CellOutput({
   stale?: boolean;
   onClear: () => void;
 }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const [showFullTrace, setShowFullTrace] = useState(false);
   const failed = error !== null;
@@ -131,10 +134,10 @@ export function CellOutput({
   };
 
   return (
-    <section aria-label={`Output ${index}`} className="flex flex-col gap-1">
+    <section aria-label={t("output.title")} className="flex flex-col gap-1">
       <header className="flex items-center justify-between gap-3 text-[11px] select-none">
         <div className="flex items-center gap-2">
-          <span className="font-mono font-medium text-on-surface-variant">Out [{index}]</span>
+          <span className="font-mono font-medium text-on-surface-variant">{t("output.title")}</span>
           <span
             role="status"
             className={`font-mono tabular-nums ${
@@ -145,16 +148,16 @@ export function CellOutput({
                   : "text-emerald"
             }`}
           >
-            {running ? "Running…" : interrupted ? "Interrupted" : failed ? "Failed" : "✓"}
+            {running ? t("output.running") : interrupted ? t("output.interrupted") : failed ? t("output.failed") : "✓"}
             {!running && durationMs !== null && ` ${durationMs} ms`}
           </span>
           {cached && !running && (
             <Badge
               variant="outline"
-              title="Restored from the last run"
+              title={t("output.restored")}
               className="h-auto px-1.5 py-0 border-divider bg-surface-inset text-[10px] font-normal text-on-surface-muted"
             >
-              {stale ? "Cached · Edited" : "Cached"}
+              {stale ? t("output.cachedEdited") : t("output.cached")}
             </Badge>
           )}
         </div>
@@ -166,7 +169,7 @@ export function CellOutput({
             className="h-auto gap-1 px-1 text-[11px] text-on-surface-muted hover:text-on-surface"
           >
             {copied ? <Check className="text-emerald" /> : <Copy />}
-            <span>Copy</span>
+            <span>{t("output.copy")}</span>
           </Button>
           <Button
             variant="ghost"
@@ -174,14 +177,14 @@ export function CellOutput({
             onClick={onClear}
             className="h-auto px-1 text-[11px] text-on-surface-muted hover:text-on-surface"
           >
-            Clear
+            {t("output.clear")}
           </Button>
         </div>
       </header>
 
       {empty ? (
         <p className="font-mono text-[13px] text-on-surface-variant">
-          ✓ Executed in {durationMs ?? 0} ms (no output)
+          {t("output.executedNoOutput", { ms: durationMs ?? 0 })}
         </p>
       ) : (
         <div className="flex flex-col gap-1">
@@ -230,8 +233,10 @@ export function CellOutput({
                       {showFullTrace ? <ChevronDown /> : <ChevronRight />}
                       <span>
                         {showFullTrace
-                          ? "Hide internal frames"
-                          : `Show full trace (${folded.hiddenFrames} internal ${folded.hiddenFrames === 1 ? "frame" : "frames"} hidden)`}
+                          ? t("output.hideFrames")
+                          : folded.hiddenFrames === 1
+                            ? t("output.showTraceOne")
+                            : t("output.showTrace", { count: folded.hiddenFrames })}
                       </span>
                     </Button>
                   )}

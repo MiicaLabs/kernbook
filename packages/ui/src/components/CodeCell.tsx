@@ -5,8 +5,8 @@ import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
 import { rust } from "@codemirror/lang-rust";
 import { sql } from "@codemirror/lang-sql";
-import { Prec, type Extension } from "@codemirror/state";
-import { keymap, placeholder } from "@codemirror/view";
+import { EditorState, Prec, type Extension } from "@codemirror/state";
+import { EditorView, keymap, placeholder } from "@codemirror/view";
 import {
   Check,
   ChevronDown,
@@ -19,7 +19,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTransport } from "../context/transport-context";
+import { useI18n, type TranslationKey } from "../i18n";
 import { codeMirrorTheme } from "../lib/codemirror-theme";
+import { usePreferences } from "../lib/preferences-context";
 import { shortcutLabel } from "../lib/shortcuts";
 import {
   RuntimeMissingError,
@@ -96,8 +98,16 @@ export const LANGUAGE_META: Record<CellLanguage, { label: string; pillClass: str
   },
 };
 
+const LANGUAGE_MENU: Record<CellLanguage, TranslationKey> = {
+  rust: "cell.langRust",
+  python: "cell.langPython",
+  sql: "cell.langSql",
+  ts: "cell.langTs",
+  js: "cell.langJs",
+  go: "cell.langGo",
+};
+
 export function CodeCell({
-  index,
   notebookPath,
   cellIndex,
   cached,
@@ -105,7 +115,6 @@ export function CodeCell({
   focused,
   autoFocus = false,
   trusted,
-  showCounter = true,
   pin = null,
   dragHandle,
   onFocus,
@@ -117,8 +126,6 @@ export function CodeCell({
   onChangePin,
   onDelete,
 }: {
-  /** Counter shown next to the cell. */
-  index: number;
   /** File of the open notebook; empty until it is saved, and then nothing is cached. */
   notebookPath: string;
   /** Position of the cell in the notebook, which is how its cached run is found. */
@@ -130,7 +137,6 @@ export function CodeCell({
   /** Puts the caret in the editor when the cell mounts, for a cell just inserted. */
   autoFocus?: boolean;
   trusted: boolean;
-  showCounter?: boolean;
   /** How the cell is pinned; the pin control shows only when `onChangePin` is given. */
   pin?: PinMode | null;
   /** Drag handle rendered at the start of the header. */
@@ -148,6 +154,8 @@ export function CodeCell({
   onDelete: () => void;
 }) {
   const transport = useTransport();
+  const { t } = useI18n();
+  const prefs = usePreferences();
   const [running, setRunning] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [durationMs, setDurationMs] = useState<number | null>(null);
@@ -256,24 +264,24 @@ export function CodeCell({
       // Deno ends an interrupted cell without any error output.
       if (stopped.current && !failed) {
         failed = true;
-        setErrorBlock({ title: "Interrupted", detail: "", interrupted: true });
+        setErrorBlock({ title: t("cell.interrupted"), detail: "", interrupted: true });
       }
     } catch (err) {
       failed = true;
       if (err instanceof RuntimeMissingError) {
         const name = LANGUAGE_META[err.language].label;
         const setUp = onSetUpRuntime && {
-          label: `Configure ${name}`,
+          label: t("cell.configure", { name }),
           onClick: () => onSetUpRuntime(err.language),
         };
         setErrorBlock({
-          title: `${name} is not set up on this machine yet.`,
-          detail: "Configure it, then run the cell again.",
+          title: t("cell.notSetUp", { name }),
+          detail: t("cell.configureThenRun"),
           setUp,
         });
       } else {
         setErrorBlock({
-          title: "Execution failed",
+          title: t("cell.executionFailed"),
           detail: String(err),
         });
       }
@@ -298,7 +306,7 @@ export function CodeCell({
       try {
         await transport.stopBackgroundTask({ notebookPath, cellId: cell.id });
       } catch {
-        toast.error("The background task could not be stopped, so the cell stays pinned.");
+        toast.error(t("cell.bgStopFailed"));
         return;
       }
     }
@@ -328,33 +336,6 @@ export function CodeCell({
       className="flex items-stretch gap-3"
       onClick={onFocus}
     >
-      {showCounter && (
-        <div className="w-7 pt-4 flex flex-col items-end shrink-0 select-none">
-          <div className="flex items-center gap-1">
-            {stale && <span className="w-1.5 h-1.5 rounded-full bg-amber" aria-hidden="true" />}
-            <span
-              className={`font-mono text-[11px] tabular-nums font-medium ${
-                errorBlock
-                  ? "text-on-error-container"
-                  : running
-                    ? "text-amber"
-                    : focused
-                      ? "text-on-primary-container"
-                      : "text-on-surface-muted"
-              }`}
-            >
-              [{index}]
-            </span>
-          </div>
-          {stale && (
-            <span
-              className="w-px flex-1 mt-2 mr-0.5 bg-amber/30"
-              aria-hidden="true"
-            />
-          )}
-        </div>
-      )}
-
       <article
         className={`flex-1 min-w-0 rounded-[14px] bg-surface-card border overflow-hidden transition-shadow ${
           focused
@@ -365,7 +346,7 @@ export function CodeCell({
       >
         {running && <div className="compiling-shimmer-bar w-full" aria-hidden="true" />}
 
-        <div className="p-4 flex flex-col gap-3">
+        <div className="flex flex-col gap-3 p-[var(--qs-density-pad)]">
           <header className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap">
               {dragHandle}
@@ -378,22 +359,22 @@ export function CodeCell({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="min-w-[150px]">
                   <DropdownMenuItem onClick={() => onChangeLanguage("rust")}>
-                    Rust (EvCxR)
+                    {t(LANGUAGE_MENU["rust"])}
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => onChangeLanguage("python")}>
-                    Python (ipykernel)
+                    {t(LANGUAGE_MENU["python"])}
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => onChangeLanguage("sql")}>
-                    SQL • DuckDB (Embedded)
+                    {t(LANGUAGE_MENU["sql"])}
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => onChangeLanguage("ts")}>
-                    TypeScript (Deno)
+                    {t(LANGUAGE_MENU["ts"])}
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => onChangeLanguage("js")}>
-                    JavaScript (Deno)
+                    {t(LANGUAGE_MENU["js"])}
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => onChangeLanguage("go")}>
-                    Go (GoNB)
+                    {t(LANGUAGE_MENU["go"])}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -404,7 +385,7 @@ export function CodeCell({
                   className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-container text-on-amber-container text-[11px] font-medium tabular-nums"
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-amber" />
-                  <span>Running… {(elapsedMs / 1000).toFixed(1)}s</span>
+                  <span>{t("cell.running", { seconds: (elapsedMs / 1000).toFixed(1) })}</span>
                 </span>
               )}
 
@@ -413,7 +394,7 @@ export function CodeCell({
                   role="status"
                   className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-container text-on-amber-container text-[11px] font-medium"
                 >
-                  Edited • Stale
+                  {t("cell.stale")}
                 </span>
               )}
 
@@ -440,7 +421,7 @@ export function CodeCell({
                   className="h-6 px-2 rounded-full text-[11px] text-on-surface-variant hover:text-on-surface gap-1"
                 >
                   <Square className="w-3 h-3" />
-                  <span>Stop</span>
+                  <span>{t("cell.stop")}</span>
                   <Kbd>{shortcutLabel("interrupt")}</Kbd>
                 </Button>
               ) : (
@@ -451,7 +432,7 @@ export function CodeCell({
                     disabled={!trusted}
                     onClick={() => void handleRun()}
                     data-testid="cell-run"
-                    aria-label={stale ? "Re-run cell" : "Run cell"}
+                    aria-label={stale ? t("cell.rerun") : t("cell.run")}
                     className="w-6 h-6 rounded-full text-primary hover:bg-surface-hover disabled:opacity-40"
                   >
                     {!trusted ? (
@@ -470,7 +451,7 @@ export function CodeCell({
                         errorBlock ? `${errorBlock.title}\n${errorBlock.detail}` : cell.code,
                       )
                     }
-                    aria-label={errorBlock ? "Copy diagnostic" : "Copy cell code"}
+                    aria-label={errorBlock ? t("cell.copyDiagnostic") : t("cell.copyCode")}
                     className="w-6 h-6 rounded-full text-on-surface-muted hover:text-on-surface hover:bg-surface-hover"
                   >
                     {copied ? <Check className="w-3.5 h-3.5 text-emerald" /> : <Copy className="w-3.5 h-3.5" />}
@@ -479,7 +460,7 @@ export function CodeCell({
                     variant="ghost"
                     size="icon"
                     onClick={onDelete}
-                    aria-label="Delete cell"
+                    aria-label={t("cell.delete")}
                     className="w-6 h-6 rounded-full text-on-surface-muted hover:text-on-error-container hover:bg-surface-hover"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -511,20 +492,21 @@ export function CodeCell({
                   })),
                 ),
               ),
-              placeholder(cell.language === "sql" ? "-- Write SQL query…" : "// Write code…"),
+              placeholder(cell.language === "sql" ? t("cell.placeholderSql") : t("cell.placeholderCode")),
+              EditorState.tabSize.of(prefs.tabSize),
+              ...(prefs.wordWrap ? [EditorView.lineWrapping] : []),
             ]}
             basicSetup={{
-              lineNumbers: Boolean(errorBlock),
+              lineNumbers: prefs.showLineNumbers || Boolean(errorBlock),
               foldGutter: false,
               highlightActiveLine: false,
             }}
-            className="font-mono text-[13px] leading-[1.6] [&_.cm-editor.cm-focused]:outline-none"
+            className="text-[length:var(--qs-code-font-size)] leading-[1.6] [font-family:var(--qs-code-font)] [&_.cm-editor.cm-focused]:outline-none"
           />
 
           {(running ? outputLines.length + stderrLines.length > 0 : hasRun) && (
             <div data-testid="cell-output" className={stale ? "opacity-75 transition-opacity" : undefined}>
               <CellOutput
-                index={index}
                 running={running}
                 durationMs={durationMs}
                 stdout={outputLines}

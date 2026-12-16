@@ -104,6 +104,7 @@ pub fn run() {
                 tauri::async_runtime::block_on(state.set_workspace(dir));
             }
             app.manage(BackgroundTaskActor::system(Arc::new(SystemClock), false));
+            app.manage(kernbook_runtime::git::DeviceFlowRegistry::default());
             app.manage(state);
             exit_on_sigterm(app.handle());
             #[cfg(target_os = "macos")]
@@ -158,6 +159,26 @@ pub fn run() {
             commands::cmd_trust_workspace,
             commands::cmd_create_starter_workspace,
             commands::cmd_starter_exists,
+            commands::cmd_get_user_preferences,
+            commands::cmd_set_user_preferences,
+            commands::git::cmd_git_status,
+            commands::git::cmd_git_init,
+            commands::git::cmd_git_commit,
+            commands::git::cmd_git_pull,
+            commands::git::cmd_git_push,
+            commands::git::cmd_git_abort_sync,
+            commands::git::cmd_github_auth_status,
+            commands::git::cmd_github_device_flow_start,
+            commands::git::cmd_github_device_flow_poll,
+            commands::git::cmd_github_device_flow_cancel,
+            commands::git::cmd_github_auth_disconnect,
+            commands::manifest::cmd_read_workspace_manifest,
+            commands::manifest::cmd_write_workspace_manifest,
+            commands::updates::cmd_get_cache_stats,
+            commands::updates::cmd_clear_output_cache,
+            commands::updates::cmd_list_trusted_workspaces,
+            commands::updates::cmd_revoke_trusted_workspace,
+            commands::updates::cmd_check_for_updates,
             commands::cmd_get_preferences,
             commands::cmd_set_preferences,
             commands::cmd_auto_configure,
@@ -187,6 +208,9 @@ pub fn run() {
 fn stop_kernels(app: &tauri::AppHandle) {
     let state = app.state::<AppState>();
     let background = app.state::<BackgroundTaskActor>();
+    // An in-flight GitHub sign-in must not outlive the app.
+    app.state::<kernbook_runtime::git::DeviceFlowRegistry>()
+        .cancel_all();
     let finished = block_within(EXIT_BUDGET, async {
         tokio::join!(
             commands::stop_active_session(&state),

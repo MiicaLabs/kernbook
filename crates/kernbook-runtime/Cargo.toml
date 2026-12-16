@@ -25,6 +25,7 @@ hmac = { workspace = true }
 sha2 = { workspace = true }
 ureq = { workspace = true }
 time = { workspace = true }
+toml = { workspace = true }
 tracing = { workspace = true }
 zeroize = { workspace = true }
 base64 = "0.23"
@@ -36,6 +37,7 @@ notify = { version = "8", default-features = false, features = ["macos_fsevent"]
 keyring = { workspace = true, features = ["async-secret-service", "async-io", "crypto-rust"] }
 
 [dev-dependencies]
+kernbook-storage = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 

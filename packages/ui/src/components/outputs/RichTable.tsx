@@ -1,5 +1,6 @@
 import { useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { useI18n } from "../../i18n";
 
 const ROW_HEIGHT = 24;
 const MIN_COL = 120;
@@ -26,6 +27,7 @@ export function parseTablePayload(data: string): TablePayload | null {
 
 /** Table rendered as React text nodes and virtualized by row; no cell value ever reaches `innerHTML`. */
 export function RichTable({ table }: { table: TablePayload }) {
+  const { t } = useI18n();
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: table.rows.length,
@@ -45,7 +47,7 @@ export function RichTable({ table }: { table: TablePayload }) {
       ref={scrollRef}
       role="table"
       tabIndex={0}
-      aria-label="Table output"
+      aria-label={t("rich.table")}
       aria-rowcount={table.rows.length + 1}
       aria-colcount={columns}
       data-testid="rich-output-table"

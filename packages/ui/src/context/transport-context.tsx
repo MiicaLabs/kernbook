@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type {
   AppPreferences,
+  GitRepoStatus,
   KernbookTransport,
   NotebookDocument,
   PoolStateDto,
@@ -19,6 +20,23 @@ const MOCK_DOC: NotebookDocument = {
     { kind: "markdown", id: "m1", source: "# HTTP Latency Benchmark" },
     { kind: "code", id: "c1", language: "rust", source: "let x = 21 * 2;\nx", execution_count: null },
   ],
+};
+
+let mockUserPrefs: string | null = null;
+
+const MOCK_GIT_STATUS: GitRepoStatus = {
+  is_repo: false,
+  branch: null,
+  remote_url: null,
+  github_repo: null,
+  ahead: 0,
+  behind: 0,
+  staged: [],
+  modified: [],
+  untracked: [],
+  has_conflicts: false,
+  conflicted_files: [],
+  active_auth_source: "none",
 };
 
 const OPENED_DOC: OpenedNotebook = { ...MOCK_DOC, cached_outputs: [] };
@@ -278,6 +296,42 @@ export const mockTransport: KernbookTransport = {
   deleteSecret: async (scope, key) => void mockSecrets.delete(`${scope}/${key}`),
   exportRedactedDoctorReport: async () => null,
   getAppVersion: async () => "0.0.0-dev",
+  getUserPreferences: async () => mockUserPrefs,
+  setUserPreferences: async (json) => void (mockUserPrefs = json),
+  gitStatus: async () => MOCK_GIT_STATUS,
+  gitInit: async () => MOCK_GIT_STATUS,
+  gitCommit: async () => ({ sha: "0000000", summary: "mock", files_committed: 0 }),
+  gitPull: async () => ({ operation: "pull", ok: true, auth_source: "none", error: null, output: "" }),
+  gitPush: async () => ({ operation: "push", ok: true, auth_source: "none", error: null, output: "" }),
+  gitAbortSync: async () => ({ operation: "abort", ok: true, auth_source: "none", error: null, output: "" }),
+  githubAuthStatus: async () => ({
+    connected: false,
+    source: "none",
+    username: null,
+    oauth_configured: false,
+    gh_available: false,
+    git_user_name: null,
+    git_user_email: null,
+  }),
+  githubDeviceFlowStart: async () => {
+    throw new Error("oauth_not_configured");
+  },
+  githubDeviceFlowPoll: async () => ({ status: "cancelled", username: null, message: null, interval_secs: 5 }),
+  githubDeviceFlowCancel: async () => {},
+  githubAuthDisconnect: async () => {},
+  readWorkspaceManifest: async () => null,
+  writeWorkspaceManifest: async () => ({ ok: true, diagnostics: [] }),
+  getCacheStats: async () => ({ output_cache_path: "", output_cache_bytes: 0, runtime_caches: [] }),
+  clearOutputCache: async () => 0,
+  listTrustedWorkspaces: async () => [],
+  revokeTrustedWorkspace: async () => {},
+  checkForUpdates: async () => ({
+    status: "unavailable",
+    current_version: "0.0.0-dev",
+    latest_version: null,
+    release_url: null,
+    published_at: null,
+  }),
   getPreferences: async () => mockPrefs,
   setPreferences: async (prefs) => void (mockPrefs = prefs),
   executeCell: async (kernelName, _code, onEvent) => {

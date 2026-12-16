@@ -1,5 +1,8 @@
 import { toast } from "sonner";
+import { useI18n } from "../../i18n";
 import { useTransport } from "../../context/transport-context";
+import { isIgnored } from "../../lib/manifest-filter";
+import type { WorkspaceTreeNode } from "../../ports";
 import { workspaceTreeStore } from "../../stores/workspaceTreeStore";
 import { WorkspaceTree } from "./WorkspaceTree";
 import { useWorkspaceTree } from "./use-workspace-tree";
@@ -17,6 +20,7 @@ export function WorkspaceTreePanel({
   onDeleted,
   createRequest,
   onCreateRequestHandled,
+  ignorePaths = [],
 }: {
   root: string;
   selectedPath: string | null;
@@ -25,9 +29,17 @@ export function WorkspaceTreePanel({
   onDeleted?: (path: string) => void;
   createRequest?: { kind: "notebook" | "folder"; id: number } | null;
   onCreateRequestHandled?: () => void;
+  /** Paths of the workspace manifest hidden from the tree, relative to `root`. */
+  ignorePaths?: readonly string[];
 }) {
   const transport = useTransport();
-  const { tree, error, reload } = useWorkspaceTree();
+  const { t } = useI18n();
+  const { tree: fullTree, error, reload } = useWorkspaceTree();
+  const hide = (nodes: WorkspaceTreeNode[]): WorkspaceTreeNode[] =>
+    nodes
+      .filter((n) => !isIgnored(root, n.path, ignorePaths))
+      .map((n) => (n.kind === "dir" ? { ...n, children: hide(n.children) } : n));
+  const tree = ignorePaths.length === 0 ? fullTree : hide(fullTree);
 
   const attempt = async (action: () => Promise<void>) => {
     try {
@@ -48,7 +60,7 @@ export function WorkspaceTreePanel({
     <>
       {error && (
         <p role="alert" className="px-3 py-1 text-[12px] text-on-surface-muted">
-          Could not read the folder: {error}
+          {t("tree.readError", { error })}
         </p>
       )}
       <WorkspaceTree

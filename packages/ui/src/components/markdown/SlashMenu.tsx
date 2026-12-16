@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
+import { useI18n } from "../../i18n";
 import { cn } from "../../lib/utils";
-import type { SlashItem } from "./slash-items";
+import { slashHint, slashLabel, type SlashItem } from "./slash-items";
 
 export interface SlashMenuHandle {
   /** Returns true when the key was consumed by the menu. */
@@ -14,6 +15,7 @@ interface Props {
 
 /** The `/` block picker: a listbox navigated with the arrow keys while focus stays in the editor. */
 export const SlashMenu = forwardRef<SlashMenuHandle, Props>(function SlashMenu({ items, onSelect }, ref) {
+  const { t } = useI18n();
   const [selected, setSelected] = useState(0);
 
   useEffect(() => setSelected(0), [items]);
@@ -39,13 +41,13 @@ export const SlashMenu = forwardRef<SlashMenuHandle, Props>(function SlashMenu({
     <div
       data-testid="markdown-slash-menu"
       role="listbox"
-      aria-label="Insert a block"
+      aria-label={t("slash.ariaLabel")}
       aria-activedescendant={active ? `slash-option-${active.id}` : undefined}
       onMouseDown={(e) => e.preventDefault()}
       className="max-h-72 w-64 overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
     >
       {items.length === 0 ? (
-        <p className="px-2 py-1.5 text-[12px] text-on-surface-muted">No matching block</p>
+        <p className="px-2 py-1.5 text-[12px] text-on-surface-muted">{t("slash.none")}</p>
       ) : (
         items.map((item, index) => (
           <button
@@ -63,8 +65,8 @@ export const SlashMenu = forwardRef<SlashMenuHandle, Props>(function SlashMenu({
               index === selected && "bg-accent text-accent-foreground",
             )}
           >
-            <span className="text-[13px] font-medium">{item.label}</span>
-            <span className="text-[11px] text-on-surface-muted">{item.hint}</span>
+            <span className="text-[13px] font-medium">{slashLabel(item, t)}</span>
+            <span className="text-[11px] text-on-surface-muted">{slashHint(item, t)}</span>
           </button>
         ))
       )}

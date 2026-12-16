@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Lock, Plus, RefreshCw, X } from "lucide-react";
+import { useI18n } from "../i18n";
 import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
 import { Card } from "../primitives/card";
@@ -56,6 +57,7 @@ export function InspectorDrawer({
   onRefreshVariables: () => void;
   outlineItems: { id: string; label: string; level?: 1 | 2 | 3; accent?: "amber" | "default" }[];
 }) {
+  const { t } = useI18n();
   const [crateInput, setCrateInput] = useState("");
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -83,14 +85,14 @@ export function InspectorDrawer({
             >
               {showCrates && (
                 <TabsTrigger value="crates" className="text-xs rounded-[6px]">
-                  Crates
+                  {t("inspector.crates")}
                 </TabsTrigger>
               )}
               <TabsTrigger value="variables" className="text-xs rounded-[6px]">
-                Variables
+                {t("inspector.variables")}
               </TabsTrigger>
               <TabsTrigger value="outline" className="text-xs rounded-[6px]">
-                Outline
+                {t("inspector.outline")}
               </TabsTrigger>
             </TabsList>
 
@@ -108,8 +110,8 @@ export function InspectorDrawer({
                   value={crateInput}
                   onChange={(e) => setCrateInput(e.target.value)}
                   disabled={!trusted}
-                  placeholder={trusted ? "Add crate (name@ver)" : "Add Crate (Paused)"}
-                  aria-label="Add Crate"
+                  placeholder={trusted ? t("inspector.addCrate") : t("inspector.addCratePaused")}
+                  aria-label={t("inspector.addCrateLabel")}
                   className="h-6 border-0 bg-transparent p-0 text-[13px] shadow-none focus-visible:ring-0"
                 />
               </form>
@@ -137,7 +139,7 @@ export function InspectorDrawer({
                           variant="ghost"
                           size="icon-xs"
                           onClick={() => onRemoveCrate(crate.name)}
-                          aria-label={`Remove ${crate.name}`}
+                          aria-label={t("inspector.removeCrate", { name: crate.name })}
                           className="size-4 text-on-surface-muted hover:bg-transparent hover:text-primary"
                         >
                           <X className="size-3" />
@@ -163,7 +165,7 @@ export function InspectorDrawer({
             <TabsContent value="variables" className="mt-3 flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-on-surface-muted tabular-nums">
-                  {variables.length} {variables.length === 1 ? "variable" : "variables"}
+                  {variables.length === 1 ? t("inspector.variableOne") : t("inspector.variableCount", { count: variables.length })}
                 </span>
                 <Button
                   variant="ghost"
@@ -173,15 +175,15 @@ export function InspectorDrawer({
                   className="h-6 px-2 rounded-full text-[11px] text-on-surface-variant hover:text-primary gap-1"
                 >
                   <RefreshCw className={`w-3 h-3 ${variablesLoading ? "animate-spin" : ""}`} />
-                  <span>Refresh</span>
+                  <span>{t("inspector.refresh")}</span>
                 </Button>
               </div>
 
               {variables.length === 0 && (
                 <p className="text-[13px] text-on-surface-muted">
                   {trusted
-                    ? "No variables or tables yet. Run a cell that defines one, or create a table in a SQL cell."
-                    : "Restricted Mode: trust this workspace to inspect variables."}
+                    ? t("inspector.noVariables")
+                    : t("inspector.restricted")}
                 </p>
               )}
 

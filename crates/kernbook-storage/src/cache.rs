@@ -208,6 +208,25 @@ impl DbWriter {
         .await
     }
 
+    /// Deletes every cached cell run, compacts the database and returns the bytes it freed. Only the
+    /// `cell_output_cache` rows go: trust, recents, settings and secret metadata are untouched.
+    pub async fn clear_all_outputs(&self) -> Result<u64, String> {
+        self.write(|conn| {
+            let size = |conn: &rusqlite::Connection| -> rusqlite::Result<i64> {
+                conn.query_row(
+                    "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size",
+                    [],
+                    |r| r.get(0),
+                )
+            };
+            let before = size(conn)?;
+            conn.execute("DELETE FROM cell_output_cache", [])?;
+            conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+            Ok(u64::try_from(before - size(conn)?).unwrap_or(0))
+        })
+        .await
+    }
+
     /// Follows a rename or move: cached cell runs and the recent list move to `to`. For a folder, every
     /// notebook below it moves with it. An entry already at the destination is replaced.
     pub async fn rename_notebook_path(&self, from: &str, to: &str) -> Result<(), String> {
@@ -314,6 +333,34 @@ mod tests {
         {"type":"stream","stream":"stdout","text":"hello\n"},
         {"type":"table","columns":["region","orders"],"rows":[["EMEA","1204"],["APAC","NULL"]],"total_rows":2,"truncated":false}
     ]"#;
+
+    #[tokio::test]
+    async fn clearing_all_outputs_keeps_everything_else() -> Result<(), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let db = open(&dir)?;
+        let notes = dir.path().join("a.md");
+        std::fs::write(&notes, "# kept").map_err(|e| e.to_string())?;
+        db.put_cell_output("/w/a.md", output(0, "x", &"y".repeat(200_000)))
+            .await?;
+        db.put_cell_output("/w/b.md", output(1, "x", "[]")).await?;
+        db.set_workspace_trusted("/w", true).await?;
+        db.set_setting("k", "v").await?;
+        let notes_path = notes.to_string_lossy().into_owned();
+        db.add_recent_notebook(&notes_path, 1).await?;
+
+        assert!(db.clear_all_outputs().await? > 100_000);
+        assert!(db.notebook_outputs("/w/a.md").await?.is_empty());
+        assert!(db.notebook_outputs("/w/b.md").await?.is_empty());
+        assert!(db.is_workspace_trusted("/w").await?);
+        assert_eq!(db.get_setting("k").await?.as_deref(), Some("v"));
+        assert_eq!(db.list_recent_notebooks().await?.len(), 1);
+        assert_eq!(
+            std::fs::read_to_string(notes).map_err(|e| e.to_string())?,
+            "# kept"
+        );
+        assert_eq!(db.clear_all_outputs().await?, 0);
+        Ok(())
+    }
 
     #[tokio::test]
     async fn output_roundtrips_and_a_new_run_replaces_it() -> Result<(), String> {

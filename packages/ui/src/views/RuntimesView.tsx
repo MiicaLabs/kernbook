@@ -3,6 +3,7 @@ import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { PoolStatus } from "../components/PoolStatus";
 import { useTransport } from "../context/transport-context";
+import { useI18n } from "../i18n";
 import { usePoolState } from "../hooks/use-pool-state";
 import type { DoctorCheck, KernelDescriptor } from "../ports";
 import { Button } from "../primitives/button";
@@ -18,6 +19,7 @@ const LANGUAGE_PILL: Record<string, string> = {
 const GUIDED_CHECKS = ["deno_runtime", "go_toolchain", "gonb_kernel"];
 
 function GuidedRuntime({ check }: { check: DoctorCheck }) {
+  const { t } = useI18n();
   return (
     <article
       data-testid={`runtime-${check.id}`}
@@ -49,10 +51,10 @@ function GuidedRuntime({ check }: { check: DoctorCheck }) {
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label={`Copy command for ${check.title}`}
+            aria-label={t("runtimes.copyFor", { title: check.title })}
             onClick={() => {
               void navigator.clipboard.writeText(check.remediation_cmd ?? "");
-              toast.success("Command copied");
+              toast.success(t("doctor.commandCopied"));
             }}
           >
             <Copy className="size-3.5" />
@@ -65,6 +67,7 @@ function GuidedRuntime({ check }: { check: DoctorCheck }) {
 
 export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; onKernelChange: () => void }) {
   const transport = useTransport();
+  const { t } = useI18n();
   const [kernels, setKernels] = useState<KernelDescriptor[] | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [sqlReady, setSqlReady] = useState(false);
@@ -107,10 +110,10 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-[24px] leading-8 font-semibold tracking-[-0.4px] text-on-surface mb-1">
-            Runtimes
+            {t("runtimes.title")}
           </h1>
           <p className="text-[14px] text-on-surface-variant">
-            Jupyter kernels found on this machine. One kernel runs at a time.
+            {t("runtimes.subtitle")}
           </p>
         </div>
         <Button
@@ -118,21 +121,21 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
           onClick={() => load().catch((err) => toast.error(String(err)))}
           className="h-8 rounded-full bg-surface-panel border-divider text-xs shrink-0"
         >
-          Discover Kernels
+          {t("runtimes.discover")}
         </Button>
       </div>
 
       {kernels === null && (
         <p role="status" className="text-[13px] text-on-surface-variant">
-          Looking for kernels…
+          {t("runtimes.looking")}
         </p>
       )}
 
       {kernels?.length === 0 && (
         <section className="rounded-[14px] bg-surface-inset border border-divider p-4 text-[13px] text-on-surface-variant">
-          No kernel detected. Install one, for example{" "}
+          {t("runtimes.noneBefore")}{" "}
           <code className="font-mono text-[11px] text-on-surface">evcxr_jupyter --install</code>,
-          then press Discover Kernels.
+          {t("runtimes.noneAfter")}
         </section>
       )}
 
@@ -145,21 +148,21 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
               sql
             </span>
             <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
-              SQL • DuckDB (Embedded)
+              {t("runtimes.sqlTitle")}
             </h2>
             {sqlReady ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-container text-on-emerald-container font-mono text-[11px]">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald kernel-breathe" />
-                <span>Running</span>
+                <span>{t("runtimes.running")}</span>
               </span>
             ) : (
               <span className="px-2.5 py-0.5 rounded-full bg-surface-inset border border-divider font-mono text-[11px] text-on-surface-variant">
-                Idle
+                {t("runtimes.idle")}
               </span>
             )}
           </div>
           <p className="text-[13px] text-on-surface-variant">
-            In-process, in-memory. Starts on the first SQL cell; tables live until Reset.
+            {t("runtimes.sqlNote")}
           </p>
         </div>
         <Button
@@ -169,7 +172,7 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
           onClick={() => void act("sql", () => transport.resetSql())}
           className="h-7 rounded-full bg-surface-inset border-divider text-[11px] shrink-0"
         >
-          {pending === "sql" ? "Working…" : "Reset"}
+          {pending === "sql" ? t("runtimes.working") : t("runtimes.reset")}
         </Button>
       </article>
 
@@ -201,11 +204,11 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
                 {running ? (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-container text-on-emerald-container font-mono text-[11px]">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald kernel-breathe" />
-                    <span>Running</span>
+                    <span>{t("runtimes.running")}</span>
                   </span>
                 ) : (
                   <span className="px-2.5 py-0.5 rounded-full bg-surface-inset border border-divider font-mono text-[11px] text-on-surface-variant">
-                    Stopped
+                    {t("runtimes.stopped")}
                   </span>
                 )}
               </div>
@@ -224,7 +227,7 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
                     onClick={() => void act(kernel.name, () => transport.restartKernel())}
                     className="h-7 rounded-full bg-surface-inset border-divider text-[11px]"
                   >
-                    {busy ? "Working…" : "Restart"}
+                    {busy ? t("runtimes.working") : t("runtimes.restart")}
                   </Button>
                   <Button
                     variant="outline"
@@ -233,18 +236,18 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
                     onClick={() => void act(kernel.name, () => transport.stopKernel())}
                     className="h-7 rounded-full bg-surface-inset border-divider text-[11px]"
                   >
-                    Stop
+                    {t("runtimes.stop")}
                   </Button>
                 </>
               ) : (
                 <Button
                   size="sm"
                   disabled={busy || !trusted}
-                  title={trusted ? undefined : "Trust this folder to start a kernel"}
+                  title={trusted ? undefined : t("runtimes.trustToStart")}
                   onClick={() => void act(kernel.name, () => transport.startKernel(kernel.name))}
                   className="h-7 rounded-full bg-primary text-on-primary text-[11px]"
                 >
-                  {busy ? "Starting…" : "Start"}
+                  {busy ? t("runtimes.starting") : t("runtimes.start")}
                 </Button>
               )}
             </div>

@@ -12,19 +12,14 @@ const withWorkspace = (dir: string): KernbookTransport => ({
   getRuntimeStatus: async () => ({ ...(await mockTransport.getRuntimeStatus()), workspace_dir: dir }),
 });
 
-const openMenu = async () => {
-  const trigger = await screen.findByTestId("sidebar-new-menu");
-  fireEvent.click(trigger);
-};
-
 describe("the sidebar header", () => {
-  it("has a split New notebook button and two labeled open buttons", async () => {
+  it("has one New notebook button and two icon-only open buttons", async () => {
     render(<KernbookApp transport={withWorkspace("/Users/demo/notebooks")} />);
     const create = await screen.findByTestId("sidebar-new-notebook");
     expect(create.textContent).toContain("New notebook");
-    expect(await screen.findByTestId("sidebar-new-menu")).toBeTruthy();
-    expect(screen.getByTestId("sidebar-open-folder").textContent).toBe("Open folder");
-    expect(screen.getByTestId("sidebar-open-notebook").textContent).toBe("Open file");
+    expect(screen.queryByTestId("sidebar-new-menu")).toBeNull();
+    expect(screen.getByTestId("sidebar-open-folder").getAttribute("aria-label")).toBe("Open folder");
+    expect(screen.getByTestId("sidebar-open-notebook").getAttribute("aria-label")).toBe("Open file");
     const files = await screen.findByTestId("workspace-tree-panel");
     expect(within(files).queryByRole("button", { name: /^New (notebook|folder)$/ })).toBeNull();
   });
@@ -36,25 +31,11 @@ describe("the sidebar header", () => {
     expect(screen.queryByRole("region", { name: "Draft notebook" })).toBeNull();
   });
 
-  it("creates a folder from the menu", async () => {
-    render(<KernbookApp transport={withWorkspace("/Users/demo/notebooks")} />);
-    await openMenu();
-    fireEvent.click(await screen.findByTestId("sidebar-menu-new-folder"));
-    expect(await screen.findByTestId("tree-new-folder-input")).toBeTruthy();
-  });
-
-  it("creates a scratch draft from the menu", async () => {
-    render(<KernbookApp transport={withWorkspace("/Users/demo/notebooks")} />);
-    await openMenu();
-    fireEvent.click(await screen.findByTestId("sidebar-menu-new-scratch"));
-    expect(await screen.findByRole("region", { name: "Draft notebook" })).toBeTruthy();
-    expect(screen.queryByTestId("tree-new-notebook-input")).toBeNull();
-  });
-
   it("creates a draft when no folder is open", async () => {
     render(<KernbookApp transport={withWorkspace("")} />);
     fireEvent.click(await screen.findByRole("button", { name: "New notebook" }));
-    expect(await screen.findByRole("region", { name: "Draft notebook" })).toBeTruthy();
+    const notice = await screen.findByRole("region", { name: "Draft notebook" });
+    expect(notice.textContent).toContain("/Users/demo/Documents/Kernbook");
     await waitFor(() => expect(screen.queryByTestId("sidebar-new-menu")).toBeNull());
   });
 });

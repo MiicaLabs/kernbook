@@ -110,7 +110,7 @@ describe("theme", () => {
     localStorage.removeItem("kernbook-theme");
     render(
       <KernbookApp
-        transport={withNotebook({ getPreferences: async () => ({ dark: true, reduceMotion: false, fullWidth: false, showCounters: true }) })}
+        transport={withNotebook({ getUserPreferences: async () => null, getPreferences: async () => ({ dark: true, reduceMotion: false, fullWidth: false, showCounters: true }) })}
       />,
     );
     await waitFor(() => expect(themeStore.mode()).toBe("dark"));
