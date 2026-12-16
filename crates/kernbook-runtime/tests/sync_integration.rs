@@ -1,6 +1,6 @@
 //! M5 gate: Git sync against a real local bare remote, credential confinement, the GitHub Device Flow against a
 //! loopback server, the `.kernbook` manifest, the update check and the CSP. Deterministic: no network, no `gh`,
-//! no keychain. Only `git` must be installed. Run with `cargo test -p kernbook-runtime --test m5_integration`.
+//! no keychain. Only `git` must be installed. Run with `cargo test -p kernbook-runtime --test sync_integration`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::{HashMap, VecDeque};

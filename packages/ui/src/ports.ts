@@ -261,7 +261,7 @@ export interface AppPreferences {
 }
 
 
-// ---- Milestone 5: Git/GitHub sync, workspace manifest, storage, updates, user preferences ----
+// ---- Git/GitHub sync, workspace manifest, storage, updates, user preferences ----
 
 export type GitAuthSource = "native" | "gh_cli" | "github_oauth" | "none";
 
@@ -567,7 +567,7 @@ export interface KernbookTransport {
   autoConfigure(steps: string[], onEvent: (event: SetupEvent) => void): Promise<void>;
   cancelAutoConfigure(): Promise<void>;
 
-  // Milestone 5: preferences document, Git/GitHub sync, manifest, storage, trust and updates.
+  // Preferences document, Git/GitHub sync, manifest, storage, trust and updates.
   /** The saved preferences JSON (any older shape), or null before the first save. */
   getUserPreferences(): Promise<string | null>;
   setUserPreferences(json: string): Promise<void>;

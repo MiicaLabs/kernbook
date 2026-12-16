@@ -148,7 +148,7 @@ On macOS, only plain `⌘` chords (with `⇧` where listed) trigger shortcuts; `
 - **Workspace Trust & Secret Isolation:** Workspace Trust is stored per folder in SQLite; every folder opens in Restricted Mode until trusted (covering all 5 runtimes, DuckDB local file reads, and background tasks). Trusted kernels receive Global and Workspace secrets as environment variables only (Workspace overrides Global; other folders' secrets are never injected). Revealing a secret requires Touch ID / OS authentication and auto-hides after 15 s.
 - **Doctor & Settings:** Environment diagnostics with Auto-Configure for Rust/Python, Light/Dark/System themes, Reduce Motion, canvas width, and Workspace Trust controls.
 
-### New in `v1.0.0` (Milestone 5)
+### New in `v1.0.0`
 
 - **Git & GitHub sync:** Status, commit, pull, push, and conflict abort on the open folder. Git runs with your own SSH keys or credential helper first. On an HTTPS authentication failure to `github.com` it tries the token from the `gh` CLI, then a token stored by the GitHub Device Flow sign-in (kept in the macOS Keychain or the Linux Secret Service, with no plain-text fallback). A token is only ever sent to `https://github.com`. The Device Flow needs a build made with a GitHub OAuth client id; without one, the other two methods still work.
 - **Declarative `.kernbook` manifest:** An optional TOML file at the root of a folder (name, description, default language, ignored paths, runtime hints, sync settings). It is data only: it never runs anything, is rejected if it contains secret-looking keys, and never changes Workspace Trust. Settings has a form to edit it.
