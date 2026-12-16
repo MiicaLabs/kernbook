@@ -1,5 +1,6 @@
 import { Check, Circle, Loader2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useI18n, type TranslationKey } from "../i18n";
 import { percentOf, SETUP_STEPS, type SetupRun, type StepState } from "../hooks/use-auto-configure";
 import { Button } from "../primitives/button";
 import { Progress, ProgressIndicator, ProgressTrack } from "../primitives/progress";
@@ -25,7 +26,12 @@ function useElapsed(startedAt: number | null, endedAt: number | null) {
   return startedAt === null ? 0 : (endedAt ?? now) - startedAt;
 }
 
-const STATE_LABEL: Record<StepState, string> = { pending: "Waiting", running: "In progress", ok: "Done", failed: "Stopped" };
+const STATE_LABEL = {
+  pending: "setup.waiting",
+  running: "setup.inProgress",
+  ok: "setup.done",
+  failed: "setup.stopped",
+} as const satisfies Record<StepState, TranslationKey>;
 
 function StepIcon({ state }: { state: StepState }) {
   const base = "mt-0.5 size-4 shrink-0";
@@ -48,6 +54,7 @@ export const showsDrawer = (run: SetupRun, owner: string) => {
  * reader scrolls up.
  */
 export function SetupProgress({ run, owner, onCancel }: { run: SetupRun; owner: string; onCancel: () => void }) {
+  const { t } = useI18n();
   const [logOpen, setLogOpen] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -70,34 +77,34 @@ export function SetupProgress({ run, owner, onCancel }: { run: SetupRun; owner: 
   const doneCount = steps.filter((s) => s.state === "ok").length;
   const stopped = steps.some((s) => s.state === "failed");
   const title = working
-    ? `Step ${doneCount + 1} of ${steps.length}`
+    ? t("setup.step", { current: doneCount + 1, total: steps.length })
     : stopped
       ? cancelled
-        ? "Cancelled"
-        : "Stopped on an error"
+        ? t("setup.cancelled")
+        : t("setup.stoppedOnError")
       : run.running
         ? doneCount === steps.length
-          ? "Done"
-          : "Queued"
-        : "Not started";
+          ? t("setup.done")
+          : t("setup.queued")
+        : t("setup.notStarted");
 
   return (
     <div
       role="group"
-      aria-label="Setup progress"
+      aria-label={t("setup.ariaLabel")}
       className="mt-3 w-full flex flex-col gap-3 rounded-xl border border-divider bg-surface-inset p-3"
     >
       <div className="flex items-center justify-between gap-3 text-xs">
         <span className="font-medium text-on-surface">{title}</span>
         <span className="flex items-center gap-3 text-on-surface-muted tabular-nums">
-          {started.length > 0 && <time aria-label="Elapsed time">{clock(elapsed)}</time>}
+          {started.length > 0 && <time aria-label={t("setup.elapsed")}>{clock(elapsed)}</time>}
           {working && (
             <Button
               variant="outline"
               onClick={onCancel}
               className="h-6 rounded-full bg-surface-card border-divider px-2.5 text-[11px]"
             >
-              Cancel
+              {t("setup.cancel")}
             </Button>
           )}
         </span>
@@ -118,18 +125,18 @@ export function SetupProgress({ run, owner, onCancel }: { run: SetupRun; owner: 
                 </span>
                 <span className="ml-auto tabular-nums text-on-surface-muted">
                   {percent !== null
-                    ? `Downloading ${percent}%`
+                    ? t("setup.downloading", { percent })
                     : step.state === "failed" && cancelled
-                      ? "Cancelled"
+                      ? t("setup.cancelled")
                       : idle
-                        ? "Skipped"
-                        : STATE_LABEL[step.state]}
+                        ? t("setup.skipped")
+                        : t(STATE_LABEL[step.state])}
                 </span>
               </div>
               {active && (
                 <Progress
                   value={percent}
-                  aria-label={`${SETUP_STEPS[step.id]?.label ?? step.id} progress`}
+                  aria-label={t("setup.stepProgress", { label: SETUP_STEPS[step.id]?.label ?? step.id })}
                   className="gap-0 pl-6"
                 >
                   <ProgressTrack className="h-1 bg-divider">
@@ -158,13 +165,13 @@ export function SetupProgress({ run, owner, onCancel }: { run: SetupRun; owner: 
             onClick={() => setLogOpen((open) => !open)}
             className="h-5 w-fit px-1 text-[11px] text-on-surface-muted"
           >
-            {logOpen ? "Hide log" : "Show log"}
+            {logOpen ? t("setup.hideLog") : t("setup.showLog")}
           </Button>
           {logOpen && (
             <div
               ref={log}
               role="log"
-              aria-label="Setup log"
+              aria-label={t("setup.log")}
               onScroll={(e) => {
                 const el = e.currentTarget;
                 following.current = el.scrollHeight - el.scrollTop - el.clientHeight <= FOLLOW_SLACK_PX;

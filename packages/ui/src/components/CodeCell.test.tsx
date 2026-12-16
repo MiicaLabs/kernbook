@@ -12,7 +12,6 @@ const runMissing = async (language: MissingRuntime, onSetUpRuntime?: (l: Missing
   render(
     <TransportProvider transport={transport}>
       <CodeCell
-        index={1}
         notebookPath=""
         cellIndex={0}
         cell={{ id: "c1", language, code: "1 + 1" }}
@@ -57,7 +56,6 @@ describe("e2e hooks", () => {
     render(
       <TransportProvider transport={mockTransport}>
         <CodeCell
-          index={1}
           notebookPath=""
           cellIndex={0}
           cell={{ id: "c1", language: "sql", code: "select 1" }}
@@ -82,7 +80,6 @@ const renderCell = (language: CellLanguage, executeCell: typeof mockTransport.ex
   render(
     <TransportProvider transport={{ ...mockTransport, executeCell }}>
       <CodeCell
-        index={1}
         notebookPath=""
         cellIndex={0}
         cell={{ id: "c1", language, code: "1 + 1" }}
@@ -160,5 +157,31 @@ describe("TypeScript, JavaScript and Go cells", () => {
     finish();
     await waitFor(() => expect(screen.queryByText(/Running…/)).toBeNull());
     expect(screen.getByRole("status").textContent).toContain("Interrupted");
+  });
+});
+
+describe("cell gutter", () => {
+  it("shows no execution counter, before or after a run, and a calm duration once it ran", async () => {
+    render(
+      <TransportProvider transport={mockTransport}>
+        <CodeCell
+          notebookPath=""
+          cellIndex={0}
+          cell={{ id: "c1", language: "rust", code: "1 + 1" }}
+          focused
+          trusted
+          onFocus={() => {}}
+          onChangeCode={() => {}}
+          onChangeLanguage={() => {}}
+          onDelete={() => {}}
+        />
+      </TransportProvider>,
+    );
+    expect(screen.queryByTestId("cell-output")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\[\d+\]/);
+    fireEvent.click(screen.getByRole("button", { name: "Run cell" }));
+    const output = await screen.findByTestId("cell-output");
+    await waitFor(() => expect(output.textContent).toMatch(/✓ 142 ms/));
+    expect(document.body.textContent).not.toMatch(/\[\d+\]/);
   });
 });

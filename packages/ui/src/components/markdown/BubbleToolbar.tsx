@@ -3,6 +3,8 @@ import type { Editor } from "@tiptap/core";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { useEditorState } from "@tiptap/react";
 import { Bold, Code, Italic, Link2, Strikethrough } from "lucide-react";
+import { useI18n, type TranslationKey } from "../../i18n";
+import { modKey } from "../../lib/platform";
 import { Button } from "../../primitives/button";
 import { Input } from "../../primitives/input";
 import { Toggle } from "../../primitives/toggle";
@@ -10,12 +12,12 @@ import { isHttpUrl } from "./sanitize";
 
 type Block = "paragraph" | "h1" | "h2" | "h3" | "quote";
 
-const BLOCKS: { value: Block; label: string }[] = [
-  { value: "paragraph", label: "Paragraph" },
-  { value: "h1", label: "Heading 1" },
-  { value: "h2", label: "Heading 2" },
-  { value: "h3", label: "Heading 3" },
-  { value: "quote", label: "Quote" },
+const BLOCKS: { value: Block; label: TranslationKey }[] = [
+  { value: "paragraph", label: "bubble.paragraph" },
+  { value: "h1", label: "slash.h1" },
+  { value: "h2", label: "slash.h2" },
+  { value: "h3", label: "slash.h3" },
+  { value: "quote", label: "slash.quote" },
 ];
 
 const currentBlock = (editor: Editor): Block => {
@@ -33,6 +35,7 @@ function turnInto(editor: Editor, block: Block) {
 
 /** Floating toolbar over a text selection: marks, link and block type. */
 export function BubbleToolbar({ editor, linkRequest }: { editor: Editor; linkRequest: number }) {
+  const { t } = useI18n();
   const [editingLink, setEditingLink] = useState(false);
   const [href, setHref] = useState("");
   const [shownRequest, setShownRequest] = useState(linkRequest);
@@ -74,10 +77,10 @@ export function BubbleToolbar({ editor, linkRequest }: { editor: Editor; linkReq
   };
 
   const marks = [
-    { key: "bold", label: "Bold", Icon: Bold, run: () => editor.chain().focus().toggleBold().run() },
-    { key: "italic", label: "Italic", Icon: Italic, run: () => editor.chain().focus().toggleItalic().run() },
-    { key: "strike", label: "Strikethrough", Icon: Strikethrough, run: () => editor.chain().focus().toggleStrike().run() },
-    { key: "code", label: "Inline code", Icon: Code, run: () => editor.chain().focus().toggleCode().run() },
+    { key: "bold", label: t("bubble.bold"), Icon: Bold, run: () => editor.chain().focus().toggleBold().run() },
+    { key: "italic", label: t("bubble.italic"), Icon: Italic, run: () => editor.chain().focus().toggleItalic().run() },
+    { key: "strike", label: t("bubble.strike"), Icon: Strikethrough, run: () => editor.chain().focus().toggleStrike().run() },
+    { key: "code", label: t("bubble.code"), Icon: Code, run: () => editor.chain().focus().toggleCode().run() },
   ] as const;
 
   return (
@@ -88,7 +91,7 @@ export function BubbleToolbar({ editor, linkRequest }: { editor: Editor; linkReq
       data-testid="markdown-bubble-menu"
       data-markdown-floating=""
       role="toolbar"
-      aria-label="Text formatting"
+      aria-label={t("bubble.ariaLabel")}
       // Keeps the editor selection while a toolbar control is pressed; the link field still takes focus.
       onMouseDown={(e) => {
         if (!(e.target instanceof Element && e.target.closest("input,select"))) e.preventDefault();
@@ -107,7 +110,7 @@ export function BubbleToolbar({ editor, linkRequest }: { editor: Editor; linkReq
             autoFocus
             type="url"
             value={href}
-            aria-label="Link address"
+            aria-label={t("bubble.linkAddress")}
             aria-invalid={href !== "" && !valid}
             placeholder="https://"
             onChange={(e) => setHref(e.target.value)}
@@ -121,25 +124,25 @@ export function BubbleToolbar({ editor, linkRequest }: { editor: Editor; linkReq
             className="h-7 w-52 text-[12px]"
           />
           <Button type="submit" size="xs" disabled={!valid}>
-            Apply
+            {t("bubble.apply")}
           </Button>
           {state.link && (
             <Button type="button" size="xs" variant="ghost" onClick={removeLink}>
-              Remove
+              {t("bubble.remove")}
             </Button>
           )}
         </form>
       ) : (
         <>
           <select
-            aria-label="Turn into"
+            aria-label={t("bubble.turnInto")}
             value={state.block}
             onChange={(e) => turnInto(editor, e.target.value as Block)}
             className="h-7 rounded-md bg-transparent px-1 text-[12px] text-on-surface outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             {BLOCKS.map((b) => (
               <option key={b.value} value={b.value}>
-                {b.label}
+                {t(b.label)}
               </option>
             ))}
           </select>
@@ -148,7 +151,7 @@ export function BubbleToolbar({ editor, linkRequest }: { editor: Editor; linkReq
               <Icon aria-hidden />
             </Toggle>
           ))}
-          <Toggle size="sm" pressed={state.link} onPressedChange={openLink} aria-label="Link" title="Link (Mod+K)">
+          <Toggle size="sm" pressed={state.link} onPressedChange={openLink} aria-label={t("bubble.link")} title={t("bubble.linkHint", { shortcut: `${modKey()}+K` })}>
             <Link2 aria-hidden />
           </Toggle>
         </>

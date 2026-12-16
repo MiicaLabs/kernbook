@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, GripVertical } from "lucide-react";
 import type { HTMLAttributes, Ref } from "react";
+import { useI18n } from "../../i18n";
 import { Button } from "../../primitives/button";
 
 /** What the sortable list hands the handle so a drag can start from it and nowhere else. */
@@ -20,10 +21,11 @@ export function CellDragHandle({
   onMove: (delta: -1 | 1) => void;
   activator?: DragActivator;
 }) {
+  const { t } = useI18n();
   const { ref, ...dragProps } = activator ?? {};
-  const label = `Reorder cell ${index + 1} of ${count}`;
+  const label = t("dragHandle.reorder", { n: index + 1, count });
   return (
-    <div role="group" aria-label={`Cell ${index + 1} position`} className="group/handle flex items-center gap-0.5">
+    <div role="group" aria-label={t("dragHandle.position", { n: index + 1 })} className="group/handle flex items-center gap-0.5">
       <button
         {...dragProps}
         ref={ref}
@@ -31,7 +33,7 @@ export function CellDragHandle({
         data-testid="cell-drag-handle"
         aria-label={label}
         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-        title={`${label}. Drag, or press Alt+Up / Alt+Down`}
+        title={t("dragHandle.title", { label })}
         onKeyDown={(e) => {
           if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
             e.preventDefault();
@@ -48,7 +50,7 @@ export function CellDragHandle({
       <Button
         variant="ghost"
         size="icon-xs"
-        aria-label="Move cell up"
+        aria-label={t("dragHandle.up")}
         data-testid="cell-move-up"
         disabled={index === 0}
         onClick={() => onMove(-1)}
@@ -59,7 +61,7 @@ export function CellDragHandle({
       <Button
         variant="ghost"
         size="icon-xs"
-        aria-label="Move cell down"
+        aria-label={t("dragHandle.down")}
         data-testid="cell-move-down"
         disabled={index === count - 1}
         onClick={() => onMove(1)}

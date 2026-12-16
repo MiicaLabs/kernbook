@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
+import { useI18n } from "../../i18n";
 import type { ExecutionEvent } from "../../ports";
 import { Button } from "../../primitives/button";
 
@@ -23,6 +24,7 @@ function payloadBlob(output: RichOutputEvent): Blob | null {
  * `on*` handlers or `<foreignObject>` content and loads nothing external, which is why SVG is not inlined.
  */
 export function RichImage({ output }: { output: RichOutputEvent }) {
+  const { t } = useI18n();
   const [url, setUrl] = useState<string | null>(null);
   const [fit, setFit] = useState(true);
   const svg = output.mime === "image/svg+xml";
@@ -39,7 +41,7 @@ export function RichImage({ output }: { output: RichOutputEvent }) {
   }, [output]);
 
   if (!url) {
-    return <p className="px-3 py-2 font-mono text-[13px] text-on-surface-variant">The image output could not be read.</p>;
+    return <p className="px-3 py-2 font-mono text-[13px] text-on-surface-variant">{t("rich.imageUnreadable")}</p>;
   }
 
   return (
@@ -52,12 +54,12 @@ export function RichImage({ output }: { output: RichOutputEvent }) {
         className="h-auto gap-1 px-1 text-[11px] text-on-surface-muted hover:text-on-surface"
       >
         {fit ? <Maximize2 /> : <Minimize2 />}
-        <span>{fit ? "Actual size" : "Fit to width"}</span>
+        <span>{fit ? t("rich.actualSize") : t("rich.fitWidth")}</span>
       </Button>
       <div className="max-w-full overflow-auto">
         <img
           src={url}
-          alt={svg ? "SVG output" : "Image output"}
+          alt={svg ? t("rich.svg") : t("rich.image")}
           data-testid={svg ? "rich-output-svg" : "rich-output-image"}
           className={fit ? "max-w-full h-auto" : "max-w-none"}
         />

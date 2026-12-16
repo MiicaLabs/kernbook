@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTransport } from "../context/transport-context";
+import { useI18n } from "../i18n";
 import { formatBytes } from "../lib/format-bytes";
 
 /**
@@ -9,6 +10,7 @@ import { formatBytes } from "../lib/format-bytes";
  */
 export function useRustCache(active: boolean) {
   const transport = useTransport();
+  const { t } = useI18n();
   const [bytes, setBytes] = useState(0);
 
   const refresh = useCallback(
@@ -22,12 +24,12 @@ export function useRustCache(active: boolean) {
   const clear = useCallback(async () => {
     try {
       const freed = await transport.clearRustCache();
-      toast.success(`Shared EvCxR cache cleared (${formatBytes(freed)} freed)`);
+      toast.success(t("rustCache.cleared", { size: formatBytes(freed) }));
     } catch (err) {
       toast.error(String(err));
     }
     await refresh();
-  }, [transport, refresh]);
+  }, [transport, refresh, t]);
 
   return { bytes, refresh, clear };
 }

@@ -1,4 +1,5 @@
-import { FilePlus2, FolderOpen } from "lucide-react";
+import { FolderOpen, Plus } from "lucide-react";
+import { useI18n } from "../i18n";
 import type { RecentWorkspace } from "../ports";
 import { Button } from "../primitives/button";
 
@@ -16,21 +17,22 @@ export function SidebarStart({
   onOpenFolder: () => void;
   onNewNotebook: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="p-3 flex flex-col gap-4 min-h-0 overflow-y-auto">
       <div className="flex flex-col gap-1.5">
         <Button variant="outline" size="sm" onClick={onOpenFolder} className="justify-start gap-2 border-divider bg-surface-card">
           <FolderOpen className="size-3.5" />
-          Open folder…
+          {t("sidebar.openFolderEllipsis")}
         </Button>
         <Button variant="outline" size="sm" onClick={onNewNotebook} className="justify-start gap-2 border-divider bg-surface-card">
-          <FilePlus2 className="size-3.5" />
-          New notebook
+          <Plus className="size-3.5" />
+          {t("sidebar.newNotebook")}
         </Button>
       </div>
       {workspaces.length > 0 && (
-        <section aria-label="Recent workspaces" className="flex flex-col gap-1">
-          <h2 className="px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">Recent</h2>
+        <section aria-label={t("sidebar.recentWorkspaces")} className="flex flex-col gap-1">
+          <h2 className="px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">{t("sidebar.recent")}</h2>
           {workspaces.slice(0, MAX_RECENT).map((w) => (
             <Button
               key={w.path}

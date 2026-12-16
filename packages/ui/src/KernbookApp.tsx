@@ -1,18 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "./primitives/dropdown-menu";
-import {
-  ChevronDown,
   Cpu,
-  FilePlus2,
   FileText,
   FileX,
-  FolderOpen,
   KeyRound,
   LogOut,
   Lock,
@@ -70,7 +60,10 @@ import type {
   PinMode,
   RecentWorkspace,
   RuntimeStatusSummary,
+  UpdateCheckResult,
+  UserPreferences,
   VariableInfo,
+  WorkspaceManifest,
   WorkspaceFile,
 } from "./ports";
 import { Badge } from "./primitives/badge";
@@ -82,7 +75,16 @@ import { NotebookView, type NewCellKind } from "./views/NotebookView";
 import { OnboardingView, type WorkspaceChoice } from "./views/OnboardingView";
 import { RuntimesView } from "./views/RuntimesView";
 import { SecretsView } from "./views/SecretsView";
-import { SettingsView, type AppPreferences } from "./views/SettingsView";
+import { SettingsView } from "./views/SettingsView";
+import { GitSyncTrigger } from "./components/git/GitSyncTrigger";
+import { UpdateBanner } from "./components/updates/UpdateBanner";
+import { SidebarHeader } from "./components/sidebar/SidebarHeader";
+import { I18nProvider, translate, useI18n } from "./i18n";
+import { PreferencesProvider } from "./lib/preferences-context";
+import { isIgnored } from "./lib/manifest-filter";
+import { defaultUserPreferences, parseUserPreferences } from "./lib/preferences";
+import { applyPreferencesToRoot } from "./theme/apply";
+import { currentPlatform } from "./lib/platform";
 import { WelcomeView } from "./views/WelcomeView";
 
 export type ActiveRoute =
@@ -116,16 +118,69 @@ function markdownHeadings(source: string): { label: string; level: 1 | 2 | 3 }[]
   });
 }
 
+/** The saved Settings document; an install that predates it starts from its old dark / motion / width flags. */
+async function loadUserPreferences(transport: KernbookTransport): Promise<UserPreferences> {
+  const saved = await transport.getUserPreferences();
+  if (saved !== null) return parseUserPreferences(saved, navigator.language);
+  const legacy = await transport.getPreferences().catch(() => null);
+  const migrated = parseUserPreferences(legacy ? JSON.stringify(legacy) : null, navigator.language);
+  if (!themeStore.chosen()) return migrated;
+  const mode = themeStore.mode();
+  return { ...migrated, themeMode: mode === "system" ? "auto" : mode };
+}
+
 export function KernbookApp({ transport }: { transport: KernbookTransport }) {
+  const [userPrefs, setUserPrefs] = useState<UserPreferences>(() => defaultUserPreferences(navigator.language));
+  // Settings are applied to the page only once loaded, so the defaults never overwrite a saved theme.
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
+  // The shortcut handler outlives renders, so it reads the latest preferences through a ref.
+  const prefsRef = useRef(userPrefs);
+  useEffect(() => {
+    loadUserPreferences(transport).then(
+      (loaded) => {
+        prefsRef.current = loaded;
+        setUserPrefs(loaded);
+        setPrefsLoaded(true);
+      },
+      () => setPrefsLoaded(true),
+    );
+  }, [transport]);
+  useEffect(() => {
+    if (prefsLoaded) applyPreferencesToRoot(document.documentElement, userPrefs);
+  }, [prefsLoaded, userPrefs]);
+  const updateUserPrefs = useCallback(
+    (patch: Partial<UserPreferences>) => {
+      const next = { ...prefsRef.current, ...patch };
+      prefsRef.current = next;
+      setUserPrefs(next);
+      transport
+        .setUserPreferences(JSON.stringify(next))
+        .catch((err) => toast.error(translate(prefsRef.current.locale, "app.prefsSaveFailed", { error: String(err) })));
+    },
+    [transport],
+  );
   return (
     <TransportProvider transport={transport}>
-      <KernbookShell />
-      <Toaster position="bottom-right" />
+      <I18nProvider locale={userPrefs.locale}>
+        <PreferencesProvider prefs={userPrefs}>
+          <KernbookShell userPrefs={userPrefs} updateUserPrefs={updateUserPrefs} prefsLoaded={prefsLoaded} />
+          <Toaster position="bottom-right" />
+        </PreferencesProvider>
+      </I18nProvider>
     </TransportProvider>
   );
 }
 
-function KernbookShell() {
+function KernbookShell({
+  userPrefs,
+  updateUserPrefs,
+  prefsLoaded,
+}: {
+  userPrefs: UserPreferences;
+  updateUserPrefs: (patch: Partial<UserPreferences>) => void;
+  prefsLoaded: boolean;
+}) {
+  const { t } = useI18n();
   const transport = useTransport();
   const [route, setRoute] = useState<ActiveRoute>("welcome");
   const [leftOpen, setLeftOpen] = useState(true);
@@ -151,30 +206,15 @@ function KernbookShell() {
   const [pendingDiscard, setPendingDiscard] = useState<(() => void) | null>(null);
   // The host decides per folder; Restricted Mode until it has said so.
   const trusted = status?.trusted ?? false;
-  const [prefs, setPrefs] = useState<AppPreferences>({
-    dark: false,
-    reduceMotion: false,
-    fullWidth: false,
-    showCounters: true,
-  });
-  // The shortcut handler outlives renders, so it reads the latest preferences through a ref.
-  const prefsRef = useRef(prefs);
-  const updatePrefs = useCallback(
-    (patch: Partial<AppPreferences>) => {
-      const next = { ...prefsRef.current, ...patch };
-      prefsRef.current = next;
-      setPrefs(next);
-      transport
-        .setPreferences(next)
-        .catch((err) => toast.error(`Could not save preferences: ${String(err)}`));
-    },
-    [transport],
-  );
   const savedWidths = useSavedWidths();
   const viewport = useViewportWidth();
   const themeMode = useThemeMode();
   const dark = useDark();
-  const toggleDark = useCallback(() => themeStore.set(themeStore.dark() ? "light" : "dark"), []);
+  // Settings own the theme; applying them updates the theme store.
+  const toggleDark = useCallback(
+    () => updateUserPrefs({ themeMode: themeStore.dark() ? "light" : "dark" }),
+    [updateUserPrefs],
+  );
   // The native window chrome follows the mode, including `system`.
   useEffect(() => {
     transport.setWindowTheme(themeMode).catch(() => {});
@@ -252,7 +292,7 @@ function KernbookShell() {
       transport.restartKernel().then(
         () => {
           setSecretsStale(false);
-          toast.success("Kernel restarted with the current secrets");
+          toast.success(t("app.kernelRestarted"));
           return Promise.all([refreshStatus(), refreshVariables()]);
         },
         (err) => toast.error(String(err)),
@@ -327,21 +367,39 @@ function KernbookShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once at startup
   }, [transport]);
 
+  // The open folder's `.kernbook`, read again after each navigation so edits made in Settings apply.
+  const [manifest, setManifest] = useState<WorkspaceManifest | null>(null);
+  const manifestRoot = status?.workspace_dir ?? "";
   useEffect(() => {
-    transport.getPreferences().then(
-      (saved) => {
-        prefsRef.current = saved;
-        setPrefs(saved);
-        // Before the theme had a System mode, dark was a saved preference: keep it for the users who set it.
-        if (saved.dark && !themeStore.chosen()) themeStore.set("dark");
-      },
-      () => {},
+    if (!manifestRoot) {
+      setManifest(null);
+      return;
+    }
+    let live = true;
+    transport.readWorkspaceManifest().then(
+      (read) => live && setManifest(read?.manifest ?? null),
+      () => live && setManifest(null),
     );
-  }, [transport]);
+    return () => {
+      live = false;
+    };
+  }, [transport, manifestRoot, route]);
+  const ignorePaths = manifest?.workspace.ignore_paths ?? [];
+  const visibleFiles = files.filter((f) => !isIgnored(manifestRoot, f.path, ignorePaths));
+  // The manifest's default language wins over the personal one inside its folder.
+  const effectivePrefs: UserPreferences = {
+    ...userPrefs,
+    defaultCellLanguage: manifest?.workspace.default_language ?? userPrefs.defaultCellLanguage,
+  };
 
+  // One quiet, read-only release check at startup; every failure stays silent.
+  const [update, setUpdate] = useState<UpdateCheckResult | null>(null);
+  const [dismissedUpdate, setDismissedUpdate] = useState<string | null>(null);
+  const checkUpdatesOnStartup = userPrefs.checkForUpdatesOnStartup;
   useEffect(() => {
-    document.documentElement.classList.toggle("reduce-motion", prefs.reduceMotion);
-  }, [prefs.reduceMotion]);
+    if (!prefsLoaded || !checkUpdatesOnStartup) return;
+    transport.checkForUpdates().then(setUpdate, () => {});
+  }, [transport, prefsLoaded, checkUpdatesOnStartup]);
 
   // The pre-warm waits until the UI is up, so it never competes with the first paint.
   useEffect(() => {
@@ -405,7 +463,7 @@ function KernbookShell() {
             markOnboarded();
             showOpened(opened);
             const after = await transport.getRuntimeStatus();
-            if (trust && !after.trusted) toast.info("That folder already existed, so it opened in Restricted Mode.");
+            if (trust && !after.trusted) toast.info(t("app.openedRestricted"));
           }),
         ),
     );
@@ -471,12 +529,12 @@ function KernbookShell() {
         if (!path) return false;
         setDoc((d) => d && { ...d, path });
         setDirty(false);
-        toast.success(`Saved ${basename(path)}`);
+        toast.success(t("app.saved", { name: basename(path) }));
         // The backend moved the workspace to the file's folder; list it again.
         await Promise.all([refreshFiles(), refreshStatus()]);
         return true;
       } catch (err) {
-        toast.error(`Could not save: ${String(err)}`);
+        toast.error(t("app.saveFailed", { error: String(err) }));
         return false;
       }
     },
@@ -499,7 +557,7 @@ function KernbookShell() {
   const interrupt = useCallback(() => {
     cancelRun.current = true;
     transport.interruptKernel().then(
-      () => toast.info("Interrupt signal sent to the kernel"),
+      () => toast.info(t("app.interruptSent")),
       (err) => toast.error(String(err)),
     );
   }, [transport]);
@@ -562,7 +620,7 @@ function KernbookShell() {
     try {
       const ok = await transport.setWorkspaceTrust(next, confirmBroad);
       await refreshStatus();
-      toast(ok ? "Workspace trusted — code execution enabled" : "Switched to Restricted Mode");
+      toast(ok ? t("app.trustedOn") : t("app.trustedOff"));
     } catch (err) {
       toast.error(String(err));
     }
@@ -603,14 +661,14 @@ function KernbookShell() {
   const syncCrates = (crates: CrateDependency[]) =>
     transport.syncCrates(crates).then((needsRestart) => {
       if (needsRestart) {
-        toast.warning("Restart the kernel to unload removed crates: EvCxR cannot unload them live");
+        toast.warning(t("app.restartForCrates"));
       }
     });
 
   const changeCrates = (crates: CrateDependency[], done: string) => {
     if (!doc) return;
     toast.promise(syncCrates(crates), {
-      loading: "Updating crates…",
+      loading: t("app.updatingCrates"),
       success: () => {
         setDoc((d) => d && { ...d, crates });
         setDirty(true);
@@ -632,7 +690,7 @@ function KernbookShell() {
     }
     changeCrates(
       [...doc.crates.filter((c) => c.name !== name), { name, version, features: kept?.features ?? [] }],
-      `Added crate ${name} (${version})`,
+      t("app.crateAdded", { name, version }),
     );
   };
 
@@ -640,7 +698,7 @@ function KernbookShell() {
     doc &&
     changeCrates(
       doc.crates.filter((c) => c.name !== name),
-      `Removed crate ${name}`,
+      t("app.crateRemoved", { name }),
     );
 
 
@@ -649,7 +707,7 @@ function KernbookShell() {
   const outlineItems =
     doc?.cells.flatMap((c) =>
       c.kind === "code"
-        ? [{ id: c.id, label: `Cell ${++codeCount} • ${c.language.toUpperCase()}` }]
+        ? [{ id: c.id, label: t("app.cellLabel", { n: ++codeCount, language: c.language.toUpperCase() }) }]
         : markdownHeadings(c.source).map((h, n) => ({ ...h, id: `${c.id}:${n}` })),
     ) ?? [];
 
@@ -689,7 +747,7 @@ function KernbookShell() {
   const widths = fitWidths(savedWidths, open, viewport);
   const resize = (side: Side, width: number) =>
     layoutStore.set(side, clampWidth(side, width, widths, open, viewport));
-  const workspaceName = basename(status?.workspace_dir ?? "") || "Workspace";
+  const workspaceName = basename(status?.workspace_dir ?? "") || t("app.workspace");
   const rustc = status?.rustc_version?.split(" ").slice(0, 2).join(" ") ?? "rustc not found";
 
   // Until the host has answered, a bare window: no shell and no screen that the answer could replace.
@@ -697,7 +755,7 @@ function KernbookShell() {
     return (
       <div className="flex h-screen flex-col bg-surface">
         <div data-tauri-drag-region className="h-11 shrink-0 border-b border-divider bg-surface-panel" />
-        <div role="status" aria-label="Loading kernbook" className="flex flex-1 items-center justify-center">
+        <div role="status" aria-label={t("app.loading")} className="flex flex-1 items-center justify-center">
           <BrandMonogram size={32} />
         </div>
       </div>
@@ -705,6 +763,7 @@ function KernbookShell() {
   }
 
   return (
+    <PreferencesProvider prefs={effectivePrefs}>
     <div className="h-screen w-screen flex flex-col bg-surface text-on-surface font-sans antialiased overflow-hidden">
       {/* 1. Unified 44px macOS Titlebar */}
       <header
@@ -733,7 +792,7 @@ function KernbookShell() {
               variant="ghost"
               size="icon-sm"
               onClick={() => setLeftOpen((v) => !v)}
-              aria-label="Toggle workspace sidebar"
+              aria-label={t("app.toggleSidebar")}
               className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
             >
               <PanelLeft className="w-4 h-4" />
@@ -751,7 +810,7 @@ function KernbookShell() {
           >
             <span className="flex min-w-0 items-center gap-2">
               <Search className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Search notebooks or commands...</span>
+              <span className="truncate">{t("app.searchPlaceholder")}</span>
             </span>
             <Kbd>{shortcutLabel("palette")}</Kbd>
           </Button>
@@ -764,7 +823,7 @@ function KernbookShell() {
               variant="ghost"
               size="icon-sm"
               onClick={() => setPaletteOpen(true)}
-              aria-label="Search notebooks or commands"
+              aria-label={t("app.searchLabel")}
               className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface lg:hidden"
             >
               <Search className="w-4 h-4" />
@@ -782,7 +841,7 @@ function KernbookShell() {
               }`}
             />
             <span>
-              {rustc} • {status?.active_kernel ? `${status.active_kernel} ready` : "No kernel"}
+              {rustc} • {status?.active_kernel ? t("app.kernelReady", { kernel: status.active_kernel }) : t("app.noKernel")}
             </span>
           </Badge>
 
@@ -795,14 +854,14 @@ function KernbookShell() {
                     : "bg-emerald-container text-on-emerald-container"
                 }`}
               >
-                {dirty || !doc.path ? "Unsaved" : "Saved"}
+                {dirty || !doc.path ? t("app.unsaved") : t("app.savedState")}
               </Badge>
               <Button
                 variant="outline"
                 disabled={!dirty && !!doc.path}
                 onClick={() => void save()}
-                title={`Save (${shortcutLabel("save")})`}
-                aria-label="Save"
+                title={t("app.saveShortcut", { shortcut: shortcutLabel("save") })}
+                aria-label={t("app.save")}
                 className="h-auto rounded-full border-divider bg-surface-inset px-3 py-1 text-xs text-on-surface hover:border-outline hover:bg-surface-inset"
               >
                 <Save className="w-3.5 h-3.5" />
@@ -811,17 +870,17 @@ function KernbookShell() {
               <Button
                 variant="ghost"
                 onClick={() => void save(true)}
-                title={`Save As… (${shortcutLabel("saveAs")})`}
+                title={t("app.saveAsShortcut", { shortcut: shortcutLabel("saveAs") })}
                 className="hidden h-auto rounded-full px-2.5 py-1 text-xs text-on-surface-variant hover:bg-surface-hover hover:text-on-surface xl:inline-flex"
               >
-                Save As…
+                {t("app.saveAs")}
               </Button>
             </>
           )}
 
           <Button
             disabled={!trusted}
-            aria-label={runningAll ? "Stop" : "Run all cells"}
+            aria-label={runningAll ? t("app.stop") : t("app.runAllCells")}
             onClick={runningAll ? interrupt : () => void runAll()}
             className="h-auto rounded-full bg-primary px-3 py-1 text-xs text-on-primary hover:bg-primary hover:opacity-90"
           >
@@ -832,16 +891,18 @@ function KernbookShell() {
             ) : (
               <Lock className="w-3.5 h-3.5" />
             )}
-            <span className="hidden lg:inline">{runningAll ? "Stop" : "Run All"}</span>
+            <span className="hidden lg:inline">{runningAll ? t("app.stop") : t("app.runAll")}</span>
           </Button>
             </>
           )}
+
+          {folderOpen && <GitSyncTrigger strategy={userPrefs.gitPullStrategy} />}
 
           <Button
             variant="ghost"
             size="icon-sm"
             onClick={toggleDark}
-            aria-label="Toggle Light and Dark mode"
+            aria-label={t("app.toggleTheme")}
             className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
           >
             {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -852,7 +913,7 @@ function KernbookShell() {
             variant="ghost"
             size="icon-sm"
             onClick={() => setRightOpen((v) => !v)}
-            aria-label="Toggle right inspector"
+            aria-label={t("app.toggleInspector")}
             className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
           >
             <PanelRight className="w-4 h-4" />
@@ -860,6 +921,16 @@ function KernbookShell() {
           )}
         </div>
       </header>
+
+      {update && (
+        <UpdateBanner
+          update={update}
+          platform={currentPlatform()}
+          dismissedVersion={dismissedUpdate}
+          onDismiss={setDismissedUpdate}
+          onOpenUrl={(url) => void transport.openExternalUrl(url)}
+        />
+      )}
 
       {/* Trust applies to a folder: with none open there is nothing to restrict or trust. */}
       {!trusted && status?.workspace_dir && (
@@ -892,80 +963,18 @@ function KernbookShell() {
             )}
             {!emptyShell && (
               <div className="p-3 flex flex-col gap-4 min-h-0 overflow-y-auto">
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      data-testid="sidebar-new-notebook"
-                      onClick={() => void newNotebookHere()}
-                      aria-label={`New notebook (${shortcutLabel("newNotebook")})`}
-                      title={`New notebook (${shortcutLabel("newNotebook")}) in ${workspaceName}`}
-                      className={`h-8 min-w-0 flex-1 justify-start gap-1.5 rounded-[6px] border-divider px-2.5 text-[12px] text-on-surface ${folderOpen ? "rounded-r-none" : ""}`}
-                    >
-                      <FilePlus2 aria-hidden className="size-3.5 shrink-0" />
-                      <span className="truncate">New notebook</span>
-                    </Button>
-                    {folderOpen && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            data-testid="sidebar-new-menu"
-                            aria-label="More ways to create"
-                            className="h-8 w-7 rounded-[6px] rounded-l-none border-l-0 border-divider px-0 text-on-surface"
-                          />
-                        }
-                      >
-                        <ChevronDown aria-hidden className="size-3.5" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem data-testid="sidebar-menu-new-notebook" onClick={() => askTree("notebook")}>
-                          New notebook in folder
-                        </DropdownMenuItem>
-                        <DropdownMenuItem data-testid="sidebar-menu-new-folder" onClick={() => askTree("folder")}>
-                          New folder…
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem data-testid="sidebar-menu-new-scratch" onClick={() => void newNotebook()}>
-                          New scratch notebook
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <Button
-                      data-testid="sidebar-open-folder"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void openFolder()}
-                      className="h-8 min-w-0 gap-1.5 rounded-[6px] border-divider px-2 text-[12px] text-on-surface"
-                    >
-                      <FolderOpen aria-hidden className="size-3.5 shrink-0" />
-                      <span className="truncate">Open folder</span>
-                    </Button>
-                    <Button
-                      data-testid="sidebar-open-notebook"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void openDialog()}
-                      title={`Open notebook (${shortcutLabel("openNotebook")})`}
-                      className="h-8 min-w-0 gap-1.5 rounded-[6px] border-divider px-2 text-[12px] text-on-surface"
-                    >
-                      <FileText aria-hidden className="size-3.5 shrink-0" />
-                      <span className="truncate">Open file</span>
-                    </Button>
-                  </div>
-                </div>
+                <SidebarHeader
+                  workspaceName={folderOpen ? workspaceName : undefined}
+                  onNewNotebook={() => void newNotebookHere()}
+                  onOpenFolder={() => void openFolder()}
+                  onOpenFile={() => void openDialog()}
+                />
 
-                <nav aria-label="Workspace files" className="flex flex-col gap-1">
+                <nav aria-label={t("app.workspaceFiles")} className="flex flex-col gap-1">
                   {/* A draft or a file outside the folder is not in the list: show it once, on top. */}
-                  {doc && !files.some((f) => f.path === doc.path) && (
+                  {doc && !visibleFiles.some((f) => f.path === doc.path) && (
                     <NotebookRow
-                      name={basename(doc.path) || "Untitled"}
+                      name={basename(doc.path) || t("app.untitled")}
                       active={view === "notebook"}
                       open
                       unsaved={dirty || !doc.path}
@@ -973,13 +982,14 @@ function KernbookShell() {
                       onClose={closeNotebook}
                     />
                   )}
-                  {files.length === 0 && !doc && (
-                    <p className="px-1 text-xs text-on-surface-muted">No notebooks in this folder.</p>
+                  {visibleFiles.length === 0 && !doc && (
+                    <p className="px-1 text-xs text-on-surface-muted">{t("app.noNotebooks")}</p>
                   )}
                   {status?.workspace_dir && (
                     // Remounted when the list of notebooks changes, so the app's own saves show up too.
                     <WorkspaceTreePanel
                       key={files.map((f) => f.path).join("|")}
+                      ignorePaths={ignorePaths}
                       root={status.workspace_dir}
                       selectedPath={doc?.path ?? null}
                       onOpen={(path) => void openFile(path)}
@@ -1005,26 +1015,26 @@ function KernbookShell() {
                 active={view === "runtimes"}
                 onClick={() => setRoute("runtimes")}
                 icon={<Cpu className="w-3.5 h-3.5" />}
-                label="Runtimes"
+                label={t("app.nav.runtimes")}
               />
               <SidebarBtn
                 active={view === "secrets"}
                 onClick={() => setRoute("secrets")}
                 icon={<KeyRound className="w-3.5 h-3.5" />}
-                label="Secrets"
+                label={t("app.nav.secrets")}
                 trailing={<Kbd>{shortcutLabel("secrets")}</Kbd>}
               />
               <SidebarBtn
                 active={view === "doctor"}
                 onClick={() => setRoute("doctor")}
                 icon={<ShieldCheck className="w-3.5 h-3.5" />}
-                label="Doctor"
+                label={t("app.nav.doctor")}
               />
               <SidebarBtn
                 active={view === "settings"}
                 onClick={() => setRoute("settings")}
                 icon={<Settings className="w-3.5 h-3.5" />}
-                label="Settings"
+                label={t("app.nav.settings")}
                 trailing={<Kbd>{shortcutLabel("settings")}</Kbd>}
               />
             </div>
@@ -1033,7 +1043,7 @@ function KernbookShell() {
         {sidebarOpen && (
           <ResizeHandle
             side="left"
-            label="Resize workspace sidebar"
+            label={t("app.resizeSidebar")}
             width={widths.left}
             min={MIN_SIDEBAR}
             max={maxWidth("left", widths, open, viewport)}
@@ -1050,8 +1060,7 @@ function KernbookShell() {
                 trusted={trusted}
                 doc={doc}
                 cachedOutputs={cachedOutputs}
-                showCounters={prefs.showCounters}
-                fullWidth={prefs.fullWidth}
+                fullWidth={userPrefs.canvasWidth === "full"}
                 onUpdateCell={handleUpdateCell}
                 onInsertCell={handleInsertCell}
                 onDeleteCell={handleDeleteCell}
@@ -1098,8 +1107,10 @@ function KernbookShell() {
           )}
           {view === "settings" && (
             <SettingsView
-              prefs={prefs}
-              onUpdate={updatePrefs}
+              prefs={userPrefs}
+              onUpdate={updateUserPrefs}
+              workspacePath={status?.workspace_dir || null}
+              onOpenSecrets={() => setRoute("secrets")}
               trusted={trusted}
               onToggleTrust={(next) => void handleToggleTrust(next)}
               defaultFolder={defaultFolder}
@@ -1141,7 +1152,7 @@ function KernbookShell() {
         {showInspector && doc && (
           <ResizeHandle
             side="right"
-            label="Resize inspector"
+            label={t("app.resizeInspector")}
             width={widths.right}
             min={MIN_SIDEBAR}
             max={maxWidth("right", widths, open, viewport)}
@@ -1174,7 +1185,7 @@ function KernbookShell() {
       {!emptyShell && (
         <footer className="h-7 shrink-0 bg-surface-panel border-t border-divider px-4 flex items-center justify-between text-[11px] select-none">
           <span className="font-mono text-on-surface-variant">
-            {status?.active_kernel ? `Kernel: ${status.active_kernel}` : "No active kernel"}
+            {status?.active_kernel ? t("app.kernelName", { kernel: status.active_kernel }) : t("app.noActiveKernel")}
           </span>
           {isNotebook && (
             <div className="flex items-center gap-4">
@@ -1187,11 +1198,11 @@ function KernbookShell() {
 
       <ConfirmDialog
         open={pendingDiscard !== null}
-        title="Discard unsaved changes?"
+        title={t("app.discardTitle")}
         icon={<FileX />}
-        description={`${basename(doc?.path ?? "") || "Untitled"} has changes that are not saved. If you continue, they are lost.`}
-        cancelLabel="Keep editing"
-        confirmLabel="Discard"
+        description={t("app.discardBody", { name: basename(doc?.path ?? "") || t("app.untitled") })}
+        cancelLabel={t("app.keepEditing")}
+        confirmLabel={t("app.discard")}
         onCancel={() => setPendingDiscard(null)}
         onConfirm={() => {
           pendingDiscard?.();
@@ -1201,18 +1212,17 @@ function KernbookShell() {
 
       <ConfirmDialog
         open={broadTrustAsk}
-        title="Trust this broad folder?"
+        title={t("app.broadTitle")}
         icon={<ShieldAlert />}
         description={
           <>
             <code className="rounded bg-surface-inset px-1.5 py-0.5 font-mono text-[12px] text-on-surface">
-              {status?.workspace_dir ?? "This folder"}
+              {status?.workspace_dir ?? t("app.thisFolder")}
             </code>{" "}
-            is a shared or very wide location. Every notebook and file in it could run code as you and read your
-            Keychain secrets. A dedicated project folder is safer.
+            {t("app.broadBody")}
           </>
         }
-        confirmLabel="Trust anyway"
+        confirmLabel={t("app.trustAnyway")}
         onCancel={() => setBroadTrustAsk(false)}
         onConfirm={() => {
           setBroadTrustAsk(false);
@@ -1226,7 +1236,7 @@ function KernbookShell() {
         icon={<LogOut />}
         description={
           dirty
-            ? `${basename(doc?.path ?? "") || "Untitled"} has changes that are not saved. Save them, or quit and lose them.`
+            ? `${basename(doc?.path ?? "") || t("app.untitled")} has changes that are not saved. Save them, or quit and lose them.`
             : "Anything still running is stopped."
         }
         confirmLabel={dirty ? "Quit without saving" : "Quit"}
@@ -1254,16 +1264,17 @@ function KernbookShell() {
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         onNavigate={setRoute}
-        files={files}
+        files={visibleFiles}
         onOpenFile={openFile}
         onNewNotebook={newNotebookHere}
-        onSave={() => (doc ? void save() : toast.info("Open a notebook first"))}
-        onSaveAs={() => (doc ? void save(true) : toast.info("Open a notebook first"))}
+        onSave={() => (doc ? void save() : toast.info(t("app.openNotebookFirst")))}
+        onSaveAs={() => (doc ? void save(true) : toast.info(t("app.openNotebookFirst")))}
         onToggleTheme={toggleDark}
-        onRunAll={() => (view === "notebook" ? void runAll() : toast.info("Open a notebook first"))}
+        onRunAll={() => (view === "notebook" ? void runAll() : toast.info(t("app.openNotebookFirst")))}
         onInterrupt={interrupt}
       />
     </div>
+    </PreferencesProvider>
   );
 }
 
@@ -1283,6 +1294,7 @@ function NotebookRow({
   onOpen: () => void;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div
       className={`group flex items-center rounded-full text-xs font-medium transition-colors ${
@@ -1301,7 +1313,7 @@ function NotebookRow({
         {unsaved && (
           <span
             role="img"
-            aria-label="Unsaved changes"
+            aria-label={t("app.unsavedChanges")}
             className="w-1.5 h-1.5 rounded-full bg-amber shrink-0"
           />
         )}
@@ -1311,8 +1323,8 @@ function NotebookRow({
           variant="ghost"
           size="icon-xs"
           onClick={onClose}
-          aria-label="Close notebook"
-          title="Close notebook"
+          aria-label={t("app.closeNotebook")}
+          title={t("app.closeNotebook")}
           className="mr-1 size-5 rounded-full opacity-0 hover:bg-surface-hover group-hover:opacity-100 focus-visible:opacity-100"
         >
           <X className="w-3 h-3" />

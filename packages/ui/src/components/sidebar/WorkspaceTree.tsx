@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "../../primitives/dropdown-menu";
 import { Input } from "../../primitives/input";
+import { useI18n } from "../../i18n";
 import { cn } from "../../lib/utils";
 import { workspaceTreeStore, useExpandedPaths } from "../../stores/workspaceTreeStore";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -65,12 +66,14 @@ function folders(nodes: WorkspaceTreeNode[]): WorkspaceTreeNode[] {
 function NameInput({
   initial,
   label,
+  placeholder,
   testId,
   onCommit,
   onCancel,
 }: {
   initial: string;
   label: string;
+  placeholder?: string;
   testId?: string;
   onCommit: (name: string) => void;
   onCancel: () => void;
@@ -87,6 +90,7 @@ function NameInput({
       ref={ref}
       data-testid={testId}
       aria-label={label}
+      placeholder={placeholder}
       aria-invalid={invalid || undefined}
       value={value}
       onChange={(e) => setValue(e.target.value)}
@@ -96,7 +100,7 @@ function NameInput({
         if (e.key === "Escape") onCancel();
         if (e.key === "Enter" && validName(value)) onCommit(value.trim());
       }}
-      className="h-6 min-w-0 flex-1 rounded-md px-1.5 text-[13px]"
+      className="h-6 min-w-0 flex-1 rounded-md px-1.5 text-[13px] placeholder:text-on-surface-muted"
     />
   );
 }
@@ -114,6 +118,7 @@ export function WorkspaceTree({
   createRequest,
   onCreateRequestHandled,
 }: WorkspaceTreeProps) {
+  const { t } = useI18n();
   const expanded = useExpandedPaths(root);
   const open = useMemo(() => new Set(expanded), [expanded]);
   const rows = useMemo(() => flatten(tree, open, root), [tree, open, root]);
@@ -156,7 +161,7 @@ export function WorkspaceTree({
   const toggle = (path: string) => workspaceTreeStore.toggle(root, path);
 
   const moveTargets = (node: WorkspaceTreeNode) =>
-    [{ name: "Workspace root", path: root }, ...allFolders].filter(
+    [{ name: t("tree.workspaceRoot"), path: root }, ...allFolders].filter(
       (f) => f.path !== dirname(node.path) && !inside(f.path, node.path),
     );
 
@@ -225,7 +230,8 @@ export function WorkspaceTree({
       <div role="none" className="flex items-center gap-1.5 py-0.5 pr-2" style={{ paddingLeft: 8 + depth * 14 + 18 }}>
         <NameInput
           initial=""
-          label={creating.kind === "folder" ? "New folder name" : "New notebook name"}
+          label={creating.kind === "folder" ? t("tree.newFolderName") : t("tree.newNotebookName")}
+          placeholder={creating.kind === "folder" ? t("tree.folderPlaceholder") : t("tree.notebookPlaceholder")}
           testId={creating.kind === "folder" ? "tree-new-folder-input" : "tree-new-notebook-input"}
           onCancel={() => setCreating(null)}
           onCommit={(name) => {
@@ -241,15 +247,15 @@ export function WorkspaceTree({
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-tree-panel">
       <div className="px-3 pt-3 pb-1.5" title={root}>
         <h2 className="truncate text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
-          <span className="sr-only">Files: </span>
-          {root.split("/").filter(Boolean).pop() ?? "Files"}
+          <span className="sr-only">{t("tree.filesLabel")}</span>
+          {root.split("/").filter(Boolean).pop() ?? t("tree.files")}
         </h2>
       </div>
 
       <div
         ref={container}
         role="tree"
-        aria-label="Workspace files"
+        aria-label={t("tree.ariaLabel")}
         data-testid="workspace-tree"
         onKeyDown={onKeyDown}
         onDragOver={(e) => {
@@ -326,7 +332,7 @@ export function WorkspaceTree({
                   {renaming === node.path ? (
                     <NameInput
                       initial={node.name}
-                      label={`Rename ${node.name}`}
+                      label={t("tree.rename", { name: node.name })}
                       testId={isDir ? "tree-rename-input" : "notebook-rename-input"}
                       onCancel={() => setRenaming(null)}
                       onCommit={(name) => {
@@ -358,7 +364,7 @@ export function WorkspaceTree({
                         variant="ghost"
                         size="icon-xs"
                         tabIndex={-1}
-                        aria-label={`Actions for ${node.name}`}
+                        aria-label={t("tree.actionsFor", { name: node.name })}
                         className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 data-popup-open:opacity-100"
                       />
                     }
@@ -366,17 +372,13 @@ export function WorkspaceTree({
                     <MoreHorizontal className="size-3.5" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-48">
-                    {isDir && (
-                      <>
-                        <DropdownMenuItem data-testid="tree-menu-new-notebook" onClick={() => startCreate("notebook", node.path)}>
-                          New notebook
-                        </DropdownMenuItem>
-                        <DropdownMenuItem data-testid="tree-menu-new-folder" onClick={() => startCreate("folder", node.path)}>
-                          New folder
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                      </>
-                    )}
+                    <DropdownMenuItem data-testid="tree-menu-new-notebook" onClick={() => startCreate("notebook", isDir ? node.path : parent)}>
+                      {t("tree.newNotebook")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem data-testid="tree-menu-new-folder" onClick={() => startCreate("folder", isDir ? node.path : parent)}>
+                      {t("tree.newFolder")}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
                     <DropdownMenuItem
                       data-testid={isDir ? "tree-menu-rename" : "notebook-rename-trigger"}
                       onClick={() => {
@@ -384,22 +386,22 @@ export function WorkspaceTree({
                         setRenaming(node.path);
                       }}
                     >
-                      Rename
+                      {t("tree.renameAction")}
                     </DropdownMenuItem>
                     <DropdownMenuSub>
-                      <DropdownMenuSubTrigger data-testid="tree-menu-move">Move to…</DropdownMenuSubTrigger>
+                      <DropdownMenuSubTrigger data-testid="tree-menu-move">{t("tree.moveTo")}</DropdownMenuSubTrigger>
                       <DropdownMenuSubContent className="max-h-64 w-52">
                         {moveTargets(node).map((f) => (
                           <DropdownMenuItem key={f.path} onClick={() => void onMove(node.path, f.path)}>
                             <span className="truncate">{f.name}</span>
                           </DropdownMenuItem>
                         ))}
-                        {moveTargets(node).length === 0 && <DropdownMenuItem disabled>No other folder</DropdownMenuItem>}
+                        {moveTargets(node).length === 0 && <DropdownMenuItem disabled>{t("tree.noOtherFolder")}</DropdownMenuItem>}
                       </DropdownMenuSubContent>
                     </DropdownMenuSub>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem data-testid="tree-menu-delete" variant="destructive" onClick={() => setPendingDelete(node)}>
-                      Delete
+                      {t("tree.delete")}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -410,19 +412,19 @@ export function WorkspaceTree({
         })}
         {creating?.parent === root && createRow(0)}
         {rows.length === 0 && !creating && (
-          <p className="px-3 py-2 text-[12px] text-on-surface-muted">No notebooks yet. Create one with the buttons above.</p>
+          <p className="px-3 py-2 text-[12px] text-on-surface-muted">{t("tree.empty")}</p>
         )}
       </div>
 
       <ConfirmDialog
         open={pendingDelete !== null}
-        title={pendingDelete?.kind === "dir" ? "Delete folder?" : "Delete notebook?"}
+        title={pendingDelete?.kind === "dir" ? t("tree.deleteFolderTitle") : t("tree.deleteNotebookTitle")}
         description={
           pendingDelete?.kind === "dir"
-            ? `"${pendingDelete.name}" and everything inside it will be deleted from disk.`
-            : `"${pendingDelete?.name}" will be deleted from disk.`
+            ? t("tree.deleteFolderBody", { name: pendingDelete.name })
+            : t("tree.deleteNotebookBody", { name: pendingDelete?.name ?? "" })
         }
-        confirmLabel="Delete"
+        confirmLabel={t("tree.delete")}
         confirmTestId="tree-delete-confirm"
         onCancel={() => setPendingDelete(null)}
         onConfirm={() => {

@@ -1,4 +1,6 @@
 import { Suspense, lazy, useState, type ReactNode } from "react";
+import { useI18n } from "../../i18n";
+import { usePreferences } from "../../lib/preferences-context";
 import { Button } from "../../primitives/button";
 import { Textarea } from "../../primitives/textarea";
 import { StaticMarkdown } from "./StaticMarkdown";
@@ -30,15 +32,18 @@ export function MarkdownCell({
   /** Rendered at the start of the cell header. */
   dragHandle?: ReactNode;
 }) {
+  const { t } = useI18n();
+  const { defaultMarkdownMode } = usePreferences();
   const [active, setActive] = useState(startEditing);
-  const [raw, setRaw] = useState(false);
+  // A new note opens in the editor; an existing one follows the default mode of the preferences.
+  const [raw, setRaw] = useState(defaultMarkdownMode === "raw");
 
   const preview = (
     <div className="max-w-prose min-h-6">
       {source.trim() ? (
         <StaticMarkdown source={source} />
       ) : (
-        <p className="text-[13px] text-on-surface-muted">Empty note — click to edit</p>
+        <p className="text-[13px] text-on-surface-muted">{t("mdcell.empty")}</p>
       )}
     </div>
   );
@@ -62,29 +67,29 @@ export function MarkdownCell({
           variant="ghost"
           data-testid="markdown-mode-toggle"
           aria-pressed={raw}
-          aria-label="Edit as raw Markdown"
+          aria-label={t("mdcell.rawToggle")}
           onClick={() => {
             setRaw(!raw);
             setActive(raw);
           }}
           className={ACTION}
         >
-          {raw ? "Rich" : "Raw .md"}
+          {raw ? t("mdcell.rich") : t("mdcell.raw")}
         </Button>
         {!active && !raw && (
           <Button variant="ghost" onClick={() => setActive(true)} className={ACTION}>
-            Edit
+            {t("mdcell.edit")}
           </Button>
         )}
         <Button variant="ghost" onClick={onDelete} className={`${ACTION} hover:text-on-error-container`}>
-          Delete
+          {t("mdcell.delete")}
         </Button>
       </div>
       {raw ? (
         <Textarea
           value={source}
-          placeholder="Write notes in Markdown…"
-          aria-label="Markdown source"
+          placeholder={t("mdcell.rawPlaceholder")}
+          aria-label={t("mdcell.rawAriaLabel")}
           onChange={(e) => onChange(e.target.value)}
           className="min-h-12 font-mono text-[13px] leading-relaxed bg-surface-inset"
         />

@@ -20,7 +20,6 @@ const mount = (over: { pin?: PinMode | null; stop?: () => Promise<void>; events?
   render(
     <TransportProvider transport={{ ...mockTransport, stopBackgroundTask, executeCell }}>
       <CodeCell
-        index={1}
         notebookPath="/nb/a.md"
         cellIndex={0}
         cell={{ id: "c1", language: "python", code: "serve()" }}

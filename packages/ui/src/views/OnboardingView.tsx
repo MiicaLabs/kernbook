@@ -1,6 +1,7 @@
 import { FolderOpen, FolderPlus } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { BrandMonogram } from "../components/BrandMonogram";
+import { useI18n, type TranslationKey } from "../i18n";
 import type { LanguageId, LanguageState, LanguageStatus } from "../lib/language-status";
 import { cn } from "../lib/utils";
 import { Button } from "../primitives/button";
@@ -9,12 +10,12 @@ import { Switch } from "../primitives/switch";
 
 export type WorkspaceChoice = "starter" | "open";
 
-const LABEL: Record<LanguageState, string> = {
-  ready: "Ready",
-  missing: "Not detected",
-  checking: "Checking…",
-  configuring: "Configuring…",
-};
+const LABEL = {
+  ready: "onboarding.state.ready",
+  missing: "onboarding.state.missing",
+  checking: "onboarding.state.checking",
+  configuring: "onboarding.state.configuring",
+} as const satisfies Record<LanguageState, TranslationKey>;
 const DOT: Record<LanguageState, string> = {
   ready: "bg-emerald",
   missing: "bg-on-surface-muted",
@@ -41,6 +42,7 @@ export function OnboardingView({
   onContinue: (choice: WorkspaceChoice, trust: boolean) => void;
   paletteShortcut: string;
 }) {
+  const { t } = useI18n();
   const [choice, setChoice] = useState<WorkspaceChoice>("starter");
   const [trust, setTrust] = useState(true);
 
@@ -66,14 +68,14 @@ export function OnboardingView({
           <div className="relative flex flex-col items-center gap-3 text-center">
             <BrandMonogram size={52} />
             <h1 className="text-[30px] leading-9 font-semibold tracking-[-0.5px] text-on-surface">
-              Welcome to kernbook
+              {t("onboarding.title")}
             </h1>
             <p className="text-[14px] text-on-surface-variant">
-              A calm, local-first polyglot notebook studio in plain Markdown.
+              {t("onboarding.tagline")}
             </p>
           </div>
 
-          <section aria-label="Languages" className="relative flex flex-col gap-2">
+          <section aria-label={t("onboarding.languages")} className="relative flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl border border-divider bg-surface-card px-3 py-1.5">
               <ul className="flex flex-wrap items-center gap-x-4">
                 {statuses.map(({ id, name, state }) => (
@@ -81,11 +83,11 @@ export function OnboardingView({
                     <span className="text-[13px] font-medium text-on-surface">{name}</span>
                     <span className="inline-flex h-[22px] items-center gap-1.5 rounded-full bg-surface-inset px-2.5 text-xs font-medium text-on-surface-variant transition-colors duration-120 ease-out">
                       <span className={cn("size-1.5 rounded-full", DOT[state])} />
-                      {LABEL[state]}
+                      {t(LABEL[state])}
                     </span>
                     {state === "missing" && id !== "notes" && id !== "sql" && (
                       <Button size="sm" onClick={() => onSetUp(id)} className="h-6 rounded-full px-3 text-xs">
-                        Configure
+                        {t("onboarding.configure")}
                       </Button>
                     )}
                     {state === "configuring" && (
@@ -108,47 +110,47 @@ export function OnboardingView({
                 <span className="font-medium">{notice.message}</span>
                 {notice.detail && <code className="font-mono text-on-surface-variant">{notice.detail}</code>}
                 <Button variant="link" onClick={onOpenDoctor} className="ml-auto h-auto p-0 text-xs font-medium">
-                  Open Doctor
+                  {t("onboarding.openDoctor")}
                 </Button>
               </div>
             )}
             <p className="px-1 text-xs text-on-surface-muted">
-              A starting set, not a boundary. Work with whichever languages your machine has.
+              {t("onboarding.startingSet")}
             </p>
           </section>
 
-          <section aria-label="Starting workspace" className="relative flex flex-col gap-2">
+          <section aria-label={t("onboarding.workspace")} className="relative flex flex-col gap-2">
             <h2 className="px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
-              Starting workspace
+              {t("onboarding.workspace")}
             </h2>
-            <div role="radiogroup" aria-label="Starting workspace" className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div role="radiogroup" aria-label={t("onboarding.workspace")} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <ChoiceCard
                 selected={choice === "starter"}
                 onSelect={() => setChoice("starter")}
                 icon={<FolderPlus className="size-[18px]" />}
-                title="Create Starter Workspace"
-                description="A ready-to-run folder with a welcome notebook."
+                title={t("onboarding.createStarter")}
+                description={t("onboarding.createStarterDesc")}
               >
                 <PathChip path="~/Documents/Kernbook" trailing="welcome.md" />
                 <label className="flex items-center gap-2 text-xs font-medium text-on-surface">
-                  <Switch size="sm" checked={trust} onCheckedChange={setTrust} aria-label="Trust this new folder" />
-                  Trust this new folder
+                  <Switch size="sm" checked={trust} onCheckedChange={setTrust} aria-label={t("onboarding.trustNew")} />
+                  {t("onboarding.trustNew")}
                 </label>
               </ChoiceCard>
               <ChoiceCard
                 selected={choice === "open"}
                 onSelect={() => setChoice("open")}
                 icon={<FolderOpen className="size-[18px]" />}
-                title="Open Existing Folder"
-                description="Pick a folder you already work in."
+                title={t("onboarding.openExisting")}
+                description={t("onboarding.openExistingDesc")}
               >
-                <PathChip path="Choose a folder…" muted />
+                <PathChip path={t("onboarding.chooseFolder")} muted />
                 <div className="flex flex-col items-start gap-1.5">
                   <span className="inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-container px-2.5 text-xs font-medium text-on-amber-container">
                     <span className="size-1.5 rounded-full bg-amber" />
-                    Restricted Mode
+                    {t("onboarding.restrictedMode")}
                   </span>
-                  <p className="text-[11px] text-on-surface-muted">Code cells stay locked until you trust it.</p>
+                  <p className="text-[11px] text-on-surface-muted">{t("onboarding.locked")}</p>
                 </div>
               </ChoiceCard>
             </div>
@@ -156,12 +158,12 @@ export function OnboardingView({
 
           <div className="relative flex flex-wrap items-center justify-between gap-3">
             <p className="flex items-center gap-2 text-xs text-on-surface-muted">
-              Reopen this view anytime with <Kbd>{paletteShortcut}</Kbd>
+              {t("onboarding.reopen")} <Kbd>{paletteShortcut}</Kbd>
             </p>
             <div className="flex items-center gap-3">
-              <span className="text-xs text-on-surface-muted">Ready with whichever languages you have.</span>
+              <span className="text-xs text-on-surface-muted">{t("onboarding.readyAny")}</span>
               <Button size="lg" onClick={() => onContinue(choice, trust)} className="px-5">
-                Continue
+                {t("onboarding.continue")}
               </Button>
             </div>
           </div>

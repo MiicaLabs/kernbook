@@ -19,7 +19,6 @@ const panic = {
 const show = (error: ComponentProps<typeof CellOutput>["error"]) =>
   render(
     <CellOutput
-      index={1}
       running={false}
       durationMs={5}
       stdout={[]}

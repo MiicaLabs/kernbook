@@ -92,6 +92,13 @@
   --qs-brand-leaf-1: #C25135;
   --qs-brand-leaf-2: #5FA8F5;
   --qs-brand-leaf-3: #1A73E8;
+  --qs-focus-width: 2px;
+  --qs-ui-zoom: 1;
+  --qs-code-font: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  --qs-code-font-size: 14px;
+  /* Spacing that follows the density setting (comfortable by default). */
+  --qs-density-pad: 1rem;
+  --qs-density-gap: 1rem;
 }
 
 html.dark {
@@ -181,6 +188,13 @@ html.dark {
   scroll-behavior: auto !important;
 }
 
+html { zoom: var(--qs-ui-zoom); }
+
+[data-density="compact"] {
+  --qs-density-pad: 0.625rem;
+  --qs-density-gap: 0.5rem;
+}
+
 body {
   background: var(--qs-surface);
   color: var(--qs-on-surface);
@@ -208,7 +222,7 @@ body {
 
 @layer base {
   :focus-visible {
-    outline: 2px solid var(--qs-primary);
+    outline: var(--qs-focus-width) solid var(--qs-primary);
     outline-offset: 2px;
   }
 }
@@ -217,4 +231,134 @@ body {
 [draggable="true"] {
   -webkit-user-drag: element;
   user-select: none;
+}
+
+/*
+ * Theme presets. Quiet Studio is the base above; a preset overrides only variables, light and dark.
+ * The light blocks use :not(.dark) so none of their values can leak into the dark polarity.
+ */
+html:not(.dark)[data-theme-preset="warm-paper"] {
+  --qs-surface: #F5EFE3;
+  --qs-surface-panel: #FBF7EE;
+  --qs-surface-card: #FFFCF5;
+  --qs-surface-inset: #EEE6D6;
+  --qs-surface-hover: #E8DFCB;
+  --qs-divider: #DDD2BA;
+  --qs-outline: #C2B497;
+  --qs-on-surface: #2A2118;
+  --qs-on-surface-variant: #574C3F;
+  --qs-on-surface-muted: #64584A;
+  --qs-primary: #9A4A12;
+  --qs-on-primary: #FFFFFF;
+  --qs-primary-container: #F6E3CC;
+  --qs-on-primary-container: #7A3A0D;
+  --qs-card-shadow: 0 1px 2px rgba(42, 33, 24, 0.06);
+  --qs-active-ring: 0 0 0 1.5px rgba(154, 74, 18, 0.55), 0 4px 20px -4px rgba(154, 74, 18, 0.14);
+  --qs-brand-leaf-3: #9A4A12;
+}
+
+html.dark[data-theme-preset="warm-paper"] {
+  --qs-surface: #171310;
+  --qs-surface-panel: #1E1915;
+  --qs-surface-card: #241E19;
+  --qs-surface-inset: #1A1612;
+  --qs-surface-hover: #2E2720;
+  --qs-divider: #3A3128;
+  --qs-outline: #5A4E40;
+  --qs-on-surface: #EDE3D3;
+  --qs-on-surface-variant: #C0B4A1;
+  --qs-on-surface-muted: #A89C89;
+  --qs-primary: #E8A864;
+  --qs-on-primary: #3A1D00;
+  --qs-primary-container: #5A3410;
+  --qs-on-primary-container: #FFDDB8;
+  --qs-active-ring: 0 0 0 1px rgba(232, 168, 100, 0.5);
+  --qs-brand-leaf-3: #E8A864;
+}
+
+html:not(.dark)[data-theme-preset="high-contrast"] {
+  --qs-surface: #FFFFFF;
+  --qs-surface-panel: #FFFFFF;
+  --qs-surface-card: #FFFFFF;
+  --qs-surface-inset: #F2F2F2;
+  --qs-surface-hover: #E6E6E6;
+  --qs-divider: #595959;
+  --qs-outline: #1F1F1F;
+  --qs-on-surface: #000000;
+  --qs-on-surface-variant: #1A1A1A;
+  --qs-on-surface-muted: #333333;
+  --qs-primary: #0033CC;
+  --qs-on-primary: #FFFFFF;
+  --qs-primary-container: #DDE6FF;
+  --qs-on-primary-container: #001A66;
+  --qs-emerald: #006B3F;
+  --qs-emerald-container: #D9F5E6;
+  --qs-on-emerald-container: #00432B;
+  --qs-amber: #7A3E00;
+  --qs-amber-container: #FFF1BF;
+  --qs-on-amber-container: #5C2B00;
+  --qs-terracotta: #A3321A;
+  --qs-terracotta-container: #FFE1D8;
+  --qs-on-terracotta-container: #6B1D08;
+  --qs-sky: #0044AA;
+  --qs-sky-container: #DCEBFF;
+  --qs-on-sky-container: #002F6B;
+  --qs-error: #B00020;
+  --qs-error-container: #FFE0E0;
+  --qs-on-error-container: #7A0000;
+  --qs-card-shadow: none;
+  --qs-active-ring: 0 0 0 3px #0033CC;
+  --qs-focus-width: 3px;
+}
+
+html.dark[data-theme-preset="high-contrast"] {
+  --qs-surface: #000000;
+  --qs-surface-panel: #0A0A0A;
+  --qs-surface-card: #0F0F0F;
+  --qs-surface-inset: #050505;
+  --qs-surface-hover: #1F1F1F;
+  --qs-divider: #A6A6A6;
+  --qs-outline: #FFFFFF;
+  --qs-on-surface: #FFFFFF;
+  --qs-on-surface-variant: #F0F0F0;
+  --qs-on-surface-muted: #D6D6D6;
+  --qs-primary: #7FB2FF;
+  --qs-on-primary: #000000;
+  --qs-primary-container: #0A2A66;
+  --qs-on-primary-container: #E0ECFF;
+  --qs-emerald: #5BE3A4;
+  --qs-emerald-container: #00301D;
+  --qs-on-emerald-container: #A8F5D0;
+  --qs-amber: #FFC83D;
+  --qs-amber-container: #3A2400;
+  --qs-on-amber-container: #FFE29A;
+  --qs-terracotta: #FF9B7E;
+  --qs-terracotta-container: #4A1308;
+  --qs-on-terracotta-container: #FFD2C4;
+  --qs-sky: #8FC1FF;
+  --qs-sky-container: #002B5C;
+  --qs-on-sky-container: #CFE3FF;
+  --qs-error: #FF8A8A;
+  --qs-error-container: #5A0010;
+  --qs-on-error-container: #FFD0D0;
+  --qs-card-shadow: none;
+  --qs-active-ring: 0 0 0 3px #7FB2FF;
+  --qs-focus-width: 3px;
+}
+
+/* Contrast setting: stronger borders, muted text and focus ring on top of whichever preset is active. */
+html:not(.dark)[data-contrast="high"]:not([data-theme-preset="high-contrast"]) {
+  --qs-divider: #5B6372;
+  --qs-outline: #3F4654;
+  --qs-on-surface-variant: #2B313D;
+  --qs-on-surface-muted: #3F4654;
+  --qs-focus-width: 3px;
+}
+
+html.dark[data-contrast="high"]:not([data-theme-preset="high-contrast"]) {
+  --qs-divider: #9AA1AF;
+  --qs-outline: #B9BFCB;
+  --qs-on-surface-variant: #D3D7DF;
+  --qs-on-surface-muted: #C3C8D2;
+  --qs-focus-width: 3px;
 }

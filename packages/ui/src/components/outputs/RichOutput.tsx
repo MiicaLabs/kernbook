@@ -1,3 +1,4 @@
+import { useI18n } from "../../i18n";
 import type { ExecutionEvent } from "../../ports";
 import { RichHtml } from "./RichHtml";
 import { RichImage, type RichOutputEvent } from "./RichImage";
@@ -21,10 +22,11 @@ export function richFromDisplayData(data: Record<string, unknown>): RichOutputEv
 }
 
 function Body({ output, trusted }: { output: RichOutputEvent; trusted: boolean }) {
+  const { t } = useI18n();
   switch (output.mime) {
     case "application/json": {
       const table = parseTablePayload(output.data);
-      return table ? <RichTable table={table} /> : <p className={TEXT}>The table output could not be read.</p>;
+      return table ? <RichTable table={table} /> : <p className={TEXT}>{t("rich.unreadable")}</p>;
     }
     case "text/html":
       return <RichHtml html={output.data} trusted={trusted} />;
@@ -34,18 +36,20 @@ function Body({ output, trusted }: { output: RichOutputEvent; trusted: boolean }
     case "image/svg+xml":
       return <RichImage output={output} />;
     default:
-      return <p className={TEXT}>This output type is not supported.</p>;
+      return <p className={TEXT}>{t("rich.unsupported")}</p>;
   }
 }
 
 /** One rich output of a cell, sanitized at render whether it is fresh or restored from the cache. */
 export function RichOutput({ output, trusted }: { output: ExecutionEvent & { type: "rich_output" }; trusted: boolean }) {
+  const { t } = useI18n();
   return (
     <div className="flex flex-col gap-1">
       {output.truncated && (
         <p data-testid="rich-output-truncated" role="status" className="bg-amber-container px-3 py-1 text-[11px] text-on-amber-container">
-          Output truncated
-          {output.original_bytes !== null && ` (original size ${output.original_bytes.toLocaleString()} bytes)`}. Only the first part is shown.
+          {t("rich.truncated")}
+          {output.original_bytes !== null && t("rich.truncatedSize", { bytes: output.original_bytes.toLocaleString() })}
+          {t("rich.truncatedTail")}
         </p>
       )}
       <Body output={output} trusted={trusted} />

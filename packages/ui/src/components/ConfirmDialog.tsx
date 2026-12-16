@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useI18n } from "../i18n";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,7 +24,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
-  cancelLabel = "Cancel",
+  cancelLabel,
   destructive = true,
   icon,
   extra,
@@ -43,6 +44,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <AlertDialogContent className="gap-6 rounded-2xl bg-surface-card p-6 shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35)] ring-divider data-[size=default]:sm:max-w-[26rem]">
@@ -67,7 +69,7 @@ export function ConfirmDialog({
         </AlertDialogHeader>
         <AlertDialogFooter className="mx-0 mb-0 flex-wrap gap-2 rounded-none border-t-0 bg-transparent p-0 sm:justify-end">
           <AlertDialogCancel variant="ghost" className={`${PILL} text-on-surface-variant hover:text-on-surface`}>
-            {cancelLabel}
+            {cancelLabel ?? t("common.cancel")}
           </AlertDialogCancel>
           <AlertDialogAction
             onClick={onConfirm}

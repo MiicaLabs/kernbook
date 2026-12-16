@@ -1,13 +1,67 @@
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { useTransport } from "../context/transport-context";
-import { themeStore, useThemeMode } from "../lib/theme-store";
-import { Button } from "../primitives/button";
-import { Switch } from "../primitives/switch";
-import { ToggleGroup, ToggleGroupItem } from "../primitives/toggle-group";
-import type { AppPreferences, ThemeMode } from "../ports";
+import { Search } from "lucide-react";
+import { useMemo, useState } from "react";
+import { aboutSection } from "../components/settings/about";
+import { editorSection } from "../components/settings/editor";
+import { generalSection } from "../components/settings/general";
+import { gitSection } from "../components/settings/git";
+import {
+  SettingBlock,
+  SettingsProvider,
+  type SectionId,
+  type SettingsContextValue,
+  type SettingsItem,
+  type SettingsSection,
+} from "../components/settings/kit";
+import { securitySection } from "../components/settings/security";
+import { shortcutsSection } from "../components/settings/shortcuts";
+import { workspaceSection } from "../components/settings/workspace";
+import { useI18n, type Translate } from "../i18n";
+import { cn } from "../lib/utils";
+import type { AppPreferences, UserPreferences } from "../ports";
+import { Input } from "../primitives/input";
 
-export type { AppPreferences };
+// AppPreferences stays exported for the host's legacy preferences document.
+export type { AppPreferences, UserPreferences };
+
+const SECTIONS: SettingsSection[] = [generalSection, editorSection, shortcutsSection, workspaceSection, gitSection, securitySection, aboutSection];
+
+const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+/** Everything a setting can be found by: its title, subtitle, option names and the name of its section. */
+const searchText = (t: Translate, section: SettingsSection, item: SettingsItem) =>
+  fold(
+    [t(section.label), t(item.title), item.description && t(item.description), ...(item.keywords ?? []).map((k) => t(k)), ...(item.rawKeywords ?? [])]
+      .filter(Boolean)
+      .join(" "),
+  );
+
+export interface SettingsViewProps {
+  prefs: UserPreferences;
+  /** Applies a change; the host saves the whole document and applies it to the page. */
+  onUpdate: (patch: Partial<UserPreferences>) => void;
+  trusted: boolean;
+  onToggleTrust: (trusted: boolean) => void;
+  defaultFolder: string;
+  onChooseFolder: () => void;
+  /** Absolute path of the open workspace folder, for the manifest editor and the trust section. */
+  workspacePath?: string | null;
+  /** Opens the Secrets view; the shortcut to it shows only when given. */
+  onOpenSecrets?: () => void;
+}
+
+function ItemList({ items }: { items: SettingsItem[] }) {
+  return (
+    <div className="flex flex-col divide-y divide-divider">
+      {items.map((item) => (
+        <SettingBlock key={item.id} item={item}>
+          {item.control}
+        </SettingBlock>
+      ))}
+    </div>
+  );
+}
+
+const CARD = "rounded-[14px] border border-divider bg-surface-card p-4 cell-elevation";
 
 export function SettingsView({
   prefs,
@@ -16,229 +70,100 @@ export function SettingsView({
   onToggleTrust,
   defaultFolder,
   onChooseFolder,
-}: {
-  prefs: AppPreferences;
-  onUpdate: (patch: Partial<AppPreferences>) => void;
-  trusted: boolean;
-  onToggleTrust: (trusted: boolean) => void;
-  defaultFolder: string;
-  onChooseFolder: () => void;
-}) {
-  const [activeSection, setActiveSection] = useState("general");
-  const transport = useTransport();
-  const [version, setVersion] = useState<string | null>(null);
-  const theme = useThemeMode();
-  // On until the host says otherwise, which is its default.
-  const [prewarm, setPrewarm] = useState(true);
-  useEffect(() => {
-    transport.getAppVersion().then(setVersion, () => setVersion(null));
-  }, [transport]);
-  useEffect(() => {
-    transport.getPoolState().then((pool) => setPrewarm(pool.prewarm_enabled), () => {});
-  }, [transport]);
+  workspacePath = null,
+  onOpenSecrets,
+}: SettingsViewProps) {
+  const { t } = useI18n();
+  const [active, setActive] = useState<SectionId>("general");
+  const [query, setQuery] = useState("");
 
-  const changePrewarm = (enabled: boolean) => {
-    setPrewarm(enabled);
-    transport.setPrewarmPreference(enabled).catch((err) => {
-      setPrewarm(!enabled);
-      toast.error(`Could not save the setting: ${String(err)}`);
-    });
-  };
+  const context = useMemo<SettingsContextValue>(
+    () => ({ prefs, onUpdate, trusted, onToggleTrust, defaultFolder, onChooseFolder, workspacePath, onOpenSecrets }),
+    [prefs, onUpdate, trusted, onToggleTrust, defaultFolder, onChooseFolder, workspacePath, onOpenSecrets],
+  );
 
-  const categories = [
-    { id: "general", label: "General & Appearance" },
-    { id: "editor", label: "Editor" },
-    { id: "storage", label: "Storage" },
-    { id: "trust", label: "Workspace Trust" },
-    { id: "about", label: "About" },
-  ];
+  const needle = fold(query.trim());
+  const results = useMemo(
+    () =>
+      needle === ""
+        ? []
+        : SECTIONS.map((section) => ({
+            section,
+            items: section.items.filter((item) => searchText(t, section, item).includes(needle)),
+          })).filter((group) => group.items.length > 0),
+    [needle, t],
+  );
+  const current = SECTIONS.find((s) => s.id === active) ?? SECTIONS[0];
 
   return (
-    <div className="mx-auto flex items-start gap-6" style={{ maxWidth: 920 }}>
-      <nav aria-label="Settings categories" className="w-[180px] shrink-0 flex flex-col gap-1 pt-1">
-        {categories.map((cat) => (
-          <a
-            key={cat.id}
-            href={`#${cat.id}`}
-            onClick={() => setActiveSection(cat.id)}
-            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-              activeSection === cat.id
-                ? "bg-primary-container text-on-primary-container"
-                : "text-on-surface-variant hover:text-on-surface hover:bg-surface-hover"
-            }`}
-          >
-            {cat.label}
-          </a>
-        ))}
-      </nav>
-
-      <div className="flex-1 min-w-0 flex flex-col gap-3">
-        <section
-          id="general"
-          className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-3"
-        >
-          <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
-            Appearance
-          </h2>
-
-          <SettingRow label="Theme">
-            <ToggleGroup
-              aria-label="Theme"
-              data-testid="theme-select"
-              spacing={0.5}
-              value={[theme]}
-              className="rounded-full border border-divider bg-surface-inset p-0.5"
-              // Pressing the chosen mode again would leave the group empty.
-              onValueChange={([next]) => next && themeStore.set(next as ThemeMode)}
-            >
-              {(["system", "light", "dark"] as const).map((mode) => (
-                <ToggleGroupItem
-                  key={mode}
-                  value={mode}
-                  className="h-6 rounded-full px-3 text-[11px] text-on-surface-variant hover:bg-transparent hover:text-on-surface aria-pressed:bg-surface-card aria-pressed:font-semibold aria-pressed:text-on-surface aria-pressed:shadow-xs"
+    <SettingsProvider value={context}>
+      <div className="mx-auto flex items-start gap-6" style={{ maxWidth: 980 }}>
+        <div className="flex w-[210px] shrink-0 flex-col gap-3 pt-1">
+          <div className="relative">
+            <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-on-surface-muted" />
+            <Input
+              type="search"
+              data-testid="settings-search"
+              aria-label={t("settings.search")}
+              placeholder={t("settings.searchPlaceholder")}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="h-8 bg-surface-inset pl-8 text-[13px] placeholder:text-on-surface-muted"
+            />
+          </div>
+          <nav aria-label={t("settings.categories")} className="flex flex-col gap-1">
+            {SECTIONS.map((section) => {
+              const Icon = section.icon;
+              const selected = needle === "" && active === section.id;
+              return (
+                <button
+                  key={section.id}
+                  type="button"
+                  data-testid={`settings-nav-${section.id}`}
+                  aria-current={selected ? "page" : undefined}
+                  onClick={() => {
+                    setQuery("");
+                    setActive(section.id);
+                  }}
+                  className={cn(
+                    "flex items-center gap-2 rounded-full px-3 py-1.5 text-left text-xs font-medium transition-colors",
+                    selected ? "bg-primary-container text-on-primary-container" : "text-on-surface-variant hover:bg-surface-hover hover:text-on-surface",
+                  )}
                 >
-                  {mode[0].toUpperCase() + mode.slice(1)}
-                </ToggleGroupItem>
+                  <Icon aria-hidden className="size-3.5 shrink-0" />
+                  <span className="truncate">{t(section.label)}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="min-w-0 flex-1" data-testid="settings-content">
+          {needle === "" ? (
+            <section aria-labelledby={`settings-${current.id}-title`} data-testid={`settings-section-${current.id}`} className={CARD}>
+              <h2 id={`settings-${current.id}-title`} className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
+                {t(current.label)}
+              </h2>
+              <ItemList items={current.items} />
+            </section>
+          ) : results.length === 0 ? (
+            <p role="status" data-testid="settings-empty" className="px-1 py-6 text-[13px] text-on-surface-muted">
+              {t("settings.noResults", { query: query.trim() })}
+            </p>
+          ) : (
+            <div className="flex flex-col gap-3" data-testid="settings-results">
+              {results.map(({ section, items }) => (
+                <section key={section.id} aria-labelledby={`settings-result-${section.id}`} data-testid={`settings-result-${section.id}`} className={CARD}>
+                  <h2 id={`settings-result-${section.id}`} className="text-[14px] font-semibold text-on-surface">
+                    {t(section.label)}
+                  </h2>
+                  <ItemList items={items} />
+                </section>
               ))}
-            </ToggleGroup>
-          </SettingRow>
-
-          <SettingRow label="Reduce Motion" divider>
-            <Switch
-              checked={prefs.reduceMotion}
-              onCheckedChange={(reduceMotion) => onUpdate({ reduceMotion })}
-            />
-          </SettingRow>
-
-          <SettingRow label="Canvas Width" divider>
-            <div className="inline-flex p-0.5 rounded-full bg-surface-inset border border-divider gap-0.5">
-              <SegmentBtn active={!prefs.fullWidth} onClick={() => onUpdate({ fullWidth: false })}>
-                Readable 860px
-              </SegmentBtn>
-              <SegmentBtn active={prefs.fullWidth} onClick={() => onUpdate({ fullWidth: true })}>
-                Full Width
-              </SegmentBtn>
             </div>
-          </SettingRow>
-        </section>
-
-        <section
-          id="editor"
-          className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-3"
-        >
-          <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
-            Editor
-          </h2>
-
-          <SettingRow label="Show Execution Counters [1]">
-            <Switch
-              checked={prefs.showCounters}
-              onCheckedChange={(showCounters) => onUpdate({ showCounters })}
-            />
-          </SettingRow>
-
-          <SettingRow label="Pre-warm Rust kernel on launch" divider>
-            <Switch
-              aria-label="Pre-warm Rust kernel on launch"
-              data-testid="prewarm-toggle"
-              checked={prewarm}
-              onCheckedChange={changePrewarm}
-            />
-          </SettingRow>
-        </section>
-
-        <section
-          id="storage"
-          className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-3"
-        >
-          <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
-            Storage
-          </h2>
-          <SettingRow label="New notebooks are saved in">
-            <div className="flex min-w-0 items-center gap-2">
-              <code className="truncate text-[12px] text-on-surface" title={defaultFolder}>
-                {defaultFolder}
-              </code>
-              <Button
-                variant="outline"
-                onClick={onChooseFolder}
-                className="h-auto shrink-0 rounded-full border-divider bg-surface-inset px-3 py-1 text-xs"
-              >
-                Change…
-              </Button>
-            </div>
-          </SettingRow>
-        </section>
-
-        <section
-          id="trust"
-          className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-3"
-        >
-          <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
-            Workspace Trust
-          </h2>
-          <SettingRow label="Trust current workspace (allow Rust/Python execution & Cargo build scripts)">
-            <Switch checked={trusted} onCheckedChange={onToggleTrust} />
-          </SettingRow>
-        </section>
-
-        <section
-          id="about"
-          className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-3"
-        >
-          <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
-            About
-          </h2>
-          <SettingRow label="Version">
-            <code className="text-[12px] text-on-surface">{version ?? "Unknown"}</code>
-          </SettingRow>
-        </section>
+          )}
+        </div>
       </div>
-    </div>
-  );
-}
-
-function SettingRow({
-  label,
-  divider = false,
-  children,
-}: {
-  label: string;
-  divider?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className={`flex items-center justify-between gap-3 ${
-        divider ? "pt-2.5 border-t border-divider" : ""
-      }`}
-    >
-      <span className="text-[13px] text-on-surface-variant">{label}</span>
-      {children}
-    </div>
-  );
-}
-
-function SegmentBtn({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Button
-      variant="ghost"
-      onClick={onClick}
-      className={`h-auto rounded-full px-3 py-0.5 text-[11px] hover:bg-transparent ${
-        active
-          ? "bg-surface-card text-on-surface shadow-xs hover:bg-surface-card"
-          : "text-on-surface-variant hover:text-on-surface"
-      }`}
-    >
-      {children}
-    </Button>
+    </SettingsProvider>
   );
 }

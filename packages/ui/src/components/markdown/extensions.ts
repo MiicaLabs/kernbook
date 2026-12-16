@@ -4,12 +4,19 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
 import StarterKit from "@tiptap/starter-kit";
+import { translate, type Translate } from "../../i18n";
 import { Callout } from "./callout";
 import { isSafeHref } from "./sanitize";
 import { SlashCommand, type SlashCommandOptions } from "./slash-command";
 
 /** Every node and mark here has a plain Markdown form, so `getMarkdown()` never emits HTML or JSON. */
-export const createExtensions = (getInsertCodeCell: SlashCommandOptions["getInsertCodeCell"]): AnyExtension[] => [
+const english: Translate = (key, params) => translate("en", key, params);
+
+/** `getTranslate` is read lazily so the placeholder and the slash menu follow the app language. */
+export const createExtensions = (
+  getInsertCodeCell: SlashCommandOptions["getInsertCodeCell"],
+  getTranslate: () => Translate = () => english,
+): AnyExtension[] => [
   StarterKit.configure({
     // Underline has no Markdown syntax and would serialize as raw HTML.
     underline: false,
@@ -23,6 +30,6 @@ export const createExtensions = (getInsertCodeCell: SlashCommandOptions["getInse
   TableHeader,
   TableCell,
   Callout,
-  Placeholder.configure({ placeholder: "Write notes, or type / for blocks…" }),
-  SlashCommand.configure({ getInsertCodeCell }),
+  Placeholder.configure({ placeholder: () => getTranslate()("editor.placeholder") }),
+  SlashCommand.configure({ getInsertCodeCell, getTranslate }),
 ];
