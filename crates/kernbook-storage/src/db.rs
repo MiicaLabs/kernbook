@@ -231,6 +231,18 @@ impl DbWriter {
         .await
     }
 
+    /// Every trusted workspace folder with the Unix time it was trusted, most recent first.
+    pub async fn list_trusted_workspaces(&self) -> Result<Vec<(String, i64)>, String> {
+        self.write(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT path, trusted_at FROM trusted_workspaces ORDER BY trusted_at DESC, path",
+            )?;
+            stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        })
+        .await
+    }
+
     /// Puts the folder at `path` (a canonical path) first in the recent list, keeping the `MAX_RECENTS` latest.
     pub async fn add_recent_workspace(&self, path: &str, opened_at: i64) -> Result<(), String> {
         let path = path.to_owned();
@@ -346,6 +358,20 @@ mod tests {
         assert_eq!(db.get_setting("k").await?.as_deref(), Some("b"));
         db.delete_setting("k").await?;
         assert_eq!(db.get_setting("k").await?, None);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn trusted_workspaces_are_listed_and_revoked_one_by_one() -> Result<(), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let db = DbWriter::open(dir.path().join("t.db")).map_err(|e| e.to_string())?;
+        assert!(db.list_trusted_workspaces().await?.is_empty());
+        db.set_workspace_trusted("/b", true).await?;
+        db.set_workspace_trusted("/a", true).await?;
+        let paths = |l: Vec<(String, i64)>| l.into_iter().map(|(p, _)| p).collect::<Vec<_>>();
+        assert_eq!(paths(db.list_trusted_workspaces().await?), ["/a", "/b"]);
+        db.set_workspace_trusted("/a", false).await?;
+        assert_eq!(paths(db.list_trusted_workspaces().await?), ["/b"]);
         Ok(())
     }
 
