@@ -9,14 +9,14 @@
 
 **kernbook** is a native desktop app for executable notebooks stored as plain Markdown (`.md`). It talks to the open Jupyter protocol over ZeroMQ and to embedded engines, keeping every notebook Git-friendly, local-first, and free of embedded generative AI.
 
-**kernbook runs Rust (EvCxR), Python (ipykernel), SQL (embedded DuckDB), TypeScript and JavaScript (Deno), and Go (gonb).** It runs on macOS and builds for Linux (`x86_64`).
+**kernbook runs Rust (EvCxR), Python (ipykernel), SQL (embedded DuckDB), TypeScript and JavaScript (Deno), and Go (gonb).** Notes are written in Markdown with a Tiptap editor, and a notebook folder can sync through Git and GitHub. The UI is available in English and French. kernbook runs on macOS and Linux (`x86_64`).
 
 A notebook is a plain `.md` file: YAML frontmatter plus Markdown notes and fenced code blocks. Execution outputs, PIDs, ports, and secrets are never written into `.md` files.
 
 ## Principles
 
 - **Plain, diff-friendly `.md` on disk:** Standard Markdown files that open cleanly in any editor or Git diff.
-- **Local-first & native:** Tauri v2 and Rust with zero cloud lock-in and zero telemetry.
+- **Local-first & native:** Tauri v2 and Rust with zero cloud lock-in and zero telemetry. Network access is limited to what you start (Git sync, GitHub sign-in, runtime setup) and an optional read-only release check.
 - **Zero embedded AI:** No LLM sidebars or prompt wrappers in the desktop app. A programmable CLI and local `stdio` MCP bridge are planned in `v1.2` so external tools can drive kernbook cleanly.
 - **Focused engineering scope:** Built for executable notes, prototyping, and runbooks—no knowledge-graph or wikilink bloat.
 
@@ -56,26 +56,30 @@ kernbook runs on macOS 13 or later, on Apple Silicon and Intel.
 
 ```sh
 brew install --cask miicalabs/tap/kernbook
-xattr -cr /Applications/kernbook.app
+brew upgrade --cask kernbook   # later, to update
 ```
 
-Homebrew no longer accepts `--no-quarantine`, so the second command clears the quarantine flag once the install finishes.
+Builds that are not notarized by Apple can be refused by Gatekeeper, or reported as damaged, after an install or an upgrade. Homebrew no longer accepts `--no-quarantine`, so clear the quarantine flag once the command finishes:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/kernbook.app
+```
 
 ### macOS with the `.dmg`
 
 Download `kernbook_<version>_universal.dmg` from the [Releases](https://github.com/MiicaLabs/kernbook/releases) page and drag kernbook to Applications. Before the first launch, run:
 
 ```sh
-xattr -cr /Applications/kernbook.app
+xattr -dr com.apple.quarantine /Applications/kernbook.app
 ```
 
-kernbook does not have a paid Apple Developer certificate yet, so Gatekeeper blocks the first launch. The source is public, and releases after `0.1.0-beta.1` ship a `SHA256SUMS` file: run `shasum -a 256 -c SHA256SUMS --ignore-missing` next to the download to verify it.
+kernbook does not have a paid Apple Developer certificate yet, so releases are signed ad hoc and not notarized, and Gatekeeper blocks the first launch. The source is public, and every release from `1.0.0` on ships a `SHA256SUMS.txt` file: run `shasum -a 256 -c SHA256SUMS.txt --ignore-missing` next to the downloads to verify them.
 
 On macOS 15 or later you can skip the command: try to open kernbook once, then click **Open Anyway** in **System Settings → Privacy & Security**.
 
 ### Linux (`x86_64`)
 
-GitHub Actions (`ubuntu-latest`) verifies on every Rust change that the Linux build compiles and tests pass. The `.deb` and `.AppImage` packages are built only by the release workflow, on release tags. Interactive desktop testing of WebKitGTK (rendering, focus, native dialogs) and D-Bus Secret Service on a real Linux desktop is still manual and has not been completed yet. Once Linux packages are attached to a release, install them with:
+Each release attaches a `.deb` and an `.AppImage`, built by the release workflow. GitHub Actions (`ubuntu-latest`) checks on every Rust change that the Linux build compiles and the tests pass. Interactive desktop testing of WebKitGTK (rendering, focus, native dialogs) and D-Bus Secret Service on a real Linux desktop is still manual and has not been completed yet. Install a package with:
 
 ```sh
 sudo apt install ./kernbook_<version>_amd64.deb
@@ -144,12 +148,13 @@ On macOS, only plain `⌘` chords (with `⇧` where listed) trigger shortcuts; `
 - **Workspace Trust & Secret Isolation:** Workspace Trust is stored per folder in SQLite; every folder opens in Restricted Mode until trusted (covering all 5 runtimes, DuckDB local file reads, and background tasks). Trusted kernels receive Global and Workspace secrets as environment variables only (Workspace overrides Global; other folders' secrets are never injected). Revealing a secret requires Touch ID / OS authentication and auto-hides after 15 s.
 - **Doctor & Settings:** Environment diagnostics with Auto-Configure for Rust/Python, Light/Dark/System themes, Reduce Motion, canvas width, and Workspace Trust controls.
 
-### Finalizing `v1.0.0` (Milestone 5 — Next)
+### New in `v1.0.0` (Milestone 5)
 
-- **Git & GitHub Sync:** Local-first status, commit, pull, push, and conflict abort with a hardened 3-tier auth cascade (native SSH/Git, automatic `gh` CLI bridge, and 1-click GitHub OAuth Device Flow stored in Keychain / Secret Service).
-- **Declarative `.kernbook` manifest:** Optional non-executable TOML workspace settings (`default_language`, `ignore_paths`) with anti-secret and Trust guards.
-- **Bilingual UI (EN / FR), Theme Presets & Settings Redesign:** Full English/French localization, curated *Quiet Studio* presets, searchable 7-section Settings with live code previews, and passive GitHub Releases update notifications.
-- **Automated v1.0 Community Release Pipeline:** GitHub Releases (`SHA256SUMS.txt`), Homebrew tap updates, and Linux `.deb`/`.AppImage` attachments.
+- **Git & GitHub sync:** Status, commit, pull, push, and conflict abort on the open folder. Git runs with your own SSH keys or credential helper first. On an HTTPS authentication failure to `github.com` it tries the token from the `gh` CLI, then a token stored by the GitHub Device Flow sign-in (kept in the macOS Keychain or the Linux Secret Service, with no plain-text fallback). A token is only ever sent to `https://github.com`. The Device Flow needs a build made with a GitHub OAuth client id; without one, the other two methods still work.
+- **Declarative `.kernbook` manifest:** An optional TOML file at the root of a folder (name, description, default language, ignored paths, runtime hints, sync settings). It is data only: it never runs anything, is rejected if it contains secret-looking keys, and never changes Workspace Trust. Settings has a form to edit it.
+- **English and French UI, theme presets, redesigned Settings:** The UI language is a setting. Three theme presets (*Quiet Studio*, *Warm Paper*, *High Contrast*), and a searchable Settings with seven sections and a live code preview.
+- **Update notice:** At startup, unless you turn it off in Settings, the app checks the GitHub Releases API for a newer stable version and shows a banner with the Homebrew command and a link to the release page. It downloads and installs nothing.
+- **Release pipeline:** Tagged releases are built by GitHub Actions: a macOS universal `.dmg`, a Linux `.deb` and `.AppImage`, a `SHA256SUMS.txt`, and an automatic update of the Homebrew cask.
 
 ### Post-`v1.0` Roadmap
 

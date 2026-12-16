@@ -1,17 +1,133 @@
 name: Release
 
+# A tag `vX.Y.Z` builds, checks and publishes the release. A manual run is a dry run by default: it builds and
+# checks everything and uploads the files as workflow artifacts, but creates no release and touches no tap.
 on:
   push:
     tags:
       - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and verify only; publish nothing
+        type: boolean
+        default: true
 
-permissions:
-  contents: write
+# Every job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # True for a manual run left at its default. A tag push is never a dry run.
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
 
 jobs:
-  release-macos:
-    name: Build, Sign & Notarize macOS Universal DMG
-    runs-on: macos-15
+  # Everything a pull request checks, plus the version consistency a tag needs. Nothing is built for
+  # distribution before this is green. Tests link a prebuilt libduckdb like ci.yml does; the shipped bundles below
+  # use the default features, which compile DuckDB in.
+  gate:
+    name: Gate (hygiene, deny, typecheck, tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      RUSTFLAGS: -C link-arg=-fuse-ld=lld
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: A real release must run from a tag
+        if: env.DRY_RUN != 'true' && github.ref_type != 'tag'
+        run: |
+          echo "::error::Run this workflow from a vX.Y.Z tag, or leave dry_run on."
+          exit 1
+
+      - name: The tag matches every version in the repository
+        if: github.ref_type == 'tag'
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          fail=0
+          check() {
+            if [ "$2" != "$want" ]; then
+              echo "::error::$1 is '$2' but the tag is '$want'"
+              fail=1
+            fi
+          }
+          check "apps/desktop/src-tauri/tauri.conf.json" "$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)"
+          check "Cargo.toml [workspace.package]" "$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          check "apps/desktop/package.json" "$(jq -r .version apps/desktop/package.json)"
+          check "packages/ui/package.json" "$(jq -r .version packages/ui/package.json)"
+          exit "$fail"
+
+      - name: Install Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            libsoup-3.0-dev libssl-dev libxdo-dev patchelf file xdg-utils lld
+
+      # The Go runner unit tests build and run real programs with `go`.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+
+      - name: Fetch the bundled uv and evcxr_jupyter sidecars
+        run: scripts/fetch-sidecars.sh x86_64-unknown-linux-gnu
+
+      - name: Ensure apps/desktop/dist placeholder exists for tauri-build
+        run: mkdir -p apps/desktop/dist
+
+      - uses: ./.github/actions/libduckdb
+
+      - name: Hygiene gates and release dependency tree
+        run: scripts/check-hygiene.sh --tree
+
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript typecheck
+        run: pnpm typecheck
+
+      - name: UI tests
+        run: pnpm --filter @kernbook/ui test
+
+      - name: Workspace tests
+        run: cargo test --workspace --no-default-features
+
+  macos:
+    name: macOS universal .app and .dmg
+    needs: gate
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      signed: ${{ steps.signing.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
 
@@ -23,12 +139,14 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      - name: Install Rust Universal macOS targets
+      - name: Install Rust universal macOS targets
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -36,90 +154,76 @@ jobs:
       - name: Fetch and merge the bundled uv and evcxr_jupyter sidecars
         run: scripts/fetch-sidecars.sh universal-apple-darwin
 
-      # Without the Apple secrets the build is signed ad hoc ("-"): enough for Apple silicon to run it, but
-      # Gatekeeper still asks the user to approve it. With the secrets it is signed and notarized. The Apple
-      # variables are only exported when set, so tauri-action never sees an empty certificate.
+      # Only the certificate decides the mode; the secret is read into the environment of this step and not printed.
       - name: Select the signing mode
+        id: signing
         env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+        run: |
+          if [ -n "$APPLE_CERTIFICATE" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Unsigned macOS build::No Apple Developer ID secrets are configured. The app is signed ad hoc, not notarized, and users must clear the quarantine flag (see the release notes)."
+          fi
+
+      # Signed with a Developer ID certificate and notarized by Apple (tauri reads the APPLE_* variables).
+      - name: Build, sign and notarize
+        if: steps.signing.outputs.enabled == 'true'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          KERNBOOK_GITHUB_CLIENT_ID: ${{ vars.KERNBOOK_GITHUB_CLIENT_ID }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          if [ -n "$APPLE_CERTIFICATE" ]; then
-            for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
-              printf '%s<<EOF_SECRET\n%s\nEOF_SECRET\n' "$name" "${!name}" >> "$GITHUB_ENV"
-            done
-            echo "RELEASE_BODY=See CHANGELOG.md for release notes. Built as a Universal macOS binary (Apple Silicon + Intel), signed and notarized." >> "$GITHUB_ENV"
-          else
-            {
-              echo "APPLE_SIGNING_IDENTITY=-"
-              echo "RELEASE_BODY<<EOF_BODY"
-              echo "See CHANGELOG.md for release notes. Built as a Universal macOS binary (Apple Silicon + Intel)."
-              echo
-              echo "**This build is not signed or notarized**, so macOS Gatekeeper blocks the first launch. To open it on macOS 15 or later:"
-              echo
-              echo "1. Drag kernbook to Applications and try to open it once."
-              echo "2. Open System Settings, then Privacy & Security, scroll down and click **Open Anyway** next to kernbook."
-              echo
-              echo "Or remove the quarantine flag from a terminal:"
-              echo
-              echo '```sh'
-              echo "xattr -dr com.apple.quarantine /Applications/kernbook.app"
-              echo '```'
-              echo "EOF_BODY"
-            } >> "$GITHUB_ENV"
-          fi
-
-      - name: Build, sign & notarize Universal macOS bundle
-        id: tauri
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v__VERSION__
-          releaseName: "kernbook v__VERSION__"
-          releaseBody: ${{ env.RELEASE_BODY }}
-          releaseDraft: true
-          # A tag with a suffix (v0.1.0-beta.1, v1.0.0-rc.1) is published as a pre-release, so it never becomes Latest.
-          prerelease: ${{ contains(github.ref_name, '-') }}
           args: --target universal-apple-darwin --bundles dmg,app
 
-      - name: Check the release binary carries no WebDriver plugin
-        run: scripts/check-release-binary.sh target/universal-apple-darwin/release/kernbook-app
-
-      # The README tells users to verify downloads against SHA256SUMS, so every release carries one.
-      - name: Publish SHA-256 checksums
+      # An ad hoc signature ("-") is enough for Apple silicon to run the app after Gatekeeper is cleared.
+      - name: Build (unsigned community build)
+        if: steps.signing.outputs.enabled != 'true'
+        uses: tauri-apps/tauri-action@v0
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ARTIFACTS: ${{ steps.tauri.outputs.artifactPaths }}
-          RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
-        run: |
-          echo "$ARTIFACTS" | jq -r '.[]' | while read -r file; do
-            if [ -f "$file" ]; then (cd "$(dirname "$file")" && shasum -a 256 "$(basename "$file")"); fi
-          done > SHA256SUMS
-          cat SHA256SUMS
-          [ -s SHA256SUMS ]
-          gh api --method POST -H "Content-Type: text/plain" --input SHA256SUMS \
-            "https://uploads.github.com/repos/${{ github.repository }}/releases/$RELEASE_ID/assets?name=SHA256SUMS"
+          KERNBOOK_GITHUB_CLIENT_ID: ${{ vars.KERNBOOK_GITHUB_CLIENT_ID }}
+          APPLE_SIGNING_IDENTITY: "-"
+        with:
+          args: --target universal-apple-darwin --bundles dmg,app
 
-      - name: Generate CycloneDX SBOM
+      - name: Verify the bundles
         run: |
-          cargo install cargo-cyclonedx --locked
-          cargo cyclonedx --format json --override-filename kernbook-sbom
+          bundle=target/universal-apple-darwin/release/bundle
+          app="$bundle/macos/kernbook.app"
+          dmg=$(find "$bundle/dmg" -name '*.dmg' -type f | head -n 1)
+          [ -d "$app" ] && [ -f "$dmg" ]
+          codesign --verify --deep --strict --verbose=2 "$app"
+          lipo -archs "$app/Contents/MacOS/kernbook-app"
+          scripts/check-release-binary.sh target/universal-apple-darwin/release/kernbook-app
+          if [ "${{ steps.signing.outputs.enabled }}" = "true" ]; then
+            spctl --assess --type execute --verbose=2 "$app"
+            xcrun stapler validate "$app"
+          fi
+          mkdir -p dist
+          cp "$dmg" dist/
 
       - uses: actions/upload-artifact@v4
         with:
-          name: kernbook-sbom-macos
-          path: "**/kernbook-sbom.cdx.json"
+          name: macos
+          path: dist/*.dmg
+          if-no-files-found: error
 
-  release-linux:
-    name: Build Linux x86_64 .deb and .AppImage
-    # After the macOS job, so both jobs add to the same draft release and SHA256SUMS is edited by one job at a time.
-    needs: release-macos
+  linux:
+    name: Linux x86_64 .deb and .AppImage
+    needs: gate
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      # lld links the large release binary faster than GNU ld.
+      RUSTFLAGS: -C link-arg=-fuse-ld=lld
     steps:
       - uses: actions/checkout@v4
 
@@ -136,11 +240,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
-            libsoup-3.0-dev libssl-dev libxdo-dev patchelf file xdg-utils
+            libsoup-3.0-dev libssl-dev libxdo-dev patchelf file xdg-utils lld
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -149,40 +255,217 @@ jobs:
         run: scripts/fetch-sidecars.sh x86_64-unknown-linux-gnu
 
       - name: Build the Linux bundles
-        id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KERNBOOK_GITHUB_CLIENT_ID: ${{ vars.KERNBOOK_GITHUB_CLIENT_ID }}
           # linuxdeploy is itself an AppImage, and runners have no FUSE.
           APPIMAGE_EXTRACT_AND_RUN: 1
         with:
-          tagName: v__VERSION__
-          releaseName: "kernbook v__VERSION__"
-          releaseDraft: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
           args: --bundles deb,appimage
 
-      - name: Check the release binary carries no WebDriver plugin
-        run: scripts/check-release-binary.sh target/release/kernbook-app
-
-      # Adds the Linux files to the SHA256SUMS the macOS job published, so the release keeps a single list.
-      - name: Add the Linux checksums to SHA256SUMS
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ARTIFACTS: ${{ steps.tauri.outputs.artifactPaths }}
-          RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
+      - name: Verify the bundles
         run: |
-          assets="repos/${{ github.repository }}/releases/$RELEASE_ID/assets"
-          old_id=$(gh api "$assets" --jq '.[] | select(.name == "SHA256SUMS") | .id')
-          : > SHA256SUMS
-          if [ -n "$old_id" ]; then
-            gh api -H "Accept: application/octet-stream" "repos/${{ github.repository }}/releases/assets/$old_id" > SHA256SUMS
+          bundle=target/release/bundle
+          deb=$(find "$bundle/deb" -name '*.deb' -type f | head -n 1)
+          appimage=$(find "$bundle/appimage" -name '*.AppImage' -type f | head -n 1)
+          [ -f "$deb" ] && [ -f "$appimage" ]
+          scripts/check-release-binary.sh target/release/kernbook-app
+
+          # The .deb carries the app, both sidecars and a desktop entry.
+          listing=$(dpkg-deb --contents "$deb")
+          for pattern in 'usr/bin/kernbook-app$' 'usr/bin/uv$' 'usr/bin/evcxr_jupyter$' '\.desktop$'; do
+            echo "$listing" | grep -E "$pattern" > /dev/null || { echo "::error::$deb has no entry matching $pattern"; exit 1; }
+          done
+
+          # The AppImage carries the same files; extracting needs no FUSE.
+          work=$(mktemp -d)
+          chmod +x "$appimage"
+          (cd "$work" && "$GITHUB_WORKSPACE/$appimage" --appimage-extract > /dev/null)
+          for name in kernbook-app uv evcxr_jupyter; do
+            [ -n "$(find "$work/squashfs-root/usr/bin" -name "$name" -type f)" ] || { echo "::error::$appimage has no $name"; exit 1; }
+          done
+
+          mkdir -p dist
+          cp "$deb" "$appimage" dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Checksums and GitHub Release
+    needs: [macos, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Write SHA256SUMS.txt
+        working-directory: dist
+        run: |
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      # A dry run keeps the checksummed files as a workflow artifact so they can be inspected.
+      - uses: actions/upload-artifact@v4
+        if: env.DRY_RUN == 'true'
+        with:
+          name: release-files
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Create the GitHub Release
+        id: release
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          SIGNED: ${{ needs.macos.outputs.signed }}
+        run: |
+          version="${TAG#v}"
+          {
+            echo "## Install"
+            echo
+            echo "### macOS (Apple silicon and Intel, macOS 13 or later)"
+            echo
+            echo '```sh'
+            echo "brew install --cask miicalabs/tap/kernbook"
+            echo '```'
+            echo
+            echo "Upgrade with:"
+            echo
+            echo '```sh'
+            echo "brew upgrade --cask kernbook"
+            echo '```'
+            echo
+            echo "Or download \`kernbook_${version}_universal.dmg\` below and drag the app to Applications."
+            echo
+            if [ "$SIGNED" = "true" ]; then
+              echo "This build is signed with a Developer ID certificate and notarized by Apple."
+            else
+              echo "This build is not notarized by Apple, so macOS may refuse the first launch or report the app as damaged. Clear the quarantine flag once after installing or upgrading:"
+              echo
+              echo '```sh'
+              echo "xattr -dr com.apple.quarantine /Applications/kernbook.app"
+              echo '```'
+              echo
+              echo "On macOS 15 or later you can instead open System Settings, Privacy & Security, and choose Open Anyway."
+            fi
+            echo
+            echo "### Linux (x86_64)"
+            echo
+            echo "- \`.deb\` (Debian, Ubuntu): \`sudo apt install ./kernbook_${version}_amd64.deb\`"
+            echo "- \`.AppImage\` (other distributions): \`chmod +x kernbook_${version}_amd64.AppImage\`, then run it. No installation needed."
+            echo
+            echo "Git sync and the GitHub sign-in token use the system keyring (GNOME Keyring or any Secret Service provider) on Linux."
+            echo
+            echo "## Verify the download"
+            echo
+            echo '```sh'
+            echo "shasum -a 256 -c SHA256SUMS.txt --ignore-missing"
+            echo '```'
+            echo
+            echo "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/CHANGELOG.md) for what changed."
+          } > notes.md
+          flags=()
+          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "kernbook $version" \
+            --notes-file notes.md \
+            "${flags[@]}"
+          echo "released=true" >> "$GITHUB_OUTPUT"
+
+  # Updates the cask in the tap. Skipped for a dry run, for a pre-release tag and when HOMEBREW_TAP_TOKEN is not set.
+  homebrew:
+    name: Update the Homebrew cask
+    needs: publish
+    if: needs.publish.outputs.released == 'true' && !contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TAP: miicalabs/homebrew-tap
+      CASK_PATH: Casks/kernbook.rb
+    steps:
+      - name: Check the tap token is configured
+        id: token
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -n "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Homebrew cask not updated::HOMEBREW_TAP_TOKEN is not set. Update $TAP by hand."
           fi
-          echo "$ARTIFACTS" | jq -r '.[]' | while read -r file; do
-            if [ -f "$file" ]; then (cd "$(dirname "$file")" && sha256sum "$(basename "$file")"); fi
-          done >> SHA256SUMS
-          cat SHA256SUMS
-          grep -qE '\.(deb|AppImage)$' SHA256SUMS
-          if [ -n "$old_id" ]; then gh api --method DELETE "repos/${{ github.repository }}/releases/assets/$old_id"; fi
-          gh api --method POST -H "Content-Type: text/plain" --input SHA256SUMS \
-            "https://uploads.github.com/repos/${{ github.repository }}/releases/$RELEASE_ID/assets?name=SHA256SUMS"
+
+      - name: Download the published dmg and hash it
+        if: steps.token.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*_universal.dmg' --dir dmg
+          sha256sum dmg/*_universal.dmg | cut -d' ' -f1 > sha256.txt
+          cat sha256.txt
+
+      # The whole cask is rendered here. It uses `caveats`, never the deprecated `postflight`.
+      - name: Render the cask
+        if: steps.token.outputs.configured == 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          SHA256=$(cat sha256.txt)
+          cat > kernbook.rb <<EOF
+          cask "kernbook" do
+            version "${VERSION}"
+            sha256 "${SHA256}"
+
+            url "https://github.com/MiicaLabs/kernbook/releases/download/v#{version}/kernbook_#{version}_universal.dmg"
+            name "kernbook"
+            desc "Local-first notebooks in Markdown"
+            homepage "https://github.com/MiicaLabs/kernbook"
+
+            livecheck do
+              url :url
+              strategy :github_latest
+            end
+
+            depends_on macos: ">= :ventura"
+
+            app "kernbook.app"
+
+            caveats <<~EOS
+              Builds that are not notarized can be refused by macOS after an install or an upgrade.
+              If macOS says the app is damaged, run:
+                xattr -dr com.apple.quarantine /Applications/kernbook.app
+            EOS
+          end
+          EOF
+          cat kernbook.rb
+
+      - name: Commit the cask to the tap
+        if: steps.token.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha=$(gh api "repos/$TAP/contents/$CASK_PATH" --jq .sha 2>/dev/null || true)
+          jq -n \
+            --arg message "kernbook ${TAG#v}" \
+            --arg content "$(base64 -w0 kernbook.rb)" \
+            --arg sha "$sha" \
+            '{message: $message, content: $content} + (if $sha == "" then {} else {sha: $sha} end)' > payload.json
+          gh api --method PUT "repos/$TAP/contents/$CASK_PATH" --input payload.json > /dev/null
+          echo "Updated $TAP to ${TAG#v}"

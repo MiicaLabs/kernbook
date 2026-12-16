@@ -2525,6 +2525,7 @@ dependencies = [
  "duckdb",
  "hmac",
  "kernbook-core",
+ "kernbook-storage",
  "keyring",
  "libc",
  "notify",
