@@ -25,6 +25,9 @@ use zeroize::Zeroizing;
 
 pub mod background;
 pub mod cache;
+pub mod git;
+pub mod manifest;
+pub mod updates;
 pub mod runtime;
 pub mod window;
 pub mod workspace;
