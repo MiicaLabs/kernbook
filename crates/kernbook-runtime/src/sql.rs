@@ -550,12 +550,12 @@ mod tests {
             )
             .await
         });
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        assert!(engine.interrupt());
-        let events = tokio::time::timeout(std::time::Duration::from_secs(20), task)
-            .await
-            .unwrap()
-            .unwrap();
+        // Interrupt until the query ends: a single call is lost when the blocking task starts late.
+        while !task.is_finished() {
+            engine.interrupt();
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let events = task.await.unwrap();
         assert!(
             events
                 .iter()
