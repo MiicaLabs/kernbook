@@ -1,10 +1,11 @@
-import { GitBranch } from "lucide-react";
+import { GitBranch, Mail, User } from "lucide-react";
+import { siGithub } from "simple-icons";
 import { useCallback, useEffect, useState } from "react";
 import { useTransport } from "../../context/transport-context";
 import { useI18n } from "../../i18n";
 import type { GitHubAuthState } from "../../ports";
 import { DeviceFlowPanel } from "../git/DeviceFlowPanel";
-import { Segmented, useSettings, type SettingsSection } from "./kit";
+import { InsetRow, Segmented, StatusDot, useSettings, type SettingsSection } from "./kit";
 
 /** The GitHub auth state, read again after a sign-in or sign-out. */
 function useGithubAuth() {
@@ -26,9 +27,19 @@ function GithubAccount() {
       : auth?.gh_available
         ? t("settings.github.ghCli")
         : t("settings.github.none");
+  const connected = auth?.connected || auth?.gh_available;
   return (
-    <div className="flex flex-col gap-2">
-      <p data-testid="github-status" className="text-[13px] text-on-surface">{status}</p>
+    <div className="flex flex-col gap-3">
+      <InsetRow
+        icon={
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d={siGithub.path} />
+          </svg>
+        }
+        action={<StatusDot ok={Boolean(connected)} />}
+      >
+        <p data-testid="github-status" className="text-[13px] font-medium text-on-surface">{status}</p>
+      </InsetRow>
       <DeviceFlowPanel auth={auth} onAuthChange={refresh} />
     </div>
   );
@@ -41,11 +52,15 @@ function Identity() {
   const missing = auth !== null && (!auth.git_user_name || !auth.git_user_email);
   return (
     <div className="flex flex-col gap-2">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
-        <dt className="font-mono text-[12px] text-on-surface-variant">{t("settings.identity.name")}</dt>
-        <dd data-testid="git-user-name" className="text-on-surface">{auth?.git_user_name || unset}</dd>
-        <dt className="font-mono text-[12px] text-on-surface-variant">{t("settings.identity.email")}</dt>
-        <dd data-testid="git-user-email" className="text-on-surface">{auth?.git_user_email || unset}</dd>
+      <dl className="grid gap-2 sm:grid-cols-2">
+        <InsetRow icon={<User />}>
+          <dt className="font-mono text-[11px] text-on-surface-muted">{t("settings.identity.name")}</dt>
+          <dd data-testid="git-user-name" className="truncate text-[13px] font-medium text-on-surface">{auth?.git_user_name || unset}</dd>
+        </InsetRow>
+        <InsetRow icon={<Mail />}>
+          <dt className="font-mono text-[11px] text-on-surface-muted">{t("settings.identity.email")}</dt>
+          <dd data-testid="git-user-email" className="truncate text-[13px] font-medium text-on-surface">{auth?.git_user_email || unset}</dd>
+        </InsetRow>
       </dl>
       {missing && <p data-testid="git-identity-help" className="font-mono text-[11px] text-on-surface-muted">{t("settings.identity.help")}</p>}
     </div>

@@ -1,4 +1,4 @@
-import { Info } from "lucide-react";
+import { Check, Copy, ExternalLink, Info, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTransport } from "../../context/transport-context";
@@ -7,7 +7,9 @@ import { currentPlatform } from "../../lib/platform";
 import type { UpdateCheckResult } from "../../ports";
 import { Button } from "../../primitives/button";
 import { Switch } from "../../primitives/switch";
-import { useSettings, type SettingsSection } from "./kit";
+import { cn } from "../../lib/utils";
+import { BrandMonogram } from "../BrandMonogram";
+import { PILL_BUTTON, useSettings, type SettingsSection } from "./kit";
 
 const REPO = "https://github.com/MiicaLabs/kernbook";
 const LINKS = [
@@ -27,7 +29,14 @@ function useVersion() {
 
 function Version() {
   const { t } = useI18n();
-  return <code data-testid="app-version" className="text-[12px] text-on-surface">{useVersion() ?? t("settings.version.unknown")}</code>;
+  return (
+    <span className="flex items-center gap-2.5">
+      <BrandMonogram size={22} />
+      <code data-testid="app-version" className="rounded-full border border-divider bg-surface-inset px-3 py-1 text-[12px] text-on-surface">
+        {useVersion() ?? t("settings.version.unknown")}
+      </code>
+    </span>
+  );
 }
 
 function UpdateToggle() {
@@ -71,10 +80,11 @@ function CheckNow() {
 
   return (
     <div className="flex flex-col gap-2">
-      <Button variant="outline" data-testid="check-updates" disabled={checking} onClick={() => void check()} className="h-8 w-fit rounded-full border-divider bg-surface-inset px-3 text-xs">
+      <Button variant="outline" data-testid="check-updates" disabled={checking} onClick={() => void check()} className={PILL_BUTTON}>
+        <RefreshCw aria-hidden className={cn("size-3.5", checking && "animate-spin")} />
         {checking ? t("settings.updates.checking") : t("settings.updates.check")}
       </Button>
-      {message && <p role="status" data-testid="update-result" className="text-[12px] text-on-surface-variant">{message}</p>}
+      {message && <p role="status" data-testid="update-result" className="text-[13px] text-on-surface-variant">{message}</p>}
       {result?.status === "update_available" && (
         <p data-testid="update-hint" className="text-[12px] text-on-surface-muted">
           {currentPlatform() === "mac" ? t("settings.updates.hintMac") : t("settings.updates.hintLinux")}
@@ -84,11 +94,13 @@ function CheckNow() {
   );
 }
 
-/** What a bug report needs: version, OS and the webview's platform string. */
+/**
+ * What a bug report needs: version, OS and locale. The webview reports an Intel Mac and "MacIntel" even on
+ * Apple silicon, so the architecture is left to the Doctor's redacted report, which reads it from the host.
+ */
 function diagnostics(version: string | null): string {
   const os = currentPlatform() === "linux" ? "Linux" : "macOS";
-  const arch = /arm64|aarch64/i.test(navigator.userAgent) ? "arm64" : /x86_64|x64|intel/i.test(`${navigator.userAgent} ${navigator.platform}`) ? "x86_64" : "unknown";
-  return [`Kernbook ${version ?? "unknown"}`, `OS: ${os}`, `Arch: ${arch}`, `Platform: ${navigator.platform}`, `Locale: ${navigator.language}`].join("\n");
+  return [`Kernbook ${version ?? "unknown"}`, `OS: ${os}`, `Locale: ${navigator.language}`].join("\n");
 }
 
 function System() {
@@ -98,7 +110,7 @@ function System() {
   const info = diagnostics(version);
   return (
     <div className="flex flex-col gap-2">
-      <pre data-testid="diagnostic-info" className="rounded-lg border border-divider bg-surface-inset px-3 py-2 font-mono text-[12px] text-on-surface">{info}</pre>
+      <pre data-testid="diagnostic-info" className="rounded-xl border border-divider bg-surface-inset px-3.5 py-3 font-mono text-[12px] leading-relaxed text-on-surface">{info}</pre>
       <Button
         variant="outline"
         data-testid="copy-diagnostic"
@@ -111,8 +123,9 @@ function System() {
             (err) => toast.error(String(err)),
           )
         }
-        className="h-8 w-fit rounded-full border-divider bg-surface-inset px-3 text-xs"
+        className={PILL_BUTTON}
       >
+        {copied ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
         {copied ? t("common.copied") : t("settings.system.copy")}
       </Button>
     </div>
@@ -130,9 +143,10 @@ function Links() {
           variant="outline"
           data-testid={`link-${link.id}`}
           onClick={() => void transport.openExternalUrl(link.url)}
-          className="h-8 rounded-full border-divider bg-surface-inset px-3 text-xs"
+          className={PILL_BUTTON}
         >
           {t(link.label)}
+          <ExternalLink aria-hidden className="size-3.5 text-on-surface-muted" />
         </Button>
       ))}
     </div>
@@ -147,7 +161,7 @@ export const aboutSection: SettingsSection = {
     { id: "version", title: "settings.version", layout: "row", control: <Version /> },
     { id: "update-toggle", title: "settings.updates.title", description: "settings.updates.desc", layout: "row", control: <UpdateToggle /> },
     { id: "check-now", title: "settings.updates.check", keywords: ["settings.updates.hintMac", "settings.updates.hintLinux"], rawKeywords: ["brew", ".deb", "AppImage"], control: <CheckNow /> },
-    { id: "system", title: "settings.system.title", description: "settings.system.desc", rawKeywords: ["diagnostic", "OS", "arch"], keywords: ["settings.system.copy"], control: <System /> },
+    { id: "system", title: "settings.system.title", description: "settings.system.desc", rawKeywords: ["diagnostic", "OS"], keywords: ["settings.system.copy"], control: <System /> },
     { id: "links", title: "settings.links.title", keywords: ["settings.links.github", "settings.links.releaseNotes", "settings.links.license"], control: <Links /> },
   ],
 };

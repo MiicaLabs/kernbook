@@ -1,4 +1,4 @@
-import { Code2 } from "lucide-react";
+import { Check, Code2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTransport } from "../../context/transport-context";
@@ -9,7 +9,9 @@ import { Input } from "../../primitives/input";
 import { Switch } from "../../primitives/switch";
 import { codeFontStack } from "../../theme/apply";
 import { PRESET_PALETTES, type Palette } from "../../theme/presets";
-import { Segmented, useSettings, type SettingsSection } from "./kit";
+import { cn } from "../../lib/utils";
+import { LanguageGlyph } from "../LanguageGlyph";
+import { onRadioGroupKeyDown, Segmented, useSettings, type SettingsSection } from "./kit";
 
 type Kind = "keyword" | "type" | "function" | "number" | "string" | "comment" | "plain";
 const SAMPLE: [string, Kind][][] = [
@@ -39,10 +41,10 @@ function CodePreview({ polarity, palette }: { polarity: "light" | "dark"; palett
       data-polarity={polarity}
       className="flex min-w-0 flex-col gap-1.5"
     >
-      <figcaption className="text-[11px] font-medium text-on-surface-variant">{t(`settings.preview.${polarity}`)}</figcaption>
+      <figcaption className="text-[12px] font-medium text-on-surface-variant">{t(`settings.preview.${polarity}`)}</figcaption>
       <pre
         data-testid={`code-preview-body-${polarity}`}
-        className="overflow-x-auto rounded-[10px] border p-3 leading-[1.6]"
+        className="overflow-x-auto rounded-xl border p-3.5 leading-[1.6]"
         style={{
           background: palette["surface-card"],
           borderColor: palette.divider,
@@ -91,21 +93,44 @@ function FontFamily() {
   const isPreset = CODE_FONT_PRESETS.some((preset) => preset === prefs.codeFontFamily);
   const [draft, setDraft] = useState(isPreset ? "" : prefs.codeFontFamily);
   return (
-    <div className="flex flex-col gap-2">
-      <Segmented
-        label={t("settings.font.title")}
-        testId="code-font-presets"
-        value={isPreset ? prefs.codeFontFamily : ""}
-        onChange={(codeFontFamily) => {
-          setDraft("");
-          onUpdate({ codeFontFamily });
-        }}
-        options={CODE_FONT_PRESETS.map((preset) => ({
-          value: preset as string,
-          label: preset === "system" ? t("settings.font.system") : preset,
-          testId: `code-font-${preset === "system" ? "system" : preset.toLowerCase().replace(/\s+/g, "-")}`,
-        }))}
-      />
+    <div className="flex flex-col gap-3">
+      <div
+        role="radiogroup"
+        aria-label={t("settings.font.title")}
+        data-testid="code-font-presets"
+        onKeyDown={onRadioGroupKeyDown}
+        className="grid grid-cols-3 gap-2"
+      >
+        {CODE_FONT_PRESETS.map((preset) => {
+          const active = prefs.codeFontFamily === preset;
+          return (
+            <button
+              key={preset}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              tabIndex={active || (!isPreset && preset === "system") ? 0 : -1}
+              data-testid={`code-font-${preset === "system" ? "system" : preset.toLowerCase().replace(/\s+/g, "-")}`}
+              onClick={() => {
+                setDraft("");
+                onUpdate({ codeFontFamily: preset });
+              }}
+              className={cn(
+                "flex flex-col gap-1.5 rounded-xl border px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary",
+                active ? "border-primary bg-primary-container/40" : "border-divider hover:bg-surface-hover",
+              )}
+            >
+              <span aria-hidden className="text-[17px] leading-none text-on-surface" style={{ fontFamily: codeFontStack(preset) }}>
+                {"Aa {} 0O1l"}
+              </span>
+              <span className="flex items-center justify-between gap-2 text-[12px] font-medium text-on-surface-variant">
+                {preset === "system" ? t("settings.font.system") : preset}
+                {active && <Check aria-hidden className="size-3.5 text-primary" />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
       <Input
         data-testid="code-font-custom"
         aria-label={t("settings.font.custom")}
@@ -116,9 +141,9 @@ function FontFamily() {
           setDraft(e.target.value);
           onUpdate({ codeFontFamily: sanitizeCodeFontFamily(e.target.value) });
         }}
-        className="h-8 max-w-xs bg-surface-inset text-[13px] placeholder:text-on-surface-muted"
+        className="h-9 max-w-xs rounded-xl bg-surface-inset text-[13px] placeholder:text-on-surface-muted"
       />
-      <p className="text-[11px] text-on-surface-muted">{t("settings.font.customHint")}</p>
+      <p className="text-[12px] text-on-surface-muted">{t("settings.font.customHint")}</p>
     </div>
   );
 }
@@ -161,15 +186,34 @@ const LANGUAGES: CodeLanguage[] = ["rust", "python", "sql", "ts", "js", "go"];
 
 function CellLanguage() {
   const { t } = useI18n();
-  const { prefs, onUpdate } = useSettings();
+  const transport = useTransport();
+  const { prefs, onUpdate, workspacePath } = useSettings();
+  // The open folder's manifest wins over this setting, so say so instead of looking broken.
+  const [folderDefault, setFolderDefault] = useState<CodeLanguage | null>(null);
+  useEffect(() => {
+    if (!workspacePath) return;
+    transport.readWorkspaceManifest().then((read) => setFolderDefault(read?.manifest?.workspace.default_language ?? null), () => {});
+  }, [transport, workspacePath]);
   return (
-    <Segmented
-      label={t("settings.cellLanguage.title")}
-      testId="default-cell-language"
-      value={prefs.defaultCellLanguage}
-      onChange={(defaultCellLanguage) => onUpdate({ defaultCellLanguage })}
-      options={LANGUAGES.map((value) => ({ value, label: t(`lang.${value}`), testId: `default-cell-language-${value}` }))}
-    />
+    <div className="flex flex-col gap-1.5">
+      <Segmented
+        label={t("settings.cellLanguage.title")}
+        testId="default-cell-language"
+        value={prefs.defaultCellLanguage}
+        onChange={(defaultCellLanguage) => onUpdate({ defaultCellLanguage })}
+        options={LANGUAGES.map((value) => ({
+          value,
+          label: t(`lang.${value}`),
+          testId: `default-cell-language-${value}`,
+          icon: <LanguageGlyph language={value} size={13} />,
+        }))}
+      />
+      {folderDefault && (
+        <p data-testid="cell-language-override" className="text-[12px] text-on-surface-muted">
+          {t("settings.cellLanguage.overridden", { language: t(`lang.${folderDefault}`) })}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -220,12 +264,12 @@ export const editorSection: SettingsSection = {
   icon: Code2,
   items: [
     { id: "preview", title: "settings.preview.title", description: "settings.preview.desc", control: <Previews /> },
-    { id: "font", title: "settings.font.title", description: "settings.font.desc", keywords: ["settings.font.system"], rawKeywords: ["JetBrains Mono", "SF Mono", "Fira Code"], control: <FontFamily /> },
+    { id: "font", title: "settings.font.title", description: "settings.font.desc", keywords: ["settings.font.system"], rawKeywords: ["JetBrains Mono", "Fira Code", "SF Mono"], control: <FontFamily /> },
     { id: "font-size", title: "settings.fontSize.title", description: "settings.fontSize.desc", layout: "row", control: <FontSize /> },
     { id: "line-numbers", title: "settings.lineNumbers.title", description: "settings.lineNumbers.desc", layout: "row", control: <Toggle field="showLineNumbers" testId="toggle-line-numbers" title="settings.lineNumbers.title" /> },
     { id: "word-wrap", title: "settings.wordWrap.title", description: "settings.wordWrap.desc", layout: "row", control: <Toggle field="wordWrap" testId="toggle-word-wrap" title="settings.wordWrap.title" /> },
     { id: "tab-size", title: "settings.tabSize.title", description: "settings.tabSize.desc", layout: "row", control: <TabSize /> },
-    { id: "cell-language", title: "settings.cellLanguage.title", description: "settings.cellLanguage.desc", layout: "row", keywords: LANGUAGES.map((l) => `lang.${l}` as const), control: <CellLanguage /> },
+    { id: "cell-language", title: "settings.cellLanguage.title", description: "settings.cellLanguage.desc", keywords: LANGUAGES.map((l) => `lang.${l}` as const), control: <CellLanguage /> },
     { id: "markdown-mode", title: "settings.markdownMode.title", description: "settings.markdownMode.desc", layout: "row", keywords: ["settings.markdownMode.rich", "settings.markdownMode.raw"], control: <MarkdownMode /> },
     { id: "prewarm", title: "settings.prewarm.title", description: "settings.prewarm.desc", layout: "row", control: <Prewarm /> },
   ],

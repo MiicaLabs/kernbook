@@ -33,8 +33,8 @@ function ThemeModeSwitch() {
             data-testid={`theme-mode-${mode}`}
             onClick={() => onUpdate({ themeMode: mode })}
             className={cn(
-              "flex h-6 items-center gap-1.5 rounded-full px-3 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary",
-              active ? "bg-surface-card font-semibold text-on-surface" : "text-on-surface-variant hover:text-on-surface",
+              "flex h-7 items-center gap-1.5 rounded-full px-3.5 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary",
+              active ? "bg-surface-card font-semibold text-on-surface shadow-xs" : "text-on-surface-variant hover:text-on-surface",
             )}
           >
             <Icon aria-hidden className="size-3.5" />

@@ -1,4 +1,4 @@
-import { FolderCog } from "lucide-react";
+import { Folder, FolderCog, HardDrive, KeyRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTransport } from "../../context/transport-context";
@@ -8,9 +8,11 @@ import type { CacheStats, ManifestDiagnostic, ManifestLanguage, WorkspaceManifes
 import { Button } from "../../primitives/button";
 import { Input } from "../../primitives/input";
 import { Textarea } from "../../primitives/textarea";
-import { ToggleGroup, ToggleGroupItem } from "../../primitives/toggle-group";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { Segmented, useSettings, type SettingsSection } from "./kit";
+import { LanguageGlyph } from "../LanguageGlyph";
+import { Field, InsetRow, PILL_BUTTON, Segmented, useSettings, type SettingsSection } from "./kit";
+
+const INPUT = "h-9 rounded-xl bg-surface-inset text-[13px]";
 
 const LANGUAGES: ManifestLanguage[] = ["rust", "python", "sql", "ts", "js", "go"];
 const LANGUAGE_LABEL = { rust: "lang.rust", python: "lang.python", sql: "lang.sql", ts: "lang.ts", js: "lang.js", go: "lang.go" } as const;
@@ -94,7 +96,7 @@ function ManifestEditor() {
     }
   };
 
-  if (!workspacePath) return <p className="text-[12px] text-on-surface-muted">{t("settings.manifest.noWorkspace")}</p>;
+  if (!workspacePath) return <p className="text-[13px] text-on-surface-muted">{t("settings.manifest.noWorkspace")}</p>;
   if (!loaded) return null;
 
   if (!draft) {
@@ -112,7 +114,7 @@ function ManifestEditor() {
           variant="outline"
           data-testid="manifest-create"
           onClick={() => setDraft(emptyManifest())}
-          className="h-8 w-fit rounded-full border-divider bg-surface-inset px-3 text-xs"
+          className={PILL_BUTTON}
         >
           {t("settings.manifest.create")}
         </Button>
@@ -122,31 +124,28 @@ function ManifestEditor() {
 
   const invalid = (field: string) => diagnostics.some((d) => d.field === field && d.level === "error") || undefined;
   return (
-    <div className="flex flex-col gap-3" data-testid="manifest-editor">
-      <label className="flex flex-col gap-1 text-[12px] text-on-surface-variant">
-        {t("settings.manifest.name")}
+    <div className="flex flex-col gap-4 rounded-xl border border-divider bg-surface-inset/50 p-4" data-testid="manifest-editor">
+      <Field label={t("settings.manifest.name")}>
         <Input
           data-testid="manifest-name"
           aria-invalid={invalid("workspace.name")}
           value={draft.workspace.name ?? ""}
           onChange={(e) => edit({ name: blankToNull(e.target.value) })}
-          className="h-8 bg-surface-inset text-[13px]"
+          className={INPUT}
         />
         <Issues diagnostics={diagnostics} field="workspace.name" />
-      </label>
-      <label className="flex flex-col gap-1 text-[12px] text-on-surface-variant">
-        {t("settings.manifest.description")}
+      </Field>
+      <Field label={t("settings.manifest.description")}>
         <Input
           data-testid="manifest-description"
           aria-invalid={invalid("workspace.description")}
           value={draft.workspace.description ?? ""}
           onChange={(e) => edit({ description: blankToNull(e.target.value) })}
-          className="h-8 bg-surface-inset text-[13px]"
+          className={INPUT}
         />
         <Issues diagnostics={diagnostics} field="workspace.description" />
-      </label>
-      <div className="flex flex-col gap-1 text-[12px] text-on-surface-variant">
-        {t("settings.manifest.defaultLanguage")}
+      </Field>
+      <Field as="div" label={t("settings.manifest.defaultLanguage")}>
         <Segmented
           label={t("settings.manifest.defaultLanguage")}
           testId="manifest-default-language"
@@ -154,49 +153,24 @@ function ManifestEditor() {
           onChange={(value) => edit({ default_language: value === "" ? null : (value as ManifestLanguage) })}
           options={[
             { value: "", label: t("settings.manifest.noDefault") },
-            ...LANGUAGES.map((l) => ({ value: l as string, label: t(LANGUAGE_LABEL[l]) })),
+            ...LANGUAGES.map((l) => ({ value: l as string, label: t(LANGUAGE_LABEL[l]), icon: <LanguageGlyph language={l} size={13} /> })),
           ]}
         />
         <Issues diagnostics={diagnostics} field="workspace.default_language" />
-      </div>
-      <label className="flex flex-col gap-1 text-[12px] text-on-surface-variant">
-        {t("settings.manifest.ignore")}
+      </Field>
+      <Field label={t("settings.manifest.ignore")}>
         <Textarea
           data-testid="manifest-ignore"
           aria-invalid={invalid("workspace.ignore_paths")}
           value={ignoreText}
           onChange={(e) => setIgnoreText(e.target.value)}
-          className="min-h-16 bg-surface-inset font-mono text-[12px]"
+          className="min-h-20 rounded-xl bg-surface-inset font-mono text-[12px]"
         />
         <Issues diagnostics={diagnostics} field="workspace.ignore_paths" />
-      </label>
-      <div className="flex flex-col gap-1 text-[12px] text-on-surface-variant">
-        {t("settings.manifest.runtimes")}
-        <ToggleGroup
-          multiple
-          aria-label={t("settings.manifest.runtimes")}
-          data-testid="manifest-runtimes"
-          spacing={0.5}
-          value={draft.runtimes.enabled}
-          className="flex-wrap rounded-full border border-divider bg-surface-inset p-0.5"
-          onValueChange={(enabled) => setDraft((d) => d && { ...d, runtimes: { enabled: enabled as ManifestLanguage[] } })}
-        >
-          {LANGUAGES.map((l) => (
-            <ToggleGroupItem
-              key={l}
-              value={l}
-              data-testid={`manifest-runtime-${l}`}
-              className="h-6 rounded-full px-3 text-[11px] text-on-surface-variant hover:bg-transparent aria-pressed:bg-surface-card aria-pressed:font-semibold aria-pressed:text-on-surface aria-pressed:shadow-xs"
-            >
-              {t(LANGUAGE_LABEL[l])}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <Issues diagnostics={diagnostics} field="runtimes.enabled" />
-      </div>
+      </Field>
       {/* Anything the file reports that no field above shows (the whole file, sync settings, unknown keys). */}
       {diagnostics
-        .filter((d) => !d.field || !/^(workspace\.(name|description|default_language|ignore_paths)|runtimes\.enabled)$/.test(d.field))
+        .filter((d) => !d.field || !/^workspace\.(name|description|default_language|ignore_paths)$/.test(d.field))
         .map((d, i) => (
           <p key={i} role="alert" data-testid="manifest-diagnostic" className="text-[12px] text-on-error-container">
             {d.level === "error" ? t("settings.manifest.error") : t("settings.manifest.warning")}
@@ -207,7 +181,7 @@ function ManifestEditor() {
         data-testid="manifest-save"
         disabled={saving}
         onClick={() => void save()}
-        className="h-8 w-fit rounded-full bg-primary px-4 text-xs text-on-primary hover:opacity-90"
+        className="h-8 w-fit rounded-full bg-primary px-4 text-[12px] text-on-primary hover:opacity-90"
       >
         {t("settings.manifest.save")}
       </Button>
@@ -219,14 +193,18 @@ function DefaultFolder() {
   const { t } = useI18n();
   const { defaultFolder, onChooseFolder } = useSettings();
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <code className="truncate text-[12px] text-on-surface" title={defaultFolder}>
+    <InsetRow
+      icon={<Folder />}
+      action={
+        <Button variant="outline" onClick={onChooseFolder} className={PILL_BUTTON}>
+          {t("settings.change")}
+        </Button>
+      }
+    >
+      <code className="block truncate text-[12px] text-on-surface" title={defaultFolder}>
         {defaultFolder}
       </code>
-      <Button variant="outline" onClick={onChooseFolder} className="h-auto shrink-0 rounded-full border-divider bg-surface-inset px-3 py-1 text-xs">
-        {t("settings.change")}
-      </Button>
-    </div>
+    </InsetRow>
   );
 }
 
@@ -261,7 +239,7 @@ function Caches() {
     refresh();
   };
 
-  if (!stats) return <p className="text-[12px] text-on-surface-muted">{t("settings.caches.loading")}</p>;
+  if (!stats) return <p className="text-[13px] text-on-surface-muted">{t("settings.caches.loading")}</p>;
   return (
     <div className="flex flex-col gap-2" data-testid="cache-stats">
       <CacheRow label={t("settings.caches.output")} path={stats.output_cache_path} bytes={stats.output_cache_bytes}>
@@ -269,7 +247,7 @@ function Caches() {
           variant="outline"
           data-testid="cache-clear-output"
           onClick={() => setConfirming(true)}
-          className="h-7 shrink-0 rounded-full border-divider bg-surface-inset px-3 text-xs"
+          className={PILL_BUTTON}
         >
           {t("settings.caches.clear")}
         </Button>
@@ -283,7 +261,7 @@ function Caches() {
             variant="outline"
             data-testid="cache-clear-rust"
             onClick={() => void clearRust()}
-            className="h-7 shrink-0 rounded-full border-divider bg-surface-inset px-3 text-xs"
+            className={PILL_BUTTON}
           >
             {t("settings.caches.clearRust")}
           </Button>
@@ -304,15 +282,12 @@ function Caches() {
 
 function CacheRow({ label, path, bytes, children }: { label: string; path?: string; bytes: number; children?: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-divider bg-surface-inset px-3 py-2">
-      <div className="min-w-0">
-        <p className="text-[13px] text-on-surface">
-          {label} <span className="font-mono text-[12px] tabular-nums text-on-surface-variant">{formatBytes(bytes)}</span>
-        </p>
-        {path && <p className="truncate font-mono text-[11px] text-on-surface-muted" title={path}>{path}</p>}
-      </div>
-      {children}
-    </div>
+    <InsetRow icon={<HardDrive />} action={children}>
+      <p className="flex items-baseline gap-2 text-[13px] font-medium text-on-surface">
+        {label} <span className="font-mono text-[12px] font-normal tabular-nums text-on-surface-variant">{formatBytes(bytes)}</span>
+      </p>
+      {path && <p className="truncate font-mono text-[11px] text-on-surface-muted" title={path}>{path}</p>}
+    </InsetRow>
   );
 }
 
@@ -320,7 +295,8 @@ function SecretsEntry() {
   const { t } = useI18n();
   const { onOpenSecrets } = useSettings();
   return onOpenSecrets ? (
-    <Button variant="outline" onClick={onOpenSecrets} className="h-8 w-fit rounded-full border-divider bg-surface-inset px-3 text-xs">
+    <Button variant="outline" onClick={onOpenSecrets} className={PILL_BUTTON}>
+      <KeyRound aria-hidden className="size-3.5" />
       {t("settings.secrets.open")}
     </Button>
   ) : null;
@@ -335,11 +311,11 @@ export const workspaceSection: SettingsSection = {
       id: "manifest",
       title: "settings.manifest.title",
       description: "settings.manifest.desc",
-      keywords: ["settings.manifest.name", "settings.manifest.description", "settings.manifest.defaultLanguage", "settings.manifest.ignore", "settings.manifest.runtimes"],
+      keywords: ["settings.manifest.name", "settings.manifest.description", "settings.manifest.defaultLanguage", "settings.manifest.ignore"],
       rawKeywords: [".kernbook", "ignore", "keychain"],
       control: <ManifestEditor />,
     },
-    { id: "default-folder", title: "settings.defaultFolder.title", description: "settings.defaultFolder.desc", layout: "row", control: <DefaultFolder /> },
+    { id: "default-folder", title: "settings.defaultFolder.title", description: "settings.defaultFolder.desc", control: <DefaultFolder /> },
     { id: "caches", title: "settings.caches.title", description: "settings.caches.desc", keywords: ["settings.caches.output", "settings.caches.rust"], rawKeywords: ["SQLite", "cache"], control: <Caches /> },
     { id: "secrets", title: "settings.secrets.title", description: "settings.secrets.desc", layout: "row", control: <SecretsEntry /> },
   ],

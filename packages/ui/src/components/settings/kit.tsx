@@ -83,7 +83,7 @@ export function Segmented<T extends string | number>({
 }: {
   label: string;
   value: T;
-  options: { value: T; label: string; testId?: string }[];
+  options: { value: T; label: string; testId?: string; icon?: ReactNode }[];
   onChange: (value: T) => void;
   testId?: string;
 }) {
@@ -104,12 +104,50 @@ export function Segmented<T extends string | number>({
           key={String(option.value)}
           value={String(option.value)}
           data-testid={option.testId}
-          className="h-6 rounded-full px-3 text-[11px] text-on-surface-variant hover:bg-transparent hover:text-on-surface aria-pressed:bg-surface-card aria-pressed:font-semibold aria-pressed:text-on-surface aria-pressed:shadow-xs"
+          className={SEGMENT_ITEM}
         >
+          {option.icon}
           {option.label}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
+  );
+}
+
+/** One option of a pill of choices: shared by `Segmented`, the theme mode switch and multi-select pills. */
+export const SEGMENT_ITEM =
+  "h-7 gap-1.5 rounded-full px-3.5 text-[12px] text-on-surface-variant hover:bg-transparent hover:text-on-surface aria-pressed:bg-surface-card aria-pressed:font-semibold aria-pressed:text-on-surface aria-pressed:shadow-xs";
+
+/** The outline pill button every settings action uses. */
+export const PILL_BUTTON = "h-8 w-fit shrink-0 rounded-full border-divider bg-surface-inset px-3.5 text-[12px] hover:bg-surface-hover";
+
+/** A rounded inset line for a list entry inside a setting: a path, a cache, an account. */
+export function InsetRow({ icon, children, action, testId }: { icon?: ReactNode; children: ReactNode; action?: ReactNode; testId?: string }) {
+  return (
+    <div data-testid={testId} className="flex min-h-12 items-center gap-3 rounded-xl border border-divider bg-surface-inset px-3.5 py-2.5">
+      {icon && (
+        <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-divider bg-surface-card text-on-surface-variant [&_svg]:size-4">
+          {icon}
+        </span>
+      )}
+      <div className="min-w-0 flex-1">{children}</div>
+      {action}
+    </div>
+  );
+}
+
+/** A small green or grey dot that says whether something is set up. */
+export function StatusDot({ ok }: { ok: boolean }) {
+  return <span aria-hidden className={cn("size-2 shrink-0 rounded-full", ok ? "bg-emerald" : "bg-on-surface-muted/50")} />;
+}
+
+/** A labelled field of a form inside a setting. */
+export function Field({ label, children, as: Tag = "label" }: { label: string; children: ReactNode; as?: "label" | "div" }) {
+  return (
+    <Tag className="flex flex-col gap-1.5">
+      <span className="text-[13px] font-medium text-on-surface">{label}</span>
+      {children}
+    </Tag>
   );
 }
 

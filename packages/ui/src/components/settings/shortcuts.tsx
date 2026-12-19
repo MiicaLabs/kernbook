@@ -63,14 +63,14 @@ const CATEGORIES: { id: string; title: TranslationKey; rows: Row[]; note?: Trans
 function ShortcutTable({ category }: { category: (typeof CATEGORIES)[number] }) {
   const { t } = useI18n();
   return category.rows.length === 0 ? (
-    <p className="text-[12px] text-on-surface-variant">{category.note && t(category.note)}</p>
+    <p className="text-[13px] text-on-surface-variant">{category.note && t(category.note)}</p>
   ) : (
-    <table className="w-full border-collapse text-[13px]">
+    <table className="w-full border-separate border-spacing-0 overflow-hidden rounded-xl border border-divider bg-surface-inset text-[13px]">
       <tbody>
         {category.rows.map((row) => (
-          <tr key={row.label} className="border-t border-divider first:border-t-0">
-            <th scope="row" className="py-1.5 pr-3 text-left font-normal text-on-surface">{t(row.label)}</th>
-            <td className="py-1.5 text-right">
+          <tr key={row.label} className="[&:not(:first-child)>*]:border-t [&>*]:border-divider">
+            <th scope="row" className="px-3.5 py-2.5 text-left font-normal text-on-surface">{t(row.label)}</th>
+            <td className="px-3.5 py-2.5 text-right">
               <span className="inline-flex gap-1">
                 {row.keys().map((cap, i) => (
                   <Kbd key={i}>{cap}</Kbd>
