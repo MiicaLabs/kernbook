@@ -1,11 +1,11 @@
 //! Settings commands: caches, trusted workspaces and the passive update check.
 
+use kernbook_runtime::background::BackgroundTaskActor;
 use kernbook_runtime::manifest::types::{CacheStats, TrustedWorkspaceEntry};
 use kernbook_runtime::manifest::{runtime_caches, trusted_entry};
 use kernbook_runtime::updates::types::UpdateCheckResult;
 use kernbook_runtime::updates::{LATEST_RELEASE_URL, check_for_updates};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use tauri::State;
 
 use super::{AppState, app_data_dir};
@@ -60,12 +60,13 @@ pub async fn cmd_list_trusted_workspaces(
 #[tauri::command]
 pub async fn cmd_revoke_trusted_workspace(
     state: State<'_, AppState>,
+    background: State<'_, BackgroundTaskActor>,
     path: String,
 ) -> Result<(), String> {
     state.db.set_workspace_trusted(&path, false).await?;
     let revoked = std::fs::canonicalize(&path).unwrap_or_else(|_| PathBuf::from(&path));
     if state.workspace().is_some_and(|open| open == revoked) {
-        state.trusted.store(false, Ordering::Relaxed);
+        super::revoke_trust(&state, &background).await;
     }
     Ok(())
 }

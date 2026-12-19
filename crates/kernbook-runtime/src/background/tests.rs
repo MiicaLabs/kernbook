@@ -366,6 +366,41 @@ async fn untrusted_workspace_cannot_start_and_revocation_stops_everything() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_start_racing_a_revocation_never_outlives_it() {
+    for _ in 0..200 {
+        let runner = FakeRunner::default();
+        let actor = Arc::new(actor(&runner, true).0);
+        let starter = {
+            let actor = actor.clone();
+            tokio::task::spawn_blocking(move || {
+                // Keeps starting until the revocation is seen.
+                for i in 0.. {
+                    let key = key(&format!("c{}", i % MAX_ACTIVE_TASKS));
+                    if actor.start(key.clone(), spec(), collector().0)
+                        == Err(BackgroundError::Restricted)
+                    {
+                        break;
+                    }
+                }
+            })
+        };
+        tokio::task::yield_now().await;
+        actor.on_trust_revoked().await;
+        starter.await.unwrap();
+        settle().await;
+        let active: Vec<_> = actor
+            .list()
+            .into_iter()
+            .filter(|t| t.state.is_active())
+            .collect();
+        assert!(
+            active.is_empty(),
+            "still active after revocation: {active:?}"
+        );
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn closing_a_notebook_stops_only_its_tasks() {
     let runner = FakeRunner::default();

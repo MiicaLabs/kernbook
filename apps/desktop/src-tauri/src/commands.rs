@@ -1413,16 +1413,24 @@ pub async fn cmd_trust_workspace(
         .db
         .set_workspace_trusted(&dir.to_string_lossy(), trusted)
         .await?;
-    state.trusted.store(trusted, Ordering::Relaxed);
-    state.pool.set_trusted(trusted).await;
-    background.set_trusted(trusted);
-    if !trusted {
-        background.on_trust_revoked().await;
-        // A kernel started while trusted may hold secrets: no process outlives the trust it got them under.
-        state.sql.reset().await;
-        stop_active_session(&state).await;
+    if trusted {
+        state.trusted.store(true, Ordering::Relaxed);
+        state.pool.set_trusted(true).await;
+        background.set_trusted(true);
+    } else {
+        revoke_trust(&state, &background).await;
     }
     Ok(trusted)
+}
+
+/// Puts the open workspace in Restricted Mode and stops everything that runs its code.
+pub(crate) async fn revoke_trust(state: &AppState, background: &BackgroundTaskActor) {
+    state.trusted.store(false, Ordering::Relaxed);
+    state.pool.set_trusted(false).await;
+    background.on_trust_revoked().await;
+    // A kernel started while trusted may hold secrets: no process outlives the trust it got them under.
+    state.sql.reset().await;
+    stop_active_session(state).await;
 }
 
 const STARTER_NOTEBOOK: &str = include_str!("welcome.md");

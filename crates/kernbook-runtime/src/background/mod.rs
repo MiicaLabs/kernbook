@@ -145,7 +145,7 @@ pub struct RunningProcess {
     pub terminate: Box<dyn FnOnce() -> BoxFuture<()> + Send>,
 }
 
-/// One language's way of turning code into a running process. M4 adds JS/TS and Go next to Rust and Python.
+/// One language's way of turning code into a running process: Rust, Python, JS/TS and Go.
 pub trait BackgroundRunner: Send + Sync + 'static {
     /// Whether launching starts with a build phase.
     fn builds(&self) -> bool {
@@ -263,14 +263,11 @@ impl BackgroundTaskActor {
     }
 
     pub fn set_trusted(&self, trusted: bool) {
-        self.inner.trusted.store(trusted, Ordering::Relaxed);
+        self.inner.trusted.store(trusted, Ordering::SeqCst);
     }
 
     /// Starts the task; `sink` receives its state changes, logs and ports until it ends.
     pub fn start(&self, key: TaskKey, spec: TaskSpec, sink: Sink) -> Result<(), BackgroundError> {
-        if !self.inner.trusted.load(Ordering::Relaxed) {
-            return Err(BackgroundError::Restricted);
-        }
         let runner = self
             .inner
             .runners
@@ -286,6 +283,10 @@ impl BackgroundTaskActor {
         let (done_tx, done) = watch::channel(false);
         {
             let mut slots = self.inner.slots();
+            // Checked under the lock: a revocation either sees this slot or is seen here.
+            if !self.inner.trusted.load(Ordering::SeqCst) {
+                return Err(BackgroundError::Restricted);
+            }
             if slots.get(&key).is_some_and(|s| s.state.is_active()) {
                 return Err(BackgroundError::AlreadyActive);
             }
