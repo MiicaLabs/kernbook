@@ -399,13 +399,14 @@ export const mockTransport: KernbookTransport = {
   stopKernel: async () => void (mockKernel = null),
   setWorkspaceTrust: async (trusted) => (mockTrusted = trusted),
   starterExists: async () => mockStarter,
-  createStarterWorkspace: async (trust) => {
+  createStarterWorkspace: async (trust, template = "welcome") => {
     mockTrusted = trust;
     mockStarter = true;
+    const name = { welcome: "welcome", runbook: "runbook", blank: "untitled" }[template];
     return {
       ...OPENED_DOC,
-      path: "/Users/demo/Documents/Kernbook/welcome.md",
-      cells: [{ kind: "markdown", id: "w1", source: "# Welcome to kernbook" }],
+      path: `/Users/demo/Documents/Kernbook/${name}.md`,
+      cells: [{ kind: "markdown", id: "w1", source: template === "welcome" ? "# Welcome to kernbook" : `# ${name}` }],
     };
   },
   syncCrates: async () => false,

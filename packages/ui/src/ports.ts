@@ -412,6 +412,7 @@ export interface UpdateCheckResult {
 
 export type Locale = "en" | "fr";
 export type ThemePreset = "miica-obsidian" | "quiet-studio" | "warm-paper" | "high-contrast";
+export type StarterTemplate = "welcome" | "runbook" | "blank";
 export type ThemeModeSetting = "auto" | "light" | "dark";
 export type CodeLanguage = "rust" | "python" | "sql" | "ts" | "js" | "go";
 
@@ -575,10 +576,11 @@ export interface KernbookTransport {
   /** Whether `welcome.md` already exists in the default folder (Settings → Storage). */
   starterExists(): Promise<boolean>;
   /**
-   * Opens `welcome.md` in the default folder (Settings → Storage), creating it when missing. With `trust`, the folder is trusted
-   * only if this call created it; a folder that already existed stays in Restricted Mode.
+   * Opens the template's notebook (`welcome.md` by default) in the default folder (Settings → Storage), or in the open
+   * folder with `inWorkspace`, creating it when missing; an existing file is never overwritten. With `trust`, the
+   * folder is trusted only if this call created it; a folder that already existed stays in Restricted Mode.
    */
-  createStarterWorkspace(trust: boolean): Promise<OpenedNotebook>;
+  createStarterWorkspace(trust: boolean, template?: StarterTemplate, inWorkspace?: boolean): Promise<OpenedNotebook>;
   /**
    * Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel;
    * rejects with the kernel's error. Resolves to true when the kernel still holds removed crates and must restart.

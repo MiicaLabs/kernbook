@@ -16,7 +16,7 @@ use kernbook_storage::cache::{
 };
 use kernbook_storage::db::{DbWriter, Preferences};
 use kernbook_storage::secrets::{self, KernelSecret};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1454,13 +1454,35 @@ pub(crate) async fn revoke_trust(state: &AppState, background: &BackgroundTaskAc
 }
 
 const STARTER_NOTEBOOK: &str = include_str!("welcome.md");
+const RUNBOOK_NOTEBOOK: &str = include_str!("runbook.md");
 
-/// Writes `welcome.md` in `dir` unless it already exists; returns its path and whether `dir` existed before.
-fn ensure_starter(dir: &Path) -> std::io::Result<(PathBuf, bool)> {
+/// The first notebook onboarding offers to open.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StarterTemplate {
+    #[default]
+    Welcome,
+    Runbook,
+    Blank,
+}
+
+impl StarterTemplate {
+    fn file(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Welcome => ("welcome.md", STARTER_NOTEBOOK),
+            Self::Runbook => ("runbook.md", RUNBOOK_NOTEBOOK),
+            Self::Blank => ("untitled.md", "# Untitled\n"),
+        }
+    }
+}
+
+/// Writes the template's file in `dir` unless it already exists; returns its path and whether `dir` existed before.
+fn ensure_starter(dir: &Path, template: StarterTemplate) -> std::io::Result<(PathBuf, bool)> {
     let existed = dir.exists();
-    let file = dir.join("welcome.md");
+    let (name, content) = template.file();
+    let file = dir.join(name);
     if !file.exists() {
-        kernbook_storage::fs::write_atomic(&file, STARTER_NOTEBOOK)?;
+        kernbook_storage::fs::write_atomic(&file, content)?;
     }
     Ok((file, existed))
 }
@@ -1480,16 +1502,24 @@ pub async fn cmd_starter_exists(state: State<'_, AppState>) -> Result<bool, Stri
     Ok(starter_dir(&state).await?.join("welcome.md").is_file())
 }
 
-/// Opens `welcome.md` in the default folder, creating it when missing. The folder is trusted only when `trust`
-/// is set and this call created it: a folder that was already there stays in Restricted Mode.
+/// Opens the template's notebook, creating it when missing, in the default folder or, with `in_workspace`, in the
+/// open folder. The folder is trusted only when `trust` is set and this call created it: a folder that was already
+/// there stays in Restricted Mode.
 #[tauri::command]
 pub async fn cmd_create_starter_workspace(
     state: State<'_, AppState>,
     background: State<'_, BackgroundTaskActor>,
     trust: bool,
+    template: Option<StarterTemplate>,
+    in_workspace: Option<bool>,
 ) -> Result<OpenedNotebook, String> {
-    let dir = starter_dir(&state).await?;
-    let (file, existed) = ensure_starter(&dir).map_err(|e| e.to_string())?;
+    let dir = if in_workspace.unwrap_or(false) {
+        state.workspace().ok_or("No folder is open")?
+    } else {
+        starter_dir(&state).await?
+    };
+    let (file, existed) =
+        ensure_starter(&dir, template.unwrap_or_default()).map_err(|e| e.to_string())?;
     let opened = cmd_load_notebook(state.clone(), file.to_string_lossy().into_owned()).await?;
     if trust && !existed {
         cmd_trust_workspace(state, background, true, None).await?;
@@ -1548,15 +1578,37 @@ mod tests {
         let root = tempfile::tempdir()?;
         let dir = root.path().join("Kernbook");
 
-        let (file, existed) = ensure_starter(&dir)?;
+        let (file, existed) = ensure_starter(&dir, StarterTemplate::Welcome)?;
         assert!(!existed);
         assert_eq!(std::fs::read_to_string(&file)?, STARTER_NOTEBOOK);
 
         std::fs::write(&file, "mine")?;
-        let (_, existed) = ensure_starter(&dir)?;
+        let (_, existed) = ensure_starter(&dir, StarterTemplate::Welcome)?;
         assert!(existed);
         assert_eq!(std::fs::read_to_string(&file)?, "mine");
+
+        // Another template lands next to it and leaves it alone.
+        let (runbook, _) = ensure_starter(&dir, StarterTemplate::Runbook)?;
+        assert_eq!(runbook, dir.join("runbook.md"));
+        assert_eq!(std::fs::read_to_string(&file)?, "mine");
+        let parsed: StarterTemplate = serde_json::from_str("\"blank\"").unwrap_or_default();
+        assert_eq!(parsed, StarterTemplate::Blank);
         Ok(())
+    }
+
+    #[test]
+    fn runbook_template_has_a_sql_cell_and_a_pinned_background_server() {
+        let doc = parse_markdown_notebook("runbook.md", RUNBOOK_NOTEBOOK);
+        let languages: Vec<_> = doc
+            .cells
+            .iter()
+            .filter_map(|c| match c {
+                Cell::Code { language, .. } => Some(language.as_str()),
+                Cell::Markdown { .. } => None,
+            })
+            .collect();
+        assert_eq!(languages, ["sql", "python"]);
+        assert!(RUNBOOK_NOTEBOOK.contains("```python pinned background"));
     }
 
     #[test]

@@ -210,7 +210,8 @@ export const tauriTransport: KernbookTransport = {
   setWorkspaceTrust: (trusted, confirmBroad) =>
     invoke<boolean>("cmd_trust_workspace", { trusted, confirmBroad }),
   starterExists: () => invoke<boolean>("cmd_starter_exists"),
-  createStarterWorkspace: (trust) => invoke<OpenedNotebook>("cmd_create_starter_workspace", { trust }),
+  createStarterWorkspace: (trust, template, inWorkspace) =>
+    invoke<OpenedNotebook>("cmd_create_starter_workspace", { trust, template, inWorkspace }),
   syncCrates: (crates) => invoke<boolean>("cmd_sync_crates", { crates }),
   setCloseHandler: (handler) => {
     closeHandler = handler;
