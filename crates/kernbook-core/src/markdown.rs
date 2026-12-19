@@ -48,6 +48,7 @@ pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> Notebook
     let mut in_code = false;
     let mut code_lang = String::new();
     let mut code_pin = None;
+    let mut code_readonly = false;
     let mut code_buf = String::new();
     // The fence lines as written: a fence still open at the end of the file goes back to the note.
     let mut raw_fence = String::new();
@@ -69,7 +70,9 @@ pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> Notebook
                     tag => tag,
                 }
                 .to_string();
-                code_pin = parse_pin(words);
+                let attrs: Vec<&str> = words.collect();
+                code_readonly = attrs.contains(&"readonly");
+                code_pin = parse_pin(attrs.into_iter().filter(|w| *w != "readonly"));
                 code_buf.clear();
             } else {
                 md_buf.push_str(line);
@@ -93,6 +96,7 @@ pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> Notebook
                 source: code_buf.trim_end_matches('\n').to_string(),
                 execution_count: None,
                 pin: code_pin,
+                readonly: code_readonly,
             });
             in_code = false;
             code_buf.clear();
@@ -167,6 +171,7 @@ pub fn serialize_markdown_notebook(doc: &NotebookDocument) -> String {
                 language,
                 source,
                 pin,
+                readonly,
                 ..
             } => {
                 out.push_str("```");
@@ -175,6 +180,9 @@ pub fn serialize_markdown_notebook(doc: &NotebookDocument) -> String {
                     Some(PinMode::Shortcut) => out.push_str(" pinned"),
                     Some(PinMode::Background) => out.push_str(" pinned background"),
                     None => {}
+                }
+                if *readonly {
+                    out.push_str(" readonly");
                 }
                 out.push('\n');
                 out.push_str(source);
@@ -189,6 +197,22 @@ pub fn serialize_markdown_notebook(doc: &NotebookDocument) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_readonly_attribute_round_trips_next_to_a_pin() {
+        let src = "---\nkernelspec:\n  name: rust\n---\n\n```python pinned background readonly\nprint(1)\n```\n\n```sql readonly\nselect 1\n```\n";
+        let doc = parse_markdown_notebook("a.md", src);
+        let flags: Vec<_> = doc
+            .cells
+            .iter()
+            .map(|c| match c {
+                Cell::Code { pin, readonly, .. } => (*pin, *readonly),
+                Cell::Markdown { .. } => (None, false),
+            })
+            .collect();
+        assert_eq!(flags, [(Some(PinMode::Background), true), (None, true)]);
+        assert_eq!(serialize_markdown_notebook(&doc), src);
+    }
 
     #[test]
     fn an_unclosed_fence_stays_note_text_and_round_trips() {

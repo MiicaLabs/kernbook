@@ -1669,6 +1669,7 @@ mod tests {
             source: source.into(),
             execution_count: None,
             pin: None,
+            readonly: false,
         }
     }
 

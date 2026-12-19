@@ -34,6 +34,9 @@ pub enum Cell {
         /// Set by the fence attribute `pinned` (Shortcut) or `pinned background` (Background).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pin: Option<PinMode>,
+        /// Set by the fence attribute `readonly`: the cell runs but cannot be edited.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        readonly: bool,
     },
 }
 

@@ -354,6 +354,7 @@ async fn saved_markdown_carries_no_task_state_and_the_watcher_ignores_the_apps_o
                 source: "print('hello')".into(),
                 execution_count: Some(7),
                 pin: Some(kernbook_core::PinMode::Background),
+                readonly: false,
             },
         ],
     };

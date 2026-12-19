@@ -88,6 +88,8 @@ export type Cell =
       execution_count: number | null;
       /** Pinned cell: "shortcut" runs on the notebook kernel, "background" in an isolated process. Absent/null: not pinned. */
       pin?: PinMode | null;
+      /** Locked against edits (the `readonly` fence attribute); it still runs. Absent: editable. */
+      readonly?: boolean;
     };
 
 export type PinMode = "shortcut" | "background";
