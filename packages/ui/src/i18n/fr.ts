@@ -2,6 +2,8 @@ import type { TranslationKey } from "./en";
 
 export const fr = {
   "sidebar.newNotebook": "Nouveau carnet",
+  "sidebar.favorites": "Favoris",
+  "sidebar.files": "Fichiers",
   "sidebar.newNotebookIn": "Nouveau carnet ({shortcut}) dans {workspace}",
   "sidebar.openFolder": "Ouvrir un dossier",
   "sidebar.openFolderEllipsis": "Ouvrir un dossier…",
@@ -680,6 +682,11 @@ export const fr = {
   "app.runOptions": "Autres façons d'exécuter",
   "app.runAbove": "Exécuter les cellules précédentes",
   "app.runFromHere": "Exécuter à partir d'ici",
+  "title.rename": "Nom du carnet",
+  "title.renameHint": "Cliquer pour renommer",
+  "title.favorite": "Ajouter aux favoris",
+  "title.unfavorite": "Retirer des favoris",
+  "title.savedLocally": "Enregistré en local",
   "app.toggleTheme": "Basculer entre clair et sombre",
   "app.toggleInspector": "Afficher ou masquer l’inspecteur",
   "app.workspaceFiles": "Fichiers de l’espace de travail",

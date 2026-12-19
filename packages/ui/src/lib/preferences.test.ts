@@ -41,6 +41,11 @@ describe("parseUserPreferences", () => {
     expect(prefs.codeFontFamily).toBe("Fira Code");
     expect(prefs.themePreset).toBe("miica-obsidian");
   });
+
+  it("keeps favorites as distinct path strings", () => {
+    expect(parseUserPreferences(JSON.stringify({ favoriteNotebooks: ["/a.md", 3, "", "/a.md", "/b.md"] })).favoriteNotebooks).toEqual(["/a.md", "/b.md"]);
+    expect(parseUserPreferences(JSON.stringify({ favoriteNotebooks: "/a.md" })).favoriteNotebooks).toEqual([]);
+  });
 });
 
 describe("sanitizeCodeFontFamily", () => {

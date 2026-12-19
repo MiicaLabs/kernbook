@@ -1,4 +1,4 @@
-import { ChevronRight, FilePlus2, FileText, FolderOpen, FileUp, TriangleAlert, X } from "lucide-react";
+import { ChevronRight, Star, FilePlus2, FileText, FolderOpen, FileUp, TriangleAlert, X } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { BrandMonogram } from "../components/BrandMonogram";
 import { LanguageGlyph } from "../components/LanguageGlyph";
@@ -50,6 +50,8 @@ export function WelcomeView({
   needsAttention,
   onOpenDoctor,
   shortcuts,
+  favorites = [],
+  onOpenFavorite,
 }: {
   workspaces: RecentWorkspace[];
   onOpenWorkspace: (path: string) => void;
@@ -64,6 +66,9 @@ export function WelcomeView({
   needsAttention: boolean;
   onOpenDoctor: () => void;
   shortcuts: { palette: string; newNotebook: string; openNotebook: string };
+  /** Starred notebooks (absolute paths), pinned above the recent workspaces. */
+  favorites?: string[];
+  onOpenFavorite?: (path: string) => void;
 }) {
   const { t, locale } = useI18n();
   return (
@@ -92,6 +97,30 @@ export function WelcomeView({
         </header>
 
         <div {...reveal(4)} className="welcome-reveal grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-10">
+          <div className="flex min-w-0 flex-col gap-6">
+          {favorites.length > 0 && onOpenFavorite && (
+            <section aria-label={t("sidebar.favorites")} className="flex flex-col gap-2">
+              <h2 className="px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">{t("sidebar.favorites")}</h2>
+              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {favorites.map((path) => {
+                  const name = path.split("/").filter(Boolean).pop() ?? path;
+                  return (
+                    <li key={path}>
+                      <Button
+                        variant="ghost"
+                        title={path}
+                        onClick={() => onOpenFavorite(path)}
+                        className="h-auto w-full justify-start gap-3 rounded-card border border-divider bg-surface-card px-4 py-3 text-left font-normal hover:border-[var(--qs-active-border)] hover:bg-surface-card"
+                      >
+                        <Star aria-hidden className="size-4 shrink-0 fill-current text-amber" />
+                        <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-on-surface">{name}</span>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
           <section aria-label={t("welcome.recent")} className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center justify-between px-1">
               <h2 className="text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
@@ -143,6 +172,7 @@ export function WelcomeView({
               </p>
             )}
           </section>
+          </div>
 
           <aside className="flex flex-col gap-4">
             <section aria-label={t("welcome.quickActions")} className="flex flex-col gap-2">

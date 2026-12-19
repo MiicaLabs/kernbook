@@ -33,12 +33,19 @@ export function defaultUserPreferences(navigatorLanguage?: string | null): UserP
     prewarmRustKernel: true,
     gitPullStrategy: "ff_only",
     checkForUpdatesOnStartup: true,
+    favoriteNotebooks: [],
   };
 }
 
 const oneOf = <T extends string | number>(allowed: readonly T[], value: unknown): T | undefined =>
   allowed.find((candidate) => candidate === value);
 const bool = (value: unknown) => (typeof value === "boolean" ? value : undefined);
+const MAX_FAVORITES = 50;
+/** Distinct non-empty strings, at most MAX_FAVORITES; anything else is dropped. */
+const paths = (value: unknown) =>
+  Array.isArray(value)
+    ? [...new Set(value.filter((p): p is string => typeof p === "string" && p !== ""))].slice(0, MAX_FAVORITES)
+    : undefined;
 
 const THEME_MODES: readonly ThemeModeSetting[] = ["auto", "light", "dark"];
 const PRESETS: readonly ThemePreset[] = ["miica-obsidian", "quiet-studio", "warm-paper", "high-contrast"];
@@ -87,6 +94,7 @@ export function parseUserPreferences(json: string | null, navigatorLanguage?: st
     prewarmRustKernel: bool(raw.prewarmRustKernel),
     gitPullStrategy: oneOf(STRATEGIES, raw.gitPullStrategy),
     checkForUpdatesOnStartup: bool(raw.checkForUpdatesOnStartup),
+    favoriteNotebooks: paths(raw.favoriteNotebooks),
   };
 
   const merged: Record<string, unknown> = { ...base, ...legacy };

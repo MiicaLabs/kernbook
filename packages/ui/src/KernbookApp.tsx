@@ -26,6 +26,7 @@ import { BrandMonogram } from "./components/BrandMonogram";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CommandPalette } from "./components/CommandPalette";
 import { InspectorDrawer } from "./components/InspectorDrawer";
+import { NotebookTitleBar } from "./components/NotebookTitleBar";
 import { ResizeHandle } from "./components/ResizeHandle";
 import { DraftNotice } from "./components/DraftNotice";
 import { RestrictedBanner } from "./components/RestrictedBanner";
@@ -81,6 +82,7 @@ import { SettingsView } from "./views/SettingsView";
 import { GitSyncTrigger } from "./components/git/GitSyncTrigger";
 import { UpdateBanner } from "./components/updates/UpdateBanner";
 import { SidebarHeader } from "./components/sidebar/SidebarHeader";
+import { FavoritesList } from "./components/sidebar/FavoritesList";
 import { I18nProvider, translate, useI18n } from "./i18n";
 import { PreferencesProvider } from "./lib/preferences-context";
 import { isIgnored } from "./lib/manifest-filter";
@@ -670,6 +672,25 @@ function KernbookShell({
     setRoute("settings");
   };
 
+  const favorites = userPrefs.favoriteNotebooks;
+  const toggleFavorite = (path: string) =>
+    updateUserPrefs({
+      favoriteNotebooks: favorites.includes(path) ? favorites.filter((p) => p !== path) : [...favorites, path],
+    });
+  const renameOpenNotebook = async (newName: string) => {
+    if (!doc?.path) return;
+    const from = doc.path;
+    try {
+      const to = await transport.renameNotebook(from, newName);
+      setDoc((d) => (d && d.path === from ? { ...d, path: to } : d));
+      if (favorites.includes(from)) updateUserPrefs({ favoriteNotebooks: favorites.map((p) => (p === from ? to : p)) });
+      void refreshFiles();
+    } catch (err) {
+      toast.error(String(err));
+      throw err;
+    }
+  };
+
   const handleReorder = (from: number, to: number) => updateCells((cells) => moveItem(cells, from, to));
 
   const handleChangePin = (id: string, pin: PinMode | null) =>
@@ -1006,7 +1027,14 @@ function KernbookShell({
                   onOpenFile={() => void openDialog()}
                 />
 
+                <FavoritesList
+                  paths={userPrefs.favoriteNotebooks}
+                  activePath={view === "notebook" ? (doc?.path ?? null) : null}
+                  onOpen={(path) => void openFile(path)}
+                />
+
                 <nav aria-label={t("app.workspaceFiles")} className="flex flex-col gap-1">
+                  <h2 className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">{t("sidebar.files")}</h2>
                   {/* A draft or a file outside the folder is not in the list: show it once, on top. */}
                   {doc && !visibleFiles.some((f) => f.path === doc.path) && (
                     <NotebookRow
@@ -1092,6 +1120,15 @@ function KernbookShell({
           {/* Stays mounted behind other views so cell outputs survive navigation. */}
           {doc && (
             <div hidden={view !== "notebook"}>
+              <NotebookTitleBar
+                key={doc.path}
+                name={basename(doc.path) || t("app.untitled")}
+                saved={!!doc.path}
+                dirty={dirty}
+                favorite={favorites.includes(doc.path)}
+                onToggleFavorite={() => toggleFavorite(doc.path)}
+                onRename={renameOpenNotebook}
+              />
               <NotebookView
                 trusted={trusted}
                 doc={doc}
@@ -1181,6 +1218,8 @@ function KernbookShell({
               starterExists={starterExists}
               needsAttention={checks.some((c) => c.severity !== "ok")}
               onOpenDoctor={() => setRoute("doctor")}
+              favorites={userPrefs.favoriteNotebooks}
+              onOpenFavorite={(path) => void openFile(path)}
               shortcuts={{
                 palette: shortcutLabel("palette"),
                 newNotebook: shortcutLabel("newNotebook"),

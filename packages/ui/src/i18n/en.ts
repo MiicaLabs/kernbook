@@ -1,6 +1,8 @@
 /** The canonical dictionary: every key the UI can ask for, with its English text. `{name}` marks a parameter. */
 export const en = {
   "sidebar.newNotebook": "New notebook",
+  "sidebar.favorites": "Favorites",
+  "sidebar.files": "Files",
   "sidebar.newNotebookIn": "New notebook ({shortcut}) in {workspace}",
   "sidebar.openFolder": "Open folder",
   "sidebar.openFolderEllipsis": "Open folder…",
@@ -679,6 +681,11 @@ export const en = {
   "app.runOptions": "More ways to run",
   "app.runAbove": "Run cells above",
   "app.runFromHere": "Run from here",
+  "title.rename": "Notebook name",
+  "title.renameHint": "Click to rename",
+  "title.favorite": "Add to favorites",
+  "title.unfavorite": "Remove from favorites",
+  "title.savedLocally": "Saved locally",
   "app.toggleTheme": "Toggle Light and Dark mode",
   "app.toggleInspector": "Toggle right inspector",
   "app.workspaceFiles": "Workspace files",

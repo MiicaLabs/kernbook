@@ -416,6 +416,8 @@ export interface UserPreferences {
   prewarmRustKernel: boolean;
   gitPullStrategy: GitPullStrategy;
   checkForUpdatesOnStartup: boolean;
+  /** Absolute paths of the starred notebooks, pinned on top of Welcome and the sidebar, in starring order. */
+  favoriteNotebooks: string[];
 }
 
 /**
