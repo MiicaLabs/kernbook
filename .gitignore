@@ -12,3 +12,4 @@ apps/desktop/src-tauri/gen/
 .mcp.json
 .kernbook/
 apps/desktop/src-tauri/binaries/
+.penpot-mcp-url
