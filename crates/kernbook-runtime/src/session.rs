@@ -510,12 +510,11 @@ impl Session {
             "shutdown_request",
             &json!({"restart": false}),
         ) {
-            self.control
-                .lock()
-                .await
-                .send(request)
-                .await
-                .unwrap_or_default();
+            // Bounded: a kernel that no longer reads its control socket is killed below anyway.
+            let _ = timeout(Duration::from_secs(2), async {
+                self.control.lock().await.send(request).await
+            })
+            .await;
         }
         let mut child = self.child.lock().await;
         if timeout(Duration::from_secs(2), child.wait()).await.is_err() {
