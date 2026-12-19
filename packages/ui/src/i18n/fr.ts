@@ -697,6 +697,7 @@ export const fr = {
   "app.cellLabel": "Cellule {n} • {language}",
   "app.workspace": "Espace de travail",
   "app.untitled": "Sans titre",
+  "app.back": "Retour",
   "app.toggleSidebar": "Afficher ou masquer la barre latérale",
   "app.searchPlaceholder": "Rechercher des carnets ou des commandes...",
   "app.searchLabel": "Rechercher des carnets ou des commandes",
