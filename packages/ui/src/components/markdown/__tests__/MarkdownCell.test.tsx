@@ -50,7 +50,7 @@ describe("lazy mount", () => {
     expect(proseMirror(container)).toBeNull();
     expect(screen.getByRole("heading", { name: "Title" })).toBeTruthy();
 
-    fireEvent.click(screen.getByText("Some", { exact: false }));
+    fireEvent.doubleClick(screen.getByText("Some", { exact: false }));
     const editor = await mounted(container);
 
     expect(screen.getByRole("textbox", { name: "Markdown note" })).toBeTruthy();
@@ -267,7 +267,7 @@ describe("raw HTML in a loaded note", () => {
     const { container } = render(<Harness initial={HOSTILE} />);
     expect(live(container)).toEqual([]);
 
-    fireEvent.click(screen.getByText("after"));
+    fireEvent.doubleClick(screen.getByText("after"));
     await mounted(container);
     expect(live(container)).toEqual([]);
 

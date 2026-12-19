@@ -1,6 +1,5 @@
 /* Editor typography mirrors the static renderer so activating a note does not shift the layout. */
 .kb-prose {
-  max-width: 65ch;
   min-height: 1.5rem;
   outline: none;
   font-size: 14px;

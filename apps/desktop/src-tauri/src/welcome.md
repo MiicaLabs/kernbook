@@ -8,7 +8,7 @@ Each section below covers one part of kernbook and ends with something you can r
 
 A notebook is a Markdown file. Text is ordinary Markdown, and a code cell is a fenced block whose first word names the language: `python`, `rust` or `sql`. One file can mix all of them. It stays readable in any editor, in Git and on GitHub, and outputs are not written into it.
 
-Between two cells, **+ Code**, **+ Notes** and **+ SQL** add a new cell. The menu in a code cell's header switches that cell between Rust, Python and SQL.
+Hover a cell and **+ Code** or **+ Notes** appears under it to add a new cell. The language pill in a code cell's header switches it between Rust, Python, SQL, TypeScript, JavaScript and Go.
 
 ## 2. Running a cell
 

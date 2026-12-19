@@ -135,7 +135,12 @@ function ToolButton({ label, onClick, children, pressed, danger }: {
  * The floating pill at the top right of a cell, shown on hover and focus: move, link, lock, pin, delete and ⋮.
  * It sits on the cell's top border, so showing it never shifts the layout.
  */
-export function CellToolbar({ actions, pinControl }: { actions: CellActions; pinControl?: ReactNode }) {
+export function CellToolbar({ actions, pinControl, leading }: {
+  actions: CellActions;
+  pinControl?: ReactNode;
+  /** Cell-specific controls shown first in the pill, such as a note's Split and Raw modes. */
+  leading?: ReactNode;
+}) {
   const { t } = useI18n();
   return (
     <div
@@ -144,6 +149,7 @@ export function CellToolbar({ actions, pinControl }: { actions: CellActions; pin
       aria-label={t("cellActions.toolbar")}
       className="cell-toolbar pointer-events-none absolute -top-3.5 right-4 z-10 flex translate-y-0.5 items-center gap-0.5 rounded-full border border-divider bg-surface-panel px-1 py-0.5 opacity-0 group-hover/cell:pointer-events-auto group-hover/cell:translate-y-0 group-hover/cell:opacity-100 group-focus-within/cell:pointer-events-auto group-focus-within/cell:translate-y-0 group-focus-within/cell:opacity-100"
     >
+      {leading}
       <ToolButton label={t("cellActions.moveUp")} onClick={actions.onMoveUp}><ArrowUp /></ToolButton>
       <ToolButton label={t("cellActions.moveDown")} onClick={actions.onMoveDown}><ArrowDown /></ToolButton>
       <ToolButton label={t("cellActions.copyLink")} onClick={actions.onCopyLink}><Link /></ToolButton>

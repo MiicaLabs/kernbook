@@ -12,8 +12,8 @@ import "./markdown.css";
 // The editor and its ProseMirror runtime load only when a note is first activated.
 const RichEditor = lazy(() => import("./RichEditor"));
 
-const ACTION =
-  "h-6 rounded-full px-2 text-[11px] text-on-surface-muted hover:bg-surface-hover hover:text-on-surface";
+const MODE =
+  "h-6 rounded-full px-2 text-[11px] text-on-surface-muted hover:bg-surface-hover hover:text-on-surface aria-pressed:bg-surface-hover aria-pressed:text-on-surface";
 
 /** A Markdown note: a static preview until activated, then a live block editor or the raw `.md` source. */
 export function MarkdownCell({
@@ -45,7 +45,7 @@ export function MarkdownCell({
   const raw = mode === "raw";
 
   const preview = (
-    <div className="max-w-prose min-h-6">
+    <div className="min-h-6">
       {source.trim() ? (
         <StaticMarkdown source={source} />
       ) : (
@@ -67,38 +67,46 @@ export function MarkdownCell({
         if (e.key === "Escape" && !e.defaultPrevented) setActive(false);
       }}
     >
-      <CellToolbar actions={{ ...actions, onDelete }} />
-      <div className="absolute left-2 right-[17rem] -top-4 z-10 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
-        {dragHandle}
-        <span className="flex-1" />
-        <Button
-          variant="ghost"
-          data-testid="markdown-mode-split"
-          aria-pressed={mode === "split"}
-          onClick={() => setMode(mode === "split" ? "rich" : "split")}
-          className={`${ACTION} aria-pressed:text-primary`}
-        >
-          {t("mdcell.split")}
-        </Button>
-        <Button
-          variant="ghost"
-          data-testid="markdown-mode-toggle"
-          // The visible label names the mode the button switches to, so it is also the accessible name.
-          title={raw ? undefined : t("mdcell.rawToggle")}
-          onClick={() => {
-            setMode(raw ? "rich" : "raw");
-            setActive(raw);
-          }}
-          className={ACTION}
-        >
-          {raw ? t("mdcell.rich") : t("mdcell.raw")}
-        </Button>
-        {!active && mode === "rich" && (
-          <Button variant="ghost" onClick={() => setActive(true)} className={ACTION}>
-            {t("mdcell.edit")}
-          </Button>
-        )}
-      </div>
+      <CellToolbar
+        actions={{ ...actions, onDelete }}
+        leading={
+          <>
+            <Button
+              variant="ghost"
+              data-testid="markdown-mode-split"
+              aria-pressed={mode === "split"}
+              onClick={(e) => {
+                e.stopPropagation();
+                setMode(mode === "split" ? "rich" : "split");
+              }}
+              className={MODE}
+            >
+              {t("mdcell.split")}
+            </Button>
+            <Button
+              variant="ghost"
+              data-testid="markdown-mode-toggle"
+              aria-pressed={raw}
+              // The label names the mode the button switches to, so it is also the accessible name.
+              title={raw ? undefined : t("mdcell.rawToggle")}
+              onClick={(e) => {
+                e.stopPropagation();
+                setMode(raw ? "rich" : "raw");
+                setActive(raw);
+              }}
+              className={MODE}
+            >
+              {raw ? t("mdcell.rich") : t("mdcell.raw")}
+            </Button>
+            <span aria-hidden className="mx-0.5 h-4 w-px bg-divider" />
+          </>
+        }
+      />
+      {dragHandle && (
+        <div className="absolute left-2 -top-4 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
+          {dragHandle}
+        </div>
+      )}
       {mode === "split" ? (
         <SplitEditor
           value={source}
@@ -121,7 +129,19 @@ export function MarkdownCell({
           <RichEditor value={source} onChange={onChange} onInsertCodeCell={onInsertCodeCell} />
         </Suspense>
       ) : (
-        <div onClick={() => setActive(true)} className="cursor-text">
+        // Double click (or Enter) opens the editor, so a single click can select text or focus the cell.
+        <div
+          tabIndex={0}
+          title={t("mdcell.editHint")}
+          onDoubleClick={() => setActive(true)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && e.target === e.currentTarget) {
+              e.preventDefault();
+              setActive(true);
+            }
+          }}
+          className="cursor-text rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
           {preview}
         </div>
       )}
