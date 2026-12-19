@@ -78,6 +78,7 @@ function MenuBody({ actions, Item, Separator }: {
         key={entry.key}
         disabled={!entry.run}
         variant={entry.destructive ? "destructive" : "default"}
+        className="whitespace-nowrap"
         onClick={() => entry.run?.()}
       >
         <entry.icon className="size-3.5" />
@@ -92,7 +93,7 @@ export function CellContextMenu({ actions, children }: { actions: CellActions; c
   return (
     <ContextMenu>
       <ContextMenuTrigger render={<div />}>{children}</ContextMenuTrigger>
-      <ContextMenuContent className="min-w-56 rounded-2xl">
+      <ContextMenuContent className="w-max min-w-56 rounded-2xl">
         <MenuBody actions={actions} Item={ContextMenuItem} Separator={ContextMenuSeparator} />
       </ContextMenuContent>
     </ContextMenu>
@@ -178,7 +179,7 @@ export function CellToolbar({ actions, pinControl, leading }: {
         >
           <MoreVertical />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-56 rounded-2xl">
+        <DropdownMenuContent align="end" className="w-max min-w-56 rounded-2xl">
           <MenuBody actions={actions} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
         </DropdownMenuContent>
       </DropdownMenu>
