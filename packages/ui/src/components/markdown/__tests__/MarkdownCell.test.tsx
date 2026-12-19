@@ -291,7 +291,7 @@ describe("split mode", () => {
     area.setSelectionRange(0, 5);
     fireEvent.click(screen.getByRole("button", { name: "Bold" }));
     await waitFor(() => expect(area.value).toBe("**hello** world"));
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByTestId("markdown-mode-split"));
     expect(screen.queryByTestId("markdown-split")).toBeNull();
   });
 });

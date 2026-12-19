@@ -100,8 +100,9 @@ export function CellContextMenu({ actions, children }: { actions: CellActions; c
   );
 }
 
-function ToolButton({ label, onClick, children, pressed, danger }: {
+export function ToolButton({ label, onClick, children, pressed, danger, testId }: {
   label: string;
+  testId?: string;
   onClick?: () => void;
   children: ReactNode;
   pressed?: boolean;
@@ -114,6 +115,7 @@ function ToolButton({ label, onClick, children, pressed, danger }: {
           <Button
             variant="ghost"
             size="icon-xs"
+            data-testid={testId}
             aria-label={label}
             aria-pressed={pressed}
             disabled={!onClick}

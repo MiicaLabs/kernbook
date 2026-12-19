@@ -14,7 +14,6 @@ import {
   Quote,
   Sigma,
   Table,
-  X,
 } from "lucide-react";
 import { useI18n, type TranslationKey } from "../../i18n";
 import { Button } from "../../primitives/button";
@@ -40,7 +39,7 @@ const TOOLS: { key: TranslationKey; icon: ComponentType<{ className?: string }>;
 ];
 
 /** The `.md` source on the left, its live preview on the right, and a formatting bar above both. */
-export function SplitEditor({ value, onChange, onClose }: { value: string; onChange: (value: string) => void; onClose: () => void }) {
+export function SplitEditor({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const { t } = useI18n();
   const area = useRef<HTMLTextAreaElement>(null);
 
@@ -57,7 +56,7 @@ export function SplitEditor({ value, onChange, onClose }: { value: string; onCha
   };
 
   return (
-    <div data-testid="markdown-split" className="panel-unfold flex flex-col gap-2">
+    <div data-testid="markdown-split" className="panel-unfold mt-4 flex flex-col gap-2">
       <div role="toolbar" aria-label={t("split.toolbar")} className="flex flex-wrap items-center gap-0.5 rounded-full border border-divider bg-surface-panel px-1.5 py-0.5">
         {TOOLS.map((tool) => (
           <Button
@@ -73,11 +72,6 @@ export function SplitEditor({ value, onChange, onClose }: { value: string; onCha
             <tool.icon />
           </Button>
         ))}
-        <span className="flex-1" />
-        <Button variant="ghost" size="xs" onClick={onClose} className="gap-1 text-on-surface-variant hover:text-on-surface">
-          <X />
-          {t("split.close")}
-        </Button>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Textarea

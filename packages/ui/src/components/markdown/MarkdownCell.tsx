@@ -1,19 +1,16 @@
 import { Suspense, lazy, useState, type ReactNode } from "react";
 import { useI18n } from "../../i18n";
 import { usePreferences } from "../../lib/preferences-context";
-import { Button } from "../../primitives/button";
+import { Columns2, FileCode } from "lucide-react";
 import { Textarea } from "../../primitives/textarea";
 import { StaticMarkdown } from "./StaticMarkdown";
 import { SplitEditor } from "./SplitEditor";
-import { CellContextMenu, CellToolbar, type CellActions } from "../cells/CellActions";
+import { CellContextMenu, CellToolbar, ToolButton, type CellActions } from "../cells/CellActions";
 import type { CodeCellLanguage } from "./slash-items";
 import "./markdown.css";
 
 // The editor and its ProseMirror runtime load only when a note is first activated.
 const RichEditor = lazy(() => import("./RichEditor"));
-
-const MODE =
-  "h-6 rounded-full px-2 text-[11px] text-on-surface-muted hover:bg-surface-hover hover:text-on-surface aria-pressed:bg-surface-hover aria-pressed:text-on-surface";
 
 /** A Markdown note: a static preview until activated, then a live block editor or the raw `.md` source. */
 export function MarkdownCell({
@@ -71,51 +68,36 @@ export function MarkdownCell({
         actions={{ ...actions, onDelete }}
         leading={
           <>
-            <Button
-              variant="ghost"
-              data-testid="markdown-mode-split"
-              aria-pressed={mode === "split"}
-              onClick={(e) => {
-                e.stopPropagation();
-                setMode(mode === "split" ? "rich" : "split");
-              }}
-              className={MODE}
+            <ToolButton
+              testId="markdown-mode-split"
+              label={t("mdcell.split")}
+              pressed={mode === "split"}
+              onClick={() => setMode(mode === "split" ? "rich" : "split")}
             >
-              {t("mdcell.split")}
-            </Button>
-            <Button
-              variant="ghost"
-              data-testid="markdown-mode-toggle"
-              aria-pressed={raw}
-              // The label names the mode the button switches to, so it is also the accessible name.
-              title={raw ? undefined : t("mdcell.rawToggle")}
-              onClick={(e) => {
-                e.stopPropagation();
+              <Columns2 />
+            </ToolButton>
+            <ToolButton
+              testId="markdown-mode-toggle"
+              label={t("mdcell.raw")}
+              pressed={raw}
+              onClick={() => {
                 setMode(raw ? "rich" : "raw");
                 setActive(raw);
               }}
-              className={MODE}
             >
-              {raw ? t("mdcell.rich") : t("mdcell.raw")}
-            </Button>
+              <FileCode />
+            </ToolButton>
             <span aria-hidden className="mx-0.5 h-4 w-px bg-divider" />
           </>
         }
       />
       {dragHandle && (
-        <div className="absolute left-2 -top-4 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
+        <div className="absolute -left-6 top-0.5 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
           {dragHandle}
         </div>
       )}
       {mode === "split" ? (
-        <SplitEditor
-          value={source}
-          onChange={onChange}
-          onClose={() => {
-            setMode("rich");
-            setActive(false);
-          }}
-        />
+        <SplitEditor value={source} onChange={onChange} />
       ) : raw ? (
         <Textarea
           value={source}
