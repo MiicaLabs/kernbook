@@ -338,7 +338,7 @@ export function WorkspaceTree({
               <div
                 role="none"
                 className={cn(
-                  "group/row flex items-center rounded-md pr-1 hover:bg-surface-hover",
+                  "group/row flex items-center rounded-md pr-1 hover:bg-surface-hover has-[[role=treeitem]:focus-visible]:ring-2 has-[[role=treeitem]:focus-visible]:ring-inset has-[[role=treeitem]:focus-visible]:ring-primary/60",
                   selected && "bg-primary-container text-on-primary-container hover:bg-primary-container",
                   dropTarget === node.path && "ring-2 ring-primary ring-inset",
                 )}
@@ -385,7 +385,7 @@ export function WorkspaceTree({
                     else onOpen(node.path);
                   }}
                   title={node.path}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md py-1 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md py-1 text-[13px] outline-none"
                   style={{ paddingLeft: 8 + depth * 14 }}
                 >
                   {renaming === node.path ? (
