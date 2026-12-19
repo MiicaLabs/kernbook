@@ -49,17 +49,19 @@ pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> Notebook
     let mut code_lang = String::new();
     let mut code_pin = None;
     let mut code_buf = String::new();
+    // The fence lines as written: a fence still open at the end of the file goes back to the note.
+    let mut raw_fence = String::new();
 
     for line in body.lines() {
+        if in_code {
+            raw_fence.push_str(line);
+            raw_fence.push('\n');
+        }
         if !in_code {
             if let Some(fence_info) = line.strip_prefix("```") {
-                if !md_buf.trim().is_empty() {
-                    cells.push(Cell::Markdown {
-                        id: Uuid::new_v4().to_string(),
-                        source: md_buf.trim().to_string(),
-                    });
-                    md_buf.clear();
-                }
+                raw_fence.clear();
+                raw_fence.push_str(line);
+                raw_fence.push('\n');
                 in_code = true;
                 let mut words = fence_info.split_whitespace();
                 code_lang = match words.next().unwrap_or(&default_kernel) {
@@ -74,6 +76,13 @@ pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> Notebook
                 md_buf.push('\n');
             }
         } else if line.trim() == "```" {
+            if !md_buf.trim().is_empty() {
+                cells.push(Cell::Markdown {
+                    id: Uuid::new_v4().to_string(),
+                    source: md_buf.trim().to_string(),
+                });
+            }
+            md_buf.clear();
             cells.push(Cell::Code {
                 id: Uuid::new_v4().to_string(),
                 language: if code_lang.is_empty() {
@@ -93,6 +102,9 @@ pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> Notebook
         }
     }
 
+    if in_code {
+        md_buf.push_str(&raw_fence);
+    }
     if !md_buf.trim().is_empty() {
         cells.push(Cell::Markdown {
             id: Uuid::new_v4().to_string(),
@@ -177,6 +189,18 @@ pub fn serialize_markdown_notebook(doc: &NotebookDocument) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unclosed_fence_stays_note_text_and_round_trips() {
+        let src = "---\nkernelspec:\n  name: rust\n---\n\n# Intro\n\n```rust\nlet x = 1;\n```\n\nNotes\n```\nunfinished\n\nmore text\n";
+        let doc = parse_markdown_notebook("a.md", src);
+        assert!(
+            matches!(doc.cells.last(), Some(Cell::Markdown { source, .. }) if source.ends_with("more text")),
+            "{:?}",
+            doc.cells
+        );
+        assert_eq!(serialize_markdown_notebook(&doc), src);
+    }
 
     #[test]
     fn round_trips_cells_and_kernel() {
