@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ChevronDown,
   Cpu,
   FileText,
   FileX,
@@ -19,6 +20,7 @@ import {
   Sun,
   X,
 } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./primitives/dropdown-menu";
 import { toast } from "sonner";
 import { BrandMonogram } from "./components/BrandMonogram";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -85,6 +87,7 @@ import { isIgnored } from "./lib/manifest-filter";
 import { defaultUserPreferences, parseUserPreferences } from "./lib/preferences";
 import { followPreferences } from "./theme/apply";
 import { currentPlatform } from "./lib/platform";
+import { cellsToRun, type RunScope } from "./lib/run-scope";
 import { WelcomeView } from "./views/WelcomeView";
 
 export type ActiveRoute =
@@ -562,11 +565,11 @@ function KernbookShell({
     );
   }, [transport]);
 
-  const runAll = async () => {
+  const runAll = async (scope: RunScope = "all") => {
     if (!doc || runningAll) return;
     cancelRun.current = false;
     setRunningAll(true);
-    for (const cell of doc.cells) {
+    for (const cell of cellsToRun(doc.cells, activeCellId, scope)) {
       if (cancelRun.current) break;
       if (cell.kind !== "code") continue;
       // Stops at the first cell that fails or has no runner.
@@ -895,11 +898,12 @@ function KernbookShell({
             </>
           )}
 
+          <div className="flex items-center">
           <Button
             disabled={!trusted}
             aria-label={runningAll ? t("app.stop") : t("app.runAllCells")}
             onClick={runningAll ? interrupt : () => void runAll()}
-            className="h-auto rounded-full bg-primary px-3 py-1 text-xs text-on-primary hover:bg-primary hover:opacity-90"
+            className="h-auto rounded-l-full rounded-r-none bg-primary py-1 pr-2 pl-3 text-xs text-on-primary hover:bg-primary hover:opacity-90"
           >
             {runningAll ? (
               <Square className="w-3.5 h-3.5" />
@@ -910,6 +914,21 @@ function KernbookShell({
             )}
             <span className="hidden lg:inline">{runningAll ? t("app.stop") : t("app.runAll")}</span>
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={!trusted || runningAll}
+              aria-label={t("app.runOptions")}
+              className="inline-flex h-[26px] items-center rounded-r-full border-l border-on-primary/25 bg-primary px-1.5 text-on-primary hover:opacity-90 disabled:opacity-50"
+            >
+              <ChevronDown className="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-52 rounded-2xl">
+              <DropdownMenuItem onClick={() => void runAll("all")}>{t("app.runAll")}</DropdownMenuItem>
+              <DropdownMenuItem disabled={!activeCellId} onClick={() => void runAll("above")}>{t("app.runAbove")}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void runAll("fromHere")}>{t("app.runFromHere")}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          </div>
             </>
           )}
 
