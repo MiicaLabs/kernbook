@@ -21,7 +21,21 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <style>
+      /* Shown only when the UI never mounted: React replaces #root, and the host reveals the window after 3.5 s anyway. */
+      html { background: #f7f7f8; color: #19191c; }
+      html.dark { background: #000; color: #fff; }
+      .boot-fallback { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; font: 14px/1.5 system-ui, sans-serif; text-align: center; opacity: 0; animation: boot-fallback-in 0.3s 5s forwards; }
+      .boot-fallback p { margin: 0; }
+      .boot-fallback a { color: inherit; padding: 6px 16px; border: 1px solid currentColor; border-radius: 999px; text-decoration: none; }
+      @keyframes boot-fallback-in { to { opacity: 1; } }
+    </style>
+    <div id="root">
+      <div class="boot-fallback" role="alert">
+        <p>Something went wrong loading the interface.<br />L’interface n’a pas pu se charger.</p>
+        <a href="/">Reload · Recharger</a>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
