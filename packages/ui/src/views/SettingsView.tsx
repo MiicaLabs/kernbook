@@ -61,7 +61,7 @@ function ItemList({ items }: { items: SettingsItem[] }) {
   );
 }
 
-const CARD = "rounded-[14px] border border-divider bg-surface-card p-4 cell-elevation";
+const CARD = "rounded-card border border-divider bg-surface-card p-4 cell-elevation";
 
 export function SettingsView({
   prefs,

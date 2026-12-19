@@ -21,9 +21,49 @@ export type PaletteKey =
   | "on-sky-container";
 export type Palette = Record<PaletteKey, string>;
 
-export const THEME_PRESETS: readonly ThemePreset[] = ["quiet-studio", "warm-paper", "high-contrast"];
+export const THEME_PRESETS: readonly ThemePreset[] = ["miica-obsidian", "quiet-studio", "warm-paper", "high-contrast"];
 
 export const PRESET_PALETTES: Record<ThemePreset, { light: Palette; dark: Palette }> = {
+  "miica-obsidian": {
+    light: {
+      "surface": "#F7F7F8",
+      "surface-panel": "#FFFFFF",
+      "surface-card": "#FFFFFF",
+      "surface-inset": "#F0F0F2",
+      "divider": "#DCDCE0",
+      "outline": "#BDBDC3",
+      "on-surface": "#19191C",
+      "on-surface-variant": "#474749",
+      "on-surface-muted": "#5E5E62",
+      "primary": "#5A1FD0",
+      "on-primary": "#FFFFFF",
+      "primary-container": "#EEE9FF",
+      "on-primary-container": "#3D129A",
+      "on-emerald-container": "#0A6E48",
+      "on-amber-container": "#92400E",
+      "on-terracotta-container": "#9E3B22",
+      "on-sky-container": "#1557B0",
+    },
+    dark: {
+      "surface": "#000000",
+      "surface-panel": "#19191C",
+      "surface-card": "#0E0E10",
+      "surface-inset": "#141416",
+      "divider": "#343434",
+      "outline": "#474749",
+      "on-surface": "#FFFFFF",
+      "on-surface-variant": "#BABABB",
+      "on-surface-muted": "#A3A3A4",
+      "primary": "#8473FF",
+      "on-primary": "#0D0628",
+      "primary-container": "#2E106A",
+      "on-primary-container": "#18A3FA",
+      "on-emerald-container": "#8FE59C",
+      "on-amber-container": "#FFE08A",
+      "on-terracotta-container": "#FFC2A8",
+      "on-sky-container": "#9CD6FF",
+    },
+  },
   "quiet-studio": {
     light: {
       "surface": "#F7F8FA",

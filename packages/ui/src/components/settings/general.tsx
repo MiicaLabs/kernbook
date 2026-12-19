@@ -72,7 +72,7 @@ function PresetCards() {
   const { t } = useI18n();
   const { prefs, onUpdate } = useSettings();
   return (
-    <div role="radiogroup" aria-label={t("settings.preset.title")} onKeyDown={onRadioGroupKeyDown} className="grid grid-cols-3 gap-2">
+    <div role="radiogroup" aria-label={t("settings.preset.title")} onKeyDown={onRadioGroupKeyDown} className="grid grid-cols-2 gap-2">
       {THEME_PRESETS.map((preset: ThemePreset) => {
         const light = PRESET_PALETTES[preset].light;
         const dark = PRESET_PALETTES[preset].dark;
@@ -222,7 +222,7 @@ export const generalSection: SettingsSection = {
   icon: SlidersHorizontal,
   items: [
     { id: "theme", title: "settings.theme.title", description: "settings.theme.desc", keywords: ["settings.theme.auto", "settings.theme.light", "settings.theme.dark"], control: <ThemeModeCards /> },
-    { id: "preset", title: "settings.preset.title", description: "settings.preset.desc", keywords: ["settings.preset.quiet-studio", "settings.preset.warm-paper", "settings.preset.high-contrast"], control: <PresetCards /> },
+    { id: "preset", title: "settings.preset.title", description: "settings.preset.desc", keywords: ["settings.preset.miica-obsidian", "settings.preset.quiet-studio", "settings.preset.warm-paper", "settings.preset.high-contrast"], control: <PresetCards /> },
     { id: "language", title: "settings.language.title", description: "settings.language.desc", layout: "row", rawKeywords: ["English", "Français", "locale"], control: <LocaleSwitcher /> },
     { id: "density", title: "settings.density.title", description: "settings.density.desc", layout: "row", keywords: ["settings.density.comfortable", "settings.density.compact"], control: <Density /> },
     { id: "canvas", title: "settings.canvas.title", description: "settings.canvas.desc", layout: "row", keywords: ["settings.canvas.readable", "settings.canvas.full"], control: <CanvasWidth /> },

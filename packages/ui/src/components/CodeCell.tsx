@@ -366,9 +366,9 @@ export function CodeCell({
       onClick={onFocus}
     >
       <article
-        className={`flex-1 min-w-0 rounded-[14px] bg-surface-card border overflow-hidden transition-shadow ${
+        className={`flex-1 min-w-0 rounded-cell bg-surface-card border overflow-hidden transition-[box-shadow,border-color] duration-150 ${
           focused
-            ? "active-cell-glow border-transparent"
+            ? "active-cell-glow border-[var(--qs-active-border)]"
             : "border-divider cell-elevation"
         }`}
         style={errorBlock ? { borderLeft: "3px solid var(--qs-error)" } : undefined}

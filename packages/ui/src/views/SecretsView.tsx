@@ -205,7 +205,7 @@ export function SecretsView({
       {kernelStale && (
         <Alert
           role="status"
-          className="flex items-center justify-between gap-3 rounded-[14px] border-divider bg-amber-container px-3 py-2"
+          className="flex items-center justify-between gap-3 rounded-card border-divider bg-amber-container px-3 py-2"
         >
           <AlertDescription className="text-[13px] text-on-amber-container">
             {t("secrets.stale")}
@@ -222,7 +222,7 @@ export function SecretsView({
         </Alert>
       )}
 
-      <div className="rounded-[14px] bg-surface-inset border border-divider p-3 flex items-start gap-3">
+      <div className="rounded-card bg-surface-inset border border-divider p-3 flex items-start gap-3">
         <span className="w-8 h-8 rounded-full bg-emerald-container text-on-emerald-container inline-flex items-center justify-center shrink-0">
           <Lock className="w-4 h-4" />
         </span>
@@ -252,7 +252,7 @@ export function SecretsView({
         ))}
       </div>
 
-      <section className="rounded-[14px] bg-surface-card border border-divider cell-elevation divide-y divide-divider overflow-hidden">
+      <section className="rounded-card bg-surface-card border border-divider cell-elevation divide-y divide-divider overflow-hidden">
         {visible.length === 0 && (
           <p className="px-4 py-3 text-[13px] text-on-surface-muted">{scopeFilter === "Workspace" ? t("secrets.noneWorkspace") : t("secrets.noneGlobal")}</p>
         )}

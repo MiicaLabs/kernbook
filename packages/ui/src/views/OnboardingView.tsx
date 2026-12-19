@@ -203,7 +203,7 @@ function ChoiceCard({
       onClick={onSelect}
       onKeyDown={onKeyDown}
       className={cn(
-        "flex cursor-pointer flex-col gap-3 rounded-[14px] border bg-surface-card p-4 outline-none transition-[border-color,box-shadow,transform] duration-120 ease-out focus-visible:ring-3 focus-visible:ring-ring/50",
+        "flex cursor-pointer flex-col gap-3 rounded-card border bg-surface-card p-4 outline-none transition-[border-color,box-shadow,transform] duration-120 ease-out focus-visible:ring-3 focus-visible:ring-ring/50",
         selected
           ? "-translate-y-px border-primary shadow-[var(--qs-active-ring)]"
           : "border-divider hover:border-outline",

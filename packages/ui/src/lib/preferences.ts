@@ -17,7 +17,7 @@ export function defaultUserPreferences(navigatorLanguage?: string | null): UserP
   return {
     locale: detectLocale(navigatorLanguage),
     themeMode: "auto",
-    themePreset: "quiet-studio",
+    themePreset: "miica-obsidian",
     uiDensity: "comfortable",
     canvasWidth: "readable",
     uiZoom: 100,
@@ -41,7 +41,7 @@ const oneOf = <T extends string | number>(allowed: readonly T[], value: unknown)
 const bool = (value: unknown) => (typeof value === "boolean" ? value : undefined);
 
 const THEME_MODES: readonly ThemeModeSetting[] = ["auto", "light", "dark"];
-const PRESETS: readonly ThemePreset[] = ["quiet-studio", "warm-paper", "high-contrast"];
+const PRESETS: readonly ThemePreset[] = ["miica-obsidian", "quiet-studio", "warm-paper", "high-contrast"];
 const LANGUAGES: readonly CodeLanguage[] = ["rust", "python", "sql", "ts", "js", "go"];
 const STRATEGIES: readonly GitPullStrategy[] = ["ff_only", "rebase"];
 

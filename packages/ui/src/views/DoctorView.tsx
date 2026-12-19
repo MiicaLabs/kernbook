@@ -39,7 +39,7 @@ function LinuxCheckCard({ check }: { check: DoctorCheck }) {
     <section
       aria-label={check.title}
       data-testid={`doctor-${check.id}`}
-      className="rounded-[14px] bg-surface-card border border-divider cell-elevation px-4 py-3 flex flex-col gap-1.5"
+      className="rounded-card bg-surface-card border border-divider cell-elevation px-4 py-3 flex flex-col gap-1.5"
     >
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[13px] font-semibold text-on-surface">{check.title}</h2>
@@ -127,7 +127,7 @@ export function DoctorView({
         <section
           key={language ?? "other"}
           aria-label={language ? LANGUAGE_NAMES[language] : t("doctor.otherChecks")}
-          className="rounded-[14px] bg-surface-card border border-divider cell-elevation divide-y divide-divider overflow-hidden"
+          className="rounded-card bg-surface-card border border-divider cell-elevation divide-y divide-divider overflow-hidden"
         >
           {language && (
             <div className="px-4 py-2.5 flex items-center justify-between gap-3 bg-surface-panel">

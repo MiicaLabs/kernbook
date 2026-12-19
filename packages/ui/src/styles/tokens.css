@@ -54,6 +54,9 @@
   --radius-lg: 14px;
   --radius-md: 10px;
   --radius-sm: 6px;
+  /* Preset-driven shapes: notebook cells, cards and panels, and buttons. */
+  --radius-cell: var(--qs-radius-cell);
+  --radius-card: var(--qs-radius-card);
 }
 
 :root {
@@ -93,6 +96,10 @@
   --qs-brand-leaf-2: #5FA8F5;
   --qs-brand-leaf-3: #1A73E8;
   --qs-focus-width: 2px;
+  --qs-radius-cell: 14px;
+  --qs-radius-card: 14px;
+  /* Border of the focused cell; presets that draw the active ring as a shadow leave it transparent. */
+  --qs-active-border: transparent;
   --qs-ui-zoom: 1;
   --qs-code-font: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
   --qs-code-font-size: 14px;
@@ -199,6 +206,7 @@ body {
   background: var(--qs-surface);
   color: var(--qs-on-surface);
   font-family: var(--font-sans);
+  font-feature-settings: "calt", "kern", "liga";
 }
 
 /* WebKitGTK ignores some WKWebView defaults: set scrollbars and focus rings explicitly. */
@@ -361,4 +369,123 @@ html.dark[data-contrast="high"]:not([data-theme-preset="high-contrast"]) {
   --qs-on-surface-variant: #D3D7DF;
   --qs-on-surface-muted: #C3C8D2;
   --qs-focus-width: 3px;
+}
+
+/*
+ * Miica Obsidian, the default preset: a true black canvas, #19191c chrome, violet accents and 1px borders.
+ * Depth comes from surface contrast only: no drop shadow anywhere (Tailwind's shadow utilities are muted below,
+ * focus rings stay), and no backdrop blur, which WebKitGTK renders slowly.
+ */
+html[data-theme-preset="miica-obsidian"] {
+  --qs-radius-cell: 16px;
+  --qs-radius-card: 24px;
+  --qs-card-shadow: none;
+  --qs-active-ring: none;
+}
+
+html[data-theme-preset="miica-obsidian"] * {
+  --tw-shadow: 0 0 #0000 !important;
+}
+
+/*
+ * Shapes set from here so the shadcn primitives stay untouched. A button keeping its default radius
+ * (rounded-lg, or the size variants' rounded-[min(...)]) becomes a pill; one given its own radius keeps it.
+ */
+@layer utilities {
+  html[data-theme-preset="miica-obsidian"] [data-slot="button"]:is(.rounded-lg, [class*="rounded-[min("]) {
+    border-radius: 9999px;
+  }
+  /* Badges are the one square-cornered element. */
+  [data-slot="badge"].rounded-4xl {
+    border-radius: 4px;
+  }
+}
+
+html:not(.dark)[data-theme-preset="miica-obsidian"] {
+  --qs-surface: #F7F7F8;
+  --qs-surface-panel: #FFFFFF;
+  --qs-surface-card: #FFFFFF;
+  --qs-surface-inset: #F0F0F2;
+  --qs-surface-hover: #E9E9EC;
+  --qs-divider: #DCDCE0;
+  --qs-outline: #BDBDC3;
+  --qs-on-surface: #19191C;
+  --qs-on-surface-variant: #474749;
+  --qs-on-surface-muted: #5E5E62;
+  --qs-primary: #5A1FD0;
+  --qs-on-primary: #FFFFFF;
+  --qs-primary-container: #EEE9FF;
+  --qs-on-primary-container: #3D129A;
+  --qs-active-border: #7B61FF;
+  --qs-brand-leaf-1: #F31199;
+  --qs-brand-leaf-2: #18A3FA;
+  --qs-brand-leaf-3: #5A1FD0;
+}
+
+html.dark[data-theme-preset="miica-obsidian"] {
+  --qs-surface: #000000;
+  --qs-surface-panel: #19191C;
+  --qs-surface-card: #0E0E10;
+  --qs-surface-inset: #141416;
+  --qs-surface-hover: #232327;
+  --qs-divider: #343434;
+  --qs-outline: #474749;
+  --qs-on-surface: #FFFFFF;
+  --qs-on-surface-variant: #BABABB;
+  --qs-on-surface-muted: #A3A3A4;
+  --qs-primary: #8473FF;
+  --qs-on-primary: #0D0628;
+  --qs-primary-container: #2E106A;
+  --qs-on-primary-container: #18A3FA;
+  --qs-emerald: #4DBB5F;
+  --qs-emerald-container: #0B2410;
+  --qs-on-emerald-container: #8FE59C;
+  --qs-amber: #F3C033;
+  --qs-amber-container: #2A2108;
+  --qs-on-amber-container: #FFE08A;
+  --qs-terracotta: #FF8A5C;
+  --qs-terracotta-container: #2E1408;
+  --qs-on-terracotta-container: #FFC2A8;
+  --qs-sky: #18A3FA;
+  --qs-sky-container: #06243A;
+  --qs-on-sky-container: #9CD6FF;
+  --qs-error: #F45C4A;
+  --qs-error-container: #3A0D08;
+  --qs-on-error-container: #FFB4AA;
+  --qs-scrim: rgba(0, 0, 0, 0.7);
+  --qs-active-border: #7B61FF;
+  --qs-brand-leaf-1: #F31199;
+  --qs-brand-leaf-2: #18A3FA;
+  --qs-brand-leaf-3: #7B61FF;
+}
+
+/* Welcome: the blue halo opens up behind the header, then the content comes in in order. */
+.welcome-glow {
+  background: radial-gradient(87.36% 97.44% at 54.14% 23.32%, rgba(0, 71, 253, 0.8) 0px, rgba(0, 71, 253, 0.8) 15%, rgba(0, 0, 0, 0) 75%);
+  opacity: 0.35;
+  animation: welcomeGlow 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+html:not(.dark) .welcome-glow { opacity: 0.12; }
+@keyframes welcomeGlow {
+  from { opacity: 0; transform: scale(0.6); }
+}
+.welcome-reveal {
+  animation: noticeReveal 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--reveal-step, 0) * 70ms);
+}
+
+/* Cell chrome: toolbars and folding panels ease in without moving the layout. */
+.cell-toolbar {
+  transition: opacity 140ms ease-out, transform 140ms ease-out;
+}
+@keyframes panelUnfold {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+.panel-unfold { animation: panelUnfold 160ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-glow,
+  .welcome-reveal,
+  .panel-unfold { animation: none !important; }
+  .cell-toolbar { transition: none; }
 }

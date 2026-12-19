@@ -15,7 +15,7 @@ function block(selector: string): Vars {
   return Object.fromEntries([...body.matchAll(/(--qs-[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 }
 
-const PRESETS = ["quiet-studio", "warm-paper", "high-contrast"] as const;
+const PRESETS = ["miica-obsidian", "quiet-studio", "warm-paper", "high-contrast"] as const;
 
 function tokens(preset: (typeof PRESETS)[number], dark: boolean, highContrast = false): Vars {
   return {

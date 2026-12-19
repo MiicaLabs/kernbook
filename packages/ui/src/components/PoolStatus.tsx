@@ -23,7 +23,7 @@ export function PoolStatus({ pool, timing }: { pool: PoolStateDto; timing: Kerne
   const slot = pool.rust;
   const badge = BADGE[slot.state];
   return (
-    <article className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-3">
+    <article className="rounded-card bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-3">
       <div className="flex items-center gap-2 flex-wrap">
         <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">{t("pool.title")}</h2>
         <Badge

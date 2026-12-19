@@ -389,7 +389,7 @@ export interface UpdateCheckResult {
 }
 
 export type Locale = "en" | "fr";
-export type ThemePreset = "quiet-studio" | "warm-paper" | "high-contrast";
+export type ThemePreset = "miica-obsidian" | "quiet-studio" | "warm-paper" | "high-contrast";
 export type ThemeModeSetting = "auto" | "light" | "dark";
 export type CodeLanguage = "rust" | "python" | "sql" | "ts" | "js" | "go";
 

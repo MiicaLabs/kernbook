@@ -1,6 +1,8 @@
 import { ChevronRight, FilePlus2, FileText, FolderOpen, FileUp, TriangleAlert, X } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { BrandMonogram } from "../components/BrandMonogram";
+import { LanguageGlyph } from "../components/LanguageGlyph";
+import type { CellLanguage } from "../components/CodeCell";
 import { useI18n, type Translate } from "../i18n";
 import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
@@ -22,6 +24,18 @@ function ago(unixSeconds: number, locale: string, t: Translate): string {
   }
   return t("time.justNow");
 }
+
+/** The five local engines, TypeScript and JavaScript sharing Deno. */
+const RUNTIMES: { language: CellLanguage; label: string }[] = [
+  { language: "rust", label: "Rust" },
+  { language: "python", label: "Python" },
+  { language: "sql", label: "SQL · DuckDB" },
+  { language: "ts", label: "TS / JS · Deno" },
+  { language: "go", label: "Go" },
+];
+
+/** Staggers the entrance of one block of the page. */
+const reveal = (step: number) => ({ className: "welcome-reveal", style: { "--reveal-step": step } as CSSProperties });
 
 /** Home: shown when no notebook is open. */
 export function WelcomeView({
@@ -53,17 +67,31 @@ export function WelcomeView({
 }) {
   const { t, locale } = useI18n();
   return (
-    <div className="h-full overflow-y-auto px-6">
+    <div className="relative isolate h-full overflow-y-auto px-6">
+      <div aria-hidden className="welcome-glow pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px]" />
       <div className="mx-auto flex min-h-full w-full max-w-[920px] flex-col justify-center gap-8 py-10">
         <header className="flex flex-col gap-2">
-          <BrandMonogram size={32} />
-          <h1 className="mt-2 text-[26px] leading-8 font-semibold tracking-[-0.4px] text-on-surface">
+          <span {...reveal(0)}>
+            <BrandMonogram size={32} />
+          </span>
+          <h1 {...reveal(1)} className="welcome-reveal mt-2 text-[35px] leading-[1.15] font-semibold tracking-[-0.035em] text-on-surface">
             {t("welcome.title")}
           </h1>
-          <p className="text-[14px] text-on-surface-variant">{t("welcome.subtitle")}</p>
+          <p {...reveal(2)} className="welcome-reveal text-[16px] text-on-surface-variant">{t("welcome.subtitle")}</p>
+          <ul {...reveal(3)} aria-label={t("welcome.runtimes")} className="welcome-reveal mt-2 flex flex-wrap gap-2">
+            {RUNTIMES.map((runtime) => (
+              <li
+                key={runtime.language}
+                className="flex items-center gap-2 rounded-full border border-divider bg-surface-panel py-1 pr-3 pl-1 text-[13px] text-on-surface-variant"
+              >
+                <LanguageGlyph language={runtime.language} size={20} className="rounded-full" />
+                {runtime.label}
+              </li>
+            ))}
+          </ul>
         </header>
 
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-10">
+        <div {...reveal(4)} className="welcome-reveal grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-10">
           <section aria-label={t("welcome.recent")} className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center justify-between px-1">
               <h2 className="text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
@@ -74,7 +102,7 @@ export function WelcomeView({
               </Button>
             </div>
             {workspaces.length > 0 ? (
-              <ul className="flex flex-col rounded-[14px] border border-divider bg-surface-card p-1.5">
+              <ul className="flex flex-col rounded-card border border-divider bg-surface-card p-1.5">
                 {workspaces.map((w) => (
                   <li key={w.path} className="group relative">
                     <Button
@@ -110,7 +138,7 @@ export function WelcomeView({
                 ))}
               </ul>
             ) : (
-              <p className="rounded-[14px] border border-dashed border-divider px-4 py-6 text-center text-xs text-on-surface-muted">
+              <p className="rounded-card border border-dashed border-divider px-4 py-6 text-center text-xs text-on-surface-muted">
                 {t("welcome.emptyRecent")}
               </p>
             )}
@@ -121,7 +149,7 @@ export function WelcomeView({
               <h2 className="flex min-h-7 items-center px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
                 {t("welcome.quickActions")}
               </h2>
-              <div className="flex flex-col rounded-[14px] border border-divider bg-surface-card p-1.5">
+              <div className="flex flex-col rounded-card border border-divider bg-surface-card p-1.5">
                 <ActionRow icon={<FilePlus2 />} label={t("welcome.newNotebook")} onClick={onNewNotebook}>
                   <Kbd>{shortcuts.newNotebook}</Kbd>
                 </ActionRow>
@@ -137,7 +165,7 @@ export function WelcomeView({
             {needsAttention && (
               <div
                 role="status"
-                className="notice-reveal flex flex-col gap-3 rounded-[14px] border border-amber/35 bg-amber-container p-4"
+                className="notice-reveal flex flex-col gap-3 rounded-card border border-amber/35 bg-amber-container p-4"
               >
                 <p className="flex items-center gap-2 text-[13px] font-semibold text-on-amber-container">
                   <TriangleAlert className="size-4 shrink-0" />

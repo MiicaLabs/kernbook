@@ -23,7 +23,7 @@ function GuidedRuntime({ check }: { check: DoctorCheck }) {
   return (
     <article
       data-testid={`runtime-${check.id}`}
-      className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-1.5"
+      className="rounded-card bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-1.5"
     >
       <div className="flex items-center gap-2 flex-wrap">
         <span
@@ -132,7 +132,7 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
       )}
 
       {kernels?.length === 0 && (
-        <section className="rounded-[14px] bg-surface-inset border border-divider p-4 text-[13px] text-on-surface-variant">
+        <section className="rounded-card bg-surface-inset border border-divider p-4 text-[13px] text-on-surface-variant">
           {t("runtimes.noneBefore")}{" "}
           <code className="font-mono text-[11px] text-on-surface">evcxr_jupyter --install</code>,
           {t("runtimes.noneAfter")}
@@ -141,7 +141,7 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
 
       {pool && <PoolStatus pool={pool} timing={timing} />}
 
-      <article className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex items-start justify-between gap-3">
+      <article className="rounded-card bg-surface-card border border-divider cell-elevation p-4 flex items-start justify-between gap-3">
         <div className="flex flex-col gap-1.5 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-sky-container text-on-sky-container">
@@ -186,7 +186,7 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
         return (
           <article
             key={kernel.name}
-            className="rounded-[14px] bg-surface-card border border-divider cell-elevation p-4 flex items-start justify-between gap-3"
+            className="rounded-card bg-surface-card border border-divider cell-elevation p-4 flex items-start justify-between gap-3"
           >
             <div className="flex flex-col gap-1.5 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
