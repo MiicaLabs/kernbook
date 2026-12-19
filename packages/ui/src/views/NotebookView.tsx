@@ -33,34 +33,31 @@ const toLanguage = (l: string): CellLanguage => (l.startsWith("python") ? "pytho
 const INSERT_BUTTON =
   "h-6 rounded-full border-divider bg-surface-panel px-2.5 text-[11px] text-on-surface-variant hover:border-outline hover:bg-surface-panel hover:text-primary";
 
-const INSERT_LABELS: Record<NewCellKind, TranslationKey> = {
-  rust: "insert.code",
-  python: "insert.code",
-  markdown: "insert.notes",
-  sql: "insert.sql",
-  ts: "insert.ts",
-  js: "insert.js",
-  go: "insert.go",
-};
-
-/** The "+ Code" button adds a cell in the default language of the preferences, then Notes and the fixed languages. */
-const insertKinds = (codeLanguage: CellLanguage): NewCellKind[] => [
-  codeLanguage,
-  "markdown",
-  ...(["sql", "ts", "js", "go"] as const).filter((kind) => kind !== codeLanguage),
+/**
+ * "+ Code" adds a cell in the default language of the preferences, "+ Notes" a note. Only those two:
+ * the language pill on the cell switches it to SQL, TypeScript, Go and the others.
+ */
+export const insertKinds = (codeLanguage: CellLanguage): { kind: NewCellKind; label: TranslationKey }[] => [
+  { kind: codeLanguage, label: "insert.code" },
+  { kind: "markdown", label: "insert.notes" },
 ];
 
-function InsertRow({ onInsert }: { onInsert: (kind: NewCellKind) => void }) {
+/** The "+ Code" / "+ Notes" row under a cell: it shows while the cell above is hovered or focused, or always when `always`. */
+function InsertRow({ onInsert, always = false }: { onInsert: (kind: NewCellKind) => void; always?: boolean }) {
   const { t } = useI18n();
   const { defaultCellLanguage } = usePreferences();
   return (
     <div role="group" className="group flex items-center gap-3 py-0.5 select-none" aria-label={t("insert.ariaLabel")}>
       <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity" />
-      {/* The pills stay fully opaque: faded labels would fall under the 4.5:1 text contrast. */}
-      <div className="inline-flex flex-wrap justify-center items-center gap-1.5">
-        {insertKinds(defaultCellLanguage).map((kind) => (
-          <Button key={kind} variant="outline" onClick={() => onInsert(kind)} className={INSERT_BUTTON}>
-            {t(INSERT_LABELS[kind])}
+      {/* Shown on hover and keyboard focus only; once visible the pills are fully opaque for 4.5:1 contrast. */}
+      <div
+        className={`inline-flex flex-wrap justify-center items-center gap-1.5 transition-opacity duration-150 ${
+          always ? "" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-hover/slot:opacity-100 group-focus-within/slot:opacity-100"
+        }`}
+      >
+        {insertKinds(defaultCellLanguage).map(({ kind, label }) => (
+          <Button key={label} variant="outline" onClick={() => onInsert(kind)} className={INSERT_BUTTON}>
+            {t(label)}
           </Button>
         ))}
       </div>
@@ -193,7 +190,7 @@ export function NotebookView({
       className="mx-auto flex flex-col gap-[var(--qs-density-gap)]"
       style={{ maxWidth: fullWidth ? "100%" : 860 }}
     >
-      <InsertRow onInsert={(kind) => insert(-1, kind)} />
+      <InsertRow onInsert={(kind) => insert(-1, kind)} always={doc.cells.length === 0} />
 
       <SortableCellList ids={doc.cells.map((c) => c.id)} onReorder={onReorder}>
       {(id, { handle }) => {
@@ -201,7 +198,7 @@ export function NotebookView({
         const cell = doc.cells[idx];
         if (!cell) return null;
         return (
-        <div className="flex flex-col gap-3">
+        <div className="group/slot flex flex-col gap-3">
           {cell.kind === "markdown" ? (
             <MarkdownCell
               dragHandle={handle}

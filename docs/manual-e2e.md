@@ -103,12 +103,12 @@ Setup: a notebook with one Rust cell.
 | CELL-10 Stop button | Start a long cell, click `Stop` on it. | The run stops. |
 | CELL-10b Stop kernel | Start a long Rust cell, then `Stop` the kernel from Runtimes. | The cell ends without the "Subprocess terminated with signal 9… Homebrew" message. |
 | CELL-11 Delete cell | `Delete cell` on a cell. | It disappears and the notebook is "Unsaved". |
-| CELL-12 Insert cells | Use `+ Code`, `+ Notes`, `+ SQL` in the insert bar. | A cell of that kind is added at that position. |
+| CELL-12 Insert cells | Hover a cell and use `+ Code` and `+ Notes` in the insert bar under it; switch a code cell to SQL with its language pill. | A cell of that kind is added at that position. The bar shows only while the cell above is hovered or focused, and always in an empty notebook. |
 | CELL-13 Language menu | Change a cell between Rust, Python and SQL. | The editor's highlighting and placeholder follow the language. |
 | CELL-14 No kernel | Rename the `rust` kernelspec folder away and run a Rust cell. | The cell reads "Rust is not set up on this machine yet." with a `Configure Rust` button that starts the setup and opens Doctor on its live log, no crash. Restore the folder afterwards. |
 | CELL-14b Other kernel kept | With a Rust kernel running and a variable defined, run a Python cell on a machine with no `python3` kernelspec. | The cell reads "Python is not set up on this machine yet." with `Configure Python` (starts the Python setup and opens Doctor). The Rust kernel is still running and its variable is still there. |
 | CELL-15 Quit stops kernels | Run a cell, quit the app, then `pgrep -fl evcxr`. | No kernel process is left behind. |
-| CELL-16 Insert focus | Click `+ Code`, then `+ SQL`, and type without clicking. | The new cell's editor has the caret and receives the text; no extra cell appears. |
+| CELL-16 Insert focus | Click `+ Code`, then `+ Code` again under the new cell, and type without clicking. | The new cell's editor has the caret and receives the text; no extra cell appears. |
 | CELL-17 Outline numbers | Open a notebook with a note between two code cells; open the Inspector Outline. | Code entries read `Cell 1`, `Cell 2`, matching the editors' `[1]`, `[2]`; notes only contribute their headings. |
 
 ## SQL — Embedded DuckDB
@@ -381,11 +381,11 @@ Setup: a trusted workspace with a notebook saved in it. Prerequisites for the ha
 
 | Id | Steps | Expected |
 |----|-------|----------|
-| POLY-1 TypeScript cell | Add a cell with `+ TypeScript`, run `const x: number = 21 * 2; x`. | The Deno kernel starts on first use and the cell shows `42`. The cell's language pill reads TypeScript. |
-| POLY-2 State and JavaScript | In a second TypeScript cell run `x + 1`, then add a `+ JavaScript` cell and run `x`. | `43`, then `42`: TypeScript and JavaScript cells share one Deno kernel. |
+| POLY-1 TypeScript cell | Add a cell with `+ Code`, set its language pill to TypeScript, run `const x: number = 21 * 2; x`. | The Deno kernel starts on first use and the cell shows `42`. The cell's language pill reads TypeScript. |
+| POLY-2 State and JavaScript | In a second TypeScript cell run `x + 1`, then add a cell set to JavaScript and run `x`. | `43`, then `42`: TypeScript and JavaScript cells share one Deno kernel. |
 | POLY-3 Rich output | Run `Deno.jupyter.display({"text/html": "<b>hi</b>"}, {raw: true})`. | A bold `hi` renders in the output, and a script in the HTML never runs. |
 | POLY-4 Interrupt Deno | Run `while (true) {}`, then press `⌘.`. | The cell ends within a few seconds as `Interrupted`, the kernel stays in Runtimes as Running and `x` still returns `42`. |
-| POLY-5 Go cell | Add a `+ Go` cell, run `var n = 21 * 2`. Then run a second cell with `import "fmt"` on the first line, `%%` on the second and `fmt.Println(n)` on the third. | `42` is printed. A statement written without the `%%` line is a gonb compile error, which is how gonb works: only declarations and imports run without `%%`. |
+| POLY-5 Go cell | Add a cell set to Go, run `var n = 21 * 2`. Then run a second cell with `import "fmt"` on the first line, `%%` on the second and `fmt.Println(n)` on the third. | `42` is printed. A statement written without the `%%` line is a gonb compile error, which is how gonb works: only declarations and imports run without `%%`. |
 | POLY-6 Go state | Run `%%`, newline, `fmt.Println(n + 1)`. | `43`. |
 | POLY-7 Interrupt Go | Run `%%`, newline, `for {}`, then press `⌘.`. Run `%%`, newline, `fmt.Println(n)`. | The loop ends as `Interrupted` and the kernel survives; the last cell prints `42`. |
 | POLY-8 Quit leaves nothing | With a Deno cell and a Go cell run, quit the app and run `pgrep -fl "deno jupyter"`, `pgrep -fl gonb` and `pgrep -fl gopls`. | No process of kernbook remains. A `gopls` that your editor started is not kernbook's: compare with the list from before the launch. |
