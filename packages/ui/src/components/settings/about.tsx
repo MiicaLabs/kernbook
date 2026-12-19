@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, Info, RefreshCw } from "lucide-react";
+import { Check, Copy, ExternalLink, Info, PlayCircle, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTransport } from "../../context/transport-context";
@@ -132,6 +132,18 @@ function System() {
   );
 }
 
+function ReplayTour() {
+  const { t } = useI18n();
+  const { onReplayOnboarding } = useSettings();
+  if (!onReplayOnboarding) return null;
+  return (
+    <Button variant="outline" data-testid="replay-onboarding" onClick={onReplayOnboarding} className={PILL_BUTTON}>
+      <PlayCircle aria-hidden className="size-3.5 text-on-surface-muted" />
+      {t("settings.replay.button")}
+    </Button>
+  );
+}
+
 function Links() {
   const { t } = useI18n();
   const transport = useTransport();
@@ -162,6 +174,7 @@ export const aboutSection: SettingsSection = {
     { id: "update-toggle", title: "settings.updates.title", description: "settings.updates.desc", layout: "row", control: <UpdateToggle /> },
     { id: "check-now", title: "settings.updates.check", keywords: ["settings.updates.hintMac", "settings.updates.hintLinux"], rawKeywords: ["brew", ".deb", "AppImage"], control: <CheckNow /> },
     { id: "system", title: "settings.system.title", description: "settings.system.desc", rawKeywords: ["diagnostic", "OS"], keywords: ["settings.system.copy"], control: <System /> },
+    { id: "replay", title: "settings.replay.title", description: "settings.replay.desc", keywords: ["settings.replay.button"], layout: "row", control: <ReplayTour /> },
     { id: "links", title: "settings.links.title", keywords: ["settings.links.github", "settings.links.releaseNotes", "settings.links.license"], control: <Links /> },
   ],
 };

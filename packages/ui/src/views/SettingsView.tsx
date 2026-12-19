@@ -47,6 +47,8 @@ export interface SettingsViewProps {
   workspacePath?: string | null;
   /** Opens the Secrets view; the shortcut to it shows only when given. */
   onOpenSecrets?: () => void;
+  /** Shows the first-launch onboarding again, from About. */
+  onReplayOnboarding?: () => void;
   /** The section shown when the view opens. */
   initialSection?: SectionId;
 }
@@ -74,6 +76,7 @@ export function SettingsView({
   onChooseFolder,
   workspacePath = null,
   onOpenSecrets,
+  onReplayOnboarding,
   initialSection = "general",
 }: SettingsViewProps) {
   const { t } = useI18n();
@@ -82,8 +85,8 @@ export function SettingsView({
   const searchRef = useRef<HTMLInputElement>(null);
 
   const context = useMemo<SettingsContextValue>(
-    () => ({ prefs, onUpdate, trusted, onToggleTrust, defaultFolder, onChooseFolder, workspacePath, onOpenSecrets }),
-    [prefs, onUpdate, trusted, onToggleTrust, defaultFolder, onChooseFolder, workspacePath, onOpenSecrets],
+    () => ({ prefs, onUpdate, trusted, onToggleTrust, defaultFolder, onChooseFolder, workspacePath, onOpenSecrets, onReplayOnboarding }),
+    [prefs, onUpdate, trusted, onToggleTrust, defaultFolder, onChooseFolder, workspacePath, onOpenSecrets, onReplayOnboarding],
   );
 
   const needle = fold(query.trim());

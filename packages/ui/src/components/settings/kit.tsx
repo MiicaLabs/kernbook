@@ -41,6 +41,8 @@ export interface SettingsContextValue {
   /** Absolute path of the open workspace folder, or null for a standalone notebook. */
   workspacePath: string | null;
   onOpenSecrets?: () => void;
+  /** Shows the first-launch onboarding again; the replay button shows only when given. */
+  onReplayOnboarding?: () => void;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);

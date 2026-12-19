@@ -1277,6 +1277,7 @@ function KernbookShell({
               onUpdate={updateUserPrefs}
               workspacePath={status?.workspace_dir || null}
               onOpenSecrets={() => setRoute("secrets")}
+              onReplayOnboarding={() => setRoute("onboarding")}
               trusted={trusted}
               onToggleTrust={(next) => void handleToggleTrust(next)}
               defaultFolder={defaultFolder}
