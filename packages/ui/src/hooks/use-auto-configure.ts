@@ -12,6 +12,9 @@ export const SETUP_STEPS: Record<string, { label: TranslationKey; language: Lang
   "evcxr-register": { label: "setup.steps.evcxr-register", language: "rust" },
   "python-env": { label: "setup.steps.python-env", language: "python" },
   "python-register": { label: "setup.steps.python-register", language: "python" },
+  "deno-install": { label: "setup.steps.deno-install", language: "typescript" },
+  "go-install": { label: "setup.steps.go-install", language: "go" },
+  "gonb-install": { label: "setup.steps.gonb-install", language: "go" },
 };
 
 /** What one Doctor item needs: the steps that repair it. Each step belongs to exactly one item. */

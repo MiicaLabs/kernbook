@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 
 use tokio::process::Command;
 
-/// Install locations a Finder-launched app does not have on `PATH`, relative to `$HOME`.
-const HOME_DIRS: [&str; 2] = [".cargo/bin", "go/bin"];
+/// Install locations a Finder-launched app does not have on `PATH`, relative to `$HOME`: rustup, `go install`,
+/// Deno's installer, and the Go that Auto-Configure installs (`setup::go_sdk_dir`).
+pub(crate) const HOME_DIRS: [&str; 4] = [".cargo/bin", "go/bin", ".deno/bin", "sdk/go1.27.5/bin"];
 /// Absolute install locations (Homebrew on Apple silicon and Intel).
 const SYSTEM_DIRS: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/local/go/bin"];
 

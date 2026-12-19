@@ -119,6 +119,10 @@ fn check_from(version_output: Option<String>) -> DoctorCheck {
             );
         }
     }
+    // The pinned installer replaces a missing or outdated Deno; its builds are macOS only.
+    if check.severity != CheckSeverity::Ok && cfg!(target_os = "macos") {
+        check.fix_steps = vec!["deno-install".into()];
+    }
     check
 }
 
@@ -155,7 +159,15 @@ mod tests {
         let missing = check_from(None);
         assert_eq!(missing.badge, "Missing");
         assert_eq!(missing.severity, CheckSeverity::Warning);
-        assert!(missing.remediation_cmd.is_some() && missing.fix_steps.is_empty());
+        assert!(missing.remediation_cmd.is_some());
+        // Auto-Configure installs the pinned Deno on macOS, for a missing or an outdated one alike.
+        let expected: Vec<String> = if cfg!(target_os = "macos") {
+            vec!["deno-install".into()]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(missing.fix_steps, expected);
+        assert_eq!(old.fix_steps, expected);
     }
 
     #[test]

@@ -20,15 +20,18 @@ use crate::toolpath::{command, find_tool, is_executable, succeeds};
 use crate::{Error, Result};
 
 /// Every runnable step with the language it sets up, in the order they must run: a step may rely on the
-/// ones before it (`rust-src` needs the toolchain `rustup-install` sets up). `uv` and `evcxr_jupyter` ship
-/// inside the app, so no step downloads or builds them.
-const STEPS: [(&str, &str); 6] = [
+/// ones before it (`rust-src` needs the toolchain `rustup-install` sets up, `gonb-install` needs Go).
+/// `uv` and `evcxr_jupyter` ship inside the app, so no step downloads or builds them.
+const STEPS: [(&str, &str); 9] = [
     ("xcode-clt", "rust"),
     ("rustup-install", "rust"),
     ("rust-src", "rust"),
     ("evcxr-register", "rust"),
     ("python-env", "python"),
     ("python-register", "python"),
+    ("deno-install", "typescript"),
+    ("go-install", "go"),
+    ("gonb-install", "go"),
 ];
 
 /// Official `rustup-init`, pinned: `https://static.rust-lang.org/rustup/archive/<version>/<triple>/rustup-init.sha256`.
@@ -42,6 +45,39 @@ const RUSTUP_INIT_SHA256: [(&str, &str); 2] = [
         "x86_64",
         "bc107f1fb0228de7fa32413c89c1b305cea9cd256e94b01150cd054128145429",
     ),
+];
+
+/// Official Deno release, pinned: `https://github.com/denoland/deno/releases/download/v<version>/deno-<triple>.zip.sha256sum`.
+const DENO_VERSION: &str = "2.9.9";
+const DENO_SHA256: [(&str, &str); 2] = [
+    (
+        "aarch64",
+        "09a92f9c78ae8f6215631156dd5585f038aa81f9e20d185d6f8a7dcfe925e17f",
+    ),
+    (
+        "x86_64",
+        "a9b39ef1fb1839eb3a5c37573f3967ce43be4ea0cc0592cacec7a924b2f9e6cb",
+    ),
+];
+
+/// Official Go release, pinned: the `sha256` of each archive in `https://go.dev/dl/?mode=json`.
+/// It goes to `~/sdk/go<version>`, which the tool path knows.
+pub(crate) const GO_VERSION: &str = "1.27.5";
+const GO_SHA256: [(&str, &str); 2] = [
+    (
+        "aarch64",
+        "fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0",
+    ),
+    (
+        "x86_64",
+        "830cfc7aa9cac957f03908131bee2a0e0e5d5b22f1596e2b5dcdd8740e1ee597",
+    ),
+];
+/// The programs `gonb` needs, installed with `go install`, which checks each module against Go's checksum database.
+const GO_KERNEL_MODULES: [&str; 3] = [
+    "github.com/janpfeifer/gonb@latest",
+    "golang.org/x/tools/cmd/goimports@latest",
+    "golang.org/x/tools/gopls@latest",
 ];
 
 /// The Python the app's own environment is built on.
@@ -179,6 +215,9 @@ async fn run_step(id: &str, ctx: &mut Ctx<'_>) -> Outcome {
         "evcxr-register" => evcxr_register(ctx),
         "python-env" => python_env(ctx).await,
         "python-register" => python_register(ctx),
+        "deno-install" => deno_install(ctx).await,
+        "go-install" => go_install(ctx).await,
+        "gonb-install" => gonb_install(ctx).await,
         other => ctx.fail(format!("unknown setup step: {other}")),
     }
 }
@@ -375,6 +414,83 @@ fn python_kernelspec(python: &Path) -> Value {
     })
 }
 
+// --- Deno and Go ------------------------------------------------------------------------------
+
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
+}
+
+/// Downloads the pinned Deno release and unpacks `deno` into `~/.deno/bin`, where Deno's own installer puts it.
+async fn deno_install(ctx: &mut Ctx<'_>) -> Outcome {
+    let (Some(sha256), Some(home)) = (for_this_arch(&DENO_SHA256), home()) else {
+        return ctx.fail("This Mac is not supported by the Deno installer.");
+    };
+    let archive = ctx.app.join("tmp/deno.zip");
+    let outcome = match download(ctx, &deno_url(std::env::consts::ARCH), sha256, &archive).await {
+        Outcome::Succeeded => unpack(ctx, &archive, &home.join(".deno/bin"), false).await,
+        other => other,
+    };
+    std::fs::remove_file(&archive).unwrap_or_default();
+    outcome
+}
+
+fn deno_url(arch: &str) -> String {
+    format!(
+        "https://github.com/denoland/deno/releases/download/v{DENO_VERSION}/deno-{arch}-apple-darwin.zip"
+    )
+}
+
+/// Downloads the pinned Go release and unpacks it into `~/sdk/go<version>`, for the current user only.
+async fn go_install(ctx: &mut Ctx<'_>) -> Outcome {
+    let (Some(sha256), Some(home)) = (for_this_arch(&GO_SHA256), home()) else {
+        return ctx.fail("This Mac is not supported by the Go installer.");
+    };
+    let archive = ctx.app.join("tmp/go.tar.gz");
+    let outcome = match download(ctx, &go_url(std::env::consts::ARCH), sha256, &archive).await {
+        // The archive holds a single `go/` folder: its content goes straight into the versioned folder.
+        Outcome::Succeeded => unpack(ctx, &archive, &home.join(go_sdk_dir()), true).await,
+        other => other,
+    };
+    std::fs::remove_file(&archive).unwrap_or_default();
+    outcome
+}
+
+/// `~/sdk/go<version>`, relative to `$HOME`.
+pub(crate) fn go_sdk_dir() -> String {
+    format!("sdk/go{GO_VERSION}")
+}
+
+fn go_url(arch: &str) -> String {
+    let goarch = if arch == "aarch64" { "arm64" } else { "amd64" };
+    format!("https://go.dev/dl/go{GO_VERSION}.darwin-{goarch}.tar.gz")
+}
+
+/// Installs `gonb`, `goimports` and `gopls` into `~/go/bin` with the Go on the tool path.
+async fn gonb_install(ctx: &mut Ctx<'_>) -> Outcome {
+    for module in GO_KERNEL_MODULES {
+        ctx.say(format!("go install {module}"));
+        match run_tool(ctx, "go", &["install", module]).await {
+            Outcome::Succeeded => {}
+            other => return other,
+        }
+    }
+    Outcome::Succeeded
+}
+
+/// Unpacks `archive` (zip or tar.gz) into `dir` with the system `tar`, which reads both on macOS.
+async fn unpack(ctx: &mut Ctx<'_>, archive: &Path, dir: &Path, strip_top: bool) -> Outcome {
+    if let Err(e) = std::fs::create_dir_all(dir) {
+        return ctx.fail(e.to_string());
+    }
+    ctx.say(format!("Unpacking into {}", dir.display()));
+    let mut tar = command("/usr/bin/tar");
+    tar.arg("-xf").arg(archive).arg("-C").arg(dir);
+    if strip_top {
+        tar.args(["--strip-components", "1"]);
+    }
+    run_command(tar, ctx).await
+}
+
 // --- Shared ----------------------------------------------------------------------------------
 
 /// Writes `<app>/kernels/<name>/kernel.json` atomically.
@@ -566,6 +682,9 @@ mod tests {
             "rust-src",
             "xcode-clt",
             "python-env",
+            "gonb-install",
+            "deno-install",
+            "go-install",
         ]));
         assert_eq!(
             planned.ok(),
@@ -576,6 +695,9 @@ mod tests {
                 "evcxr-register",
                 "python-env",
                 "python-register",
+                "deno-install",
+                "go-install",
+                "gonb-install",
             ])
         );
         assert!(plan(&ask(&["rust-src", "rm -rf /"])).is_err());
@@ -590,6 +712,33 @@ mod tests {
         assert_eq!(ids.len(), STEPS.len());
         assert!(STEPS.iter().any(|(_, language)| *language == "python"));
         assert!(STEPS.iter().any(|(_, language)| *language == "rust"));
+        assert!(STEPS.iter().any(|(_, language)| *language == "typescript"));
+        assert!(STEPS.iter().any(|(_, language)| *language == "go"));
+    }
+
+    #[test]
+    fn deno_and_go_come_from_their_official_pinned_releases() {
+        for table in [&DENO_SHA256, &GO_SHA256] {
+            let archs: Vec<_> = table.iter().map(|(arch, _)| *arch).collect();
+            assert_eq!(archs, ["aarch64", "x86_64"]);
+            assert!(table.iter().all(|(_, sha)| sha.len() == 64));
+        }
+        assert_eq!(
+            deno_url("aarch64"),
+            "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-apple-darwin.zip"
+        );
+        assert_eq!(
+            go_url("x86_64"),
+            "https://go.dev/dl/go1.27.5.darwin-amd64.tar.gz"
+        );
+        assert_eq!(
+            go_url("aarch64"),
+            "https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz"
+        );
+        // The tool path must find the Go this step installs, or the kernel step after it fails.
+        let sdk_bin = format!("{}/bin", go_sdk_dir());
+        assert!(crate::toolpath::HOME_DIRS.contains(&sdk_bin.as_str()));
+        assert!(crate::toolpath::HOME_DIRS.contains(&".deno/bin"));
     }
 
     #[test]

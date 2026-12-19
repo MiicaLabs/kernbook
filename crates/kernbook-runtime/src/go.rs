@@ -55,6 +55,15 @@ fn missing_tools_from(path: &OsStr) -> Vec<&'static str> {
         .collect()
 }
 
+/// The Auto-Configure step that repairs a failing check; its installers are macOS builds only.
+fn auto_configure(failing: bool, step: &str) -> Vec<String> {
+    if failing && cfg!(target_os = "macos") {
+        vec![step.into()]
+    } else {
+        Vec::new()
+    }
+}
+
 fn go_install_hint() -> String {
     if cfg!(target_os = "macos") {
         "brew install go".into()
@@ -82,7 +91,7 @@ fn toolchain_check(version: Option<&str>) -> DoctorCheck {
         language: Some("go".into()),
         requires: None,
         remediation_cmd: (!found).then(go_install_hint),
-        fix_steps: Vec::new(),
+        fix_steps: auto_configure(!found, "go-install"),
     }
 }
 
@@ -108,7 +117,7 @@ fn kernel_check(go_found: bool, missing: &[&str]) -> DoctorCheck {
         language: Some("go".into()),
         requires: Some("go_toolchain".into()),
         remediation_cmd: (go_found && !ready).then(|| INSTALL_KERNEL.into()),
-        fix_steps: Vec::new(),
+        fix_steps: auto_configure(!ready, "gonb-install"),
     }
 }
 
@@ -130,6 +139,28 @@ mod tests {
     use kernbook_core::{ExecutionEvent, StreamKind};
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
+
+    #[test]
+    fn auto_configure_installs_go_then_the_kernel_on_macos() {
+        let step = |name: &str| -> Vec<String> {
+            if cfg!(target_os = "macos") {
+                vec![name.into()]
+            } else {
+                Vec::new()
+            }
+        };
+        assert_eq!(toolchain_check(None).fix_steps, step("go-install"));
+        assert!(toolchain_check(Some("1.27.5")).fix_steps.is_empty());
+        assert_eq!(
+            kernel_check(false, &KERNEL_TOOLS).fix_steps,
+            step("gonb-install")
+        );
+        assert_eq!(
+            kernel_check(true, &["gopls"]).fix_steps,
+            step("gonb-install")
+        );
+        assert!(kernel_check(true, &[]).fix_steps.is_empty());
+    }
 
     #[test]
     fn go_version_is_parsed() {
