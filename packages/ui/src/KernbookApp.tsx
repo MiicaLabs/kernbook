@@ -27,6 +27,7 @@ import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CommandPalette } from "./components/CommandPalette";
 import { InspectorDrawer } from "./components/InspectorDrawer";
 import { NotebookTitleBar } from "./components/NotebookTitleBar";
+import { FindReplaceBar } from "./components/FindReplaceBar";
 import { StatusBar } from "./components/StatusBar";
 import { KernelUsageMeter } from "./components/KernelUsageMeter";
 import { ResizeHandle } from "./components/ResizeHandle";
@@ -593,6 +594,8 @@ function KernbookShell({
     newNotebook: newNotebookHere,
     openNotebook: openDialog,
     interrupt,
+    find: () => view === "notebook" && setFindMode("find"),
+    replace: () => view === "notebook" && setFindMode("replace"),
   };
   const shortcutActionsRef = useRef(shortcutActions);
   shortcutActionsRef.current = shortcutActions;
@@ -693,6 +696,7 @@ function KernbookShell({
     }
   };
 
+  const [findMode, setFindMode] = useState<"find" | "replace" | null>(null);
   const [lastRun, setLastRun] = useState<{ at: Date; ok: boolean } | null>(null);
   // A request to show one inspector tab; `at` makes the same tab requestable twice.
   const [inspectorTab, setInspectorTab] = useState<{ tab: string; at: number } | null>(null);
@@ -1086,6 +1090,18 @@ function KernbookShell({
             )}
 
             <div className="mt-auto p-3 border-t border-divider flex flex-col gap-1">
+              {doc && (
+                <SidebarBtn
+                  active={findMode !== null && view === "notebook"}
+                  onClick={() => {
+                    setRoute("notebook");
+                    setFindMode("replace");
+                  }}
+                  icon={<Search className="w-3.5 h-3.5" />}
+                  label={t("shortcuts.replace")}
+                  trailing={<Kbd>{shortcutLabel("find")}</Kbd>}
+                />
+              )}
               <SidebarBtn
                 active={view === "runtimes"}
                 onClick={() => setRoute("runtimes")}
@@ -1131,6 +1147,14 @@ function KernbookShell({
           {/* Stays mounted behind other views so cell outputs survive navigation. */}
           {doc && (
             <div hidden={view !== "notebook"}>
+              {findMode && (
+                <FindReplaceBar
+                  cells={doc.cells.map((c) => ({ id: c.id, source: c.source, readonly: c.kind === "code" && c.readonly }))}
+                  withReplace={findMode === "replace"}
+                  onReplace={(id, source) => handleUpdateCell(id, { source })}
+                  onClose={() => setFindMode(null)}
+                />
+              )}
               <NotebookTitleBar
                 key={doc.path}
                 name={basename(doc.path) || t("app.untitled")}

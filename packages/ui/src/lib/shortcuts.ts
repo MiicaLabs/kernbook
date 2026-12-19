@@ -15,6 +15,8 @@ export const SHORTCUTS = {
   newNotebook: { key: "n", shift: false },
   openNotebook: { key: "o", shift: false },
   interrupt: { key: "." },
+  find: { key: "f", shift: false },
+  replace: { key: "h", shift: true },
 } as const satisfies Record<string, { key: string; shift?: boolean }>;
 
 export type ShortcutId = keyof typeof SHORTCUTS;

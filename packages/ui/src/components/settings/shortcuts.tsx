@@ -42,6 +42,8 @@ const CATEGORIES: { id: string; title: TranslationKey; rows: Row[]; note?: Trans
       { label: "shortcuts.saveAs", keys: () => shortcutKeys("saveAs") },
       { label: "shortcuts.newNotebook", keys: () => shortcutKeys("newNotebook") },
       { label: "shortcuts.openNotebook", keys: () => shortcutKeys("openNotebook") },
+      { label: "shortcuts.find", keys: () => shortcutKeys("find") },
+      { label: "shortcuts.replace", keys: () => shortcutKeys("replace") },
       { label: "shortcuts.moveCell", keys: () => chord("↑/↓", { alt: true }) },
       { label: "shortcuts.link", keys: () => chord("K", { mod: true }) },
     ],
