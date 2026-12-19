@@ -37,7 +37,7 @@ export function NotebookTitleBar({
   };
 
   return (
-    <div data-testid="notebook-title-bar" className="mx-auto mb-4 flex max-w-[860px] items-center gap-2">
+    <div data-testid="notebook-title-bar" className="mx-auto flex max-w-[860px] items-center gap-2">
       {editing !== null ? (
         <Input
           autoFocus

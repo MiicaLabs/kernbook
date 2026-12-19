@@ -1152,6 +1152,8 @@ function KernbookShell({
           {/* Stays mounted behind other views so cell outputs survive navigation. */}
           {doc && (
             <div hidden={view !== "notebook"}>
+              {/* Pinned to the top of the scroll pane; the negative margins cancel main's padding so nothing shows above it. */}
+              <div className="sticky -top-5 z-20 -mx-6 -mt-5 bg-surface px-6 pt-5 pb-4">
               {findMode && (
                 <FindReplaceBar
                   cells={doc.cells.map((c) => ({ id: c.id, source: c.source, readonly: c.kind === "code" && c.readonly }))}
@@ -1169,6 +1171,7 @@ function KernbookShell({
                 onToggleFavorite={() => toggleFavorite(doc.path)}
                 onRename={renameOpenNotebook}
               />
+              </div>
               <NotebookView
                 trusted={trusted}
                 doc={doc}

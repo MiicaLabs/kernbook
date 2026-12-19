@@ -60,7 +60,7 @@ export function FindReplaceBar({
       role="search"
       aria-label={t("find.title")}
       data-testid="find-replace"
-      className="panel-unfold sticky top-0 z-20 mx-auto mb-4 flex max-w-[860px] flex-col gap-2 rounded-card border border-divider bg-surface-panel p-2"
+      className="panel-unfold mx-auto mb-4 flex max-w-[860px] flex-col gap-2 rounded-card border border-divider bg-surface-panel p-2"
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
       }}
