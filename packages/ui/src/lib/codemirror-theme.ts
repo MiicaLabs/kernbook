@@ -14,7 +14,9 @@ const editorTheme = EditorView.theme({
     color: "var(--qs-on-surface-muted)",
     border: "none",
   },
-  ".cm-placeholder": { color: "var(--qs-on-surface-muted)" },
+  // The base theme paints the current line number on a fixed light blue, which glares in dark mode.
+  ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--qs-on-surface)" },
+  ".cm-placeholder":{ color: "var(--qs-on-surface-muted)" },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
     { backgroundColor: "var(--qs-primary-container)" },
 });
