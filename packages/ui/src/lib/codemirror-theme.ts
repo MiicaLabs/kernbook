@@ -5,6 +5,8 @@ import { tags as t } from "@lezer/highlight";
 // Every color is a Quiet Studio variable, so the editor follows the `html.dark` class without reconfiguring.
 const editorTheme = EditorView.theme({
   "&": { backgroundColor: "transparent", color: "var(--qs-on-surface)" },
+  // CodeMirror's base theme pins the scroller to `monospace`; inherit so the code font setting applies.
+  ".cm-scroller": { fontFamily: "inherit", lineHeight: "inherit" },
   ".cm-content": { caretColor: "var(--qs-on-surface)" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--qs-on-surface)" },
   ".cm-gutters": {

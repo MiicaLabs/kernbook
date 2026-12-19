@@ -1,6 +1,6 @@
 import type { CodeLanguage, GitPullStrategy, Locale, ThemeModeSetting, ThemePreset, UserPreferences } from "../ports";
 
-export const CODE_FONT_PRESETS = ["system", "JetBrains Mono", "SF Mono", "Fira Code"] as const;
+export const CODE_FONT_PRESETS = ["system", "JetBrains Mono", "Fira Code"] as const;
 const MAX_FONT_LENGTH = 40;
 
 /** Keeps letters, digits, spaces and hyphens, so the name can sit in a quoted CSS font stack without escaping it. */

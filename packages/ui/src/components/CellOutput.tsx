@@ -28,7 +28,7 @@ function ResultTable({ table, durationMs }: { table: TableResult; durationMs: nu
   return (
     <div>
       <div className="overflow-auto max-h-[360px] border-l-2 border-emerald bg-surface-inset [&_[data-slot=table-container]]:overflow-visible">
-        <Table className="border-collapse font-mono text-[13px] leading-relaxed text-on-surface">
+        <Table className="border-collapse [font-family:var(--qs-code-font)] text-[13px] leading-relaxed text-on-surface">
           <TableHeader className="sticky top-0 bg-surface-panel">
             <TableRow className="border-0 hover:bg-transparent">
               {table.columns.map((name, i) => (
@@ -75,7 +75,7 @@ function ResultTable({ table, durationMs }: { table: TableResult; durationMs: nu
   );
 }
 
-const TEXT = "px-3 py-2 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-words select-text";
+const TEXT = "px-3 py-2 [font-family:var(--qs-code-font)] text-[13px] leading-relaxed whitespace-pre-wrap break-words select-text";
 
 /** Result panel under a cell's editor: header, then stdout/result, stderr, error or table. */
 export function CellOutput({
