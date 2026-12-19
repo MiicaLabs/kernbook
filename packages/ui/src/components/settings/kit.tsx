@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, type KeyboardEvent, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import type { TranslationKey } from "../../i18n";
 import { useI18n } from "../../i18n";
@@ -111,4 +111,19 @@ export function Segmented<T extends string | number>({
       ))}
     </ToggleGroup>
   );
+}
+
+const RADIO_STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+/** Arrow keys move the choice inside a `radiogroup` of buttons, which keeps a single tab stop on the checked one. */
+export function onRadioGroupKeyDown(e: KeyboardEvent<HTMLElement>) {
+  const step = RADIO_STEP[e.key];
+  if (!step) return;
+  const radios = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
+  const index = radios.indexOf(document.activeElement as HTMLElement);
+  if (index < 0) return;
+  e.preventDefault();
+  const next = radios[(index + step + radios.length) % radios.length];
+  next.focus();
+  next.click();
 }

@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
+import { forwardRef, useEffect, useId, useImperativeHandle, useState } from "react";
 import { useI18n } from "../../i18n";
 import { cn } from "../../lib/utils";
 import { slashHint, slashLabel, type SlashItem } from "./slash-items";
@@ -11,12 +11,15 @@ export interface SlashMenuHandle {
 interface Props {
   items: SlashItem[];
   onSelect: (item: SlashItem) => void;
+  /** The editor element that keeps the focus: it points assistive tech at the highlighted option. */
+  owner?: HTMLElement;
 }
 
 /** The `/` block picker: a listbox navigated with the arrow keys while focus stays in the editor. */
-export const SlashMenu = forwardRef<SlashMenuHandle, Props>(function SlashMenu({ items, onSelect }, ref) {
+export const SlashMenu = forwardRef<SlashMenuHandle, Props>(function SlashMenu({ items, onSelect, owner }, ref) {
   const { t } = useI18n();
   const [selected, setSelected] = useState(0);
+  const listId = useId();
 
   useEffect(() => setSelected(0), [items]);
 
@@ -36,13 +39,23 @@ export const SlashMenu = forwardRef<SlashMenuHandle, Props>(function SlashMenu({
   );
 
   const active = items[selected];
+  const activeId = active ? `${listId}-${active.id}` : undefined;
+
+  // aria-activedescendant only counts on the focused element, which is the editor, not the listbox.
+  useEffect(() => {
+    if (!owner) return;
+    owner.setAttribute("aria-controls", listId);
+    if (activeId) owner.setAttribute("aria-activedescendant", activeId);
+    else owner.removeAttribute("aria-activedescendant");
+    return () => ["aria-controls", "aria-activedescendant"].forEach((name) => owner.removeAttribute(name));
+  }, [owner, listId, activeId]);
 
   return (
     <div
+      id={listId}
       data-testid="markdown-slash-menu"
       role="listbox"
       aria-label={t("slash.ariaLabel")}
-      aria-activedescendant={active ? `slash-option-${active.id}` : undefined}
       onMouseDown={(e) => e.preventDefault()}
       className="max-h-72 w-64 overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
     >
@@ -52,7 +65,7 @@ export const SlashMenu = forwardRef<SlashMenuHandle, Props>(function SlashMenu({
         items.map((item, index) => (
           <button
             key={item.id}
-            id={`slash-option-${item.id}`}
+            id={`${listId}-${item.id}`}
             type="button"
             role="option"
             tabIndex={-1}

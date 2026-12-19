@@ -3,7 +3,7 @@ import { useI18n } from "../../i18n";
 import type { ThemeModeSetting, ThemePreset } from "../../ports";
 import { cn } from "../../lib/utils";
 import { PRESET_PALETTES, THEME_PRESETS, type Palette } from "../../theme/presets";
-import { Segmented, useSettings, type SettingsSection } from "./kit";
+import { onRadioGroupKeyDown, Segmented, useSettings, type SettingsSection } from "./kit";
 
 /** A tiny window drawn with the tokens of one palette: sidebar, title bar and a cell. */
 function WindowThumb({ palette }: { palette: Palette }) {
@@ -46,13 +46,14 @@ function ThemeModeCards() {
     { id: "dark", label: t("settings.theme.dark"), thumb: <WindowThumb palette={palettes.dark} /> },
   ];
   return (
-    <div role="radiogroup" aria-label={t("settings.theme.title")} data-testid="theme-select" className="grid grid-cols-3 gap-2">
+    <div role="radiogroup" aria-label={t("settings.theme.title")} data-testid="theme-select" onKeyDown={onRadioGroupKeyDown} className="grid grid-cols-3 gap-2">
       {modes.map((mode) => (
         <button
           key={mode.id}
           type="button"
           role="radio"
           aria-checked={prefs.themeMode === mode.id}
+          tabIndex={prefs.themeMode === mode.id ? 0 : -1}
           data-testid={`theme-mode-${mode.id}`}
           onClick={() => onUpdate({ themeMode: mode.id })}
           className={cardClass(prefs.themeMode === mode.id)}
@@ -71,7 +72,7 @@ function PresetCards() {
   const { t } = useI18n();
   const { prefs, onUpdate } = useSettings();
   return (
-    <div role="radiogroup" aria-label={t("settings.preset.title")} className="grid grid-cols-3 gap-2">
+    <div role="radiogroup" aria-label={t("settings.preset.title")} onKeyDown={onRadioGroupKeyDown} className="grid grid-cols-3 gap-2">
       {THEME_PRESETS.map((preset: ThemePreset) => {
         const light = PRESET_PALETTES[preset].light;
         const dark = PRESET_PALETTES[preset].dark;
@@ -82,6 +83,7 @@ function PresetCards() {
             type="button"
             role="radio"
             aria-checked={active}
+            tabIndex={active ? 0 : -1}
             data-testid={`theme-preset-${preset}`}
             onClick={() => onUpdate({ themePreset: preset })}
             className={cardClass(active)}

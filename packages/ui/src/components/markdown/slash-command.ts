@@ -46,7 +46,7 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
             onStart: (props) => {
               renderer = new ReactRenderer(SlashMenu, {
                 editor: props.editor,
-                props: { items: props.items, onSelect: (item: SlashItem) => props.command(item) },
+                props: { items: props.items, onSelect: (item: SlashItem) => props.command(item), owner: props.editor.view.dom },
               });
               Object.assign(renderer.element.style, { position: "fixed", zIndex: "50" });
               renderer.element.setAttribute("data-markdown-floating", "");

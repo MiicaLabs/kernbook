@@ -56,7 +56,7 @@ export function SidebarHeader({
   const newLabel = `${t("sidebar.newNotebook")} (${shortcutLabel("newNotebook")})`;
   return (
     <TooltipProvider delay={0}>
-      <div data-testid="sidebar-header" className="flex items-center gap-1.5">
+      <div data-testid="sidebar-header" className="flex items-center gap-1">
         <Button
           variant="outline"
           size="sm"
@@ -64,7 +64,7 @@ export function SidebarHeader({
           onClick={onNewNotebook}
           aria-label={newLabel}
           title={workspaceName ? t("sidebar.newNotebookIn", { shortcut: shortcutLabel("newNotebook"), workspace: workspaceName }) : newLabel}
-          className="h-8 min-w-0 flex-1 justify-start gap-1.5 rounded-[6px] border-divider px-2.5 text-[12px] text-on-surface"
+          className="h-8 min-w-0 flex-1 justify-start gap-1.5 rounded-[6px] border-divider px-2 text-[12px] text-on-surface"
         >
           <Plus aria-hidden className="size-3.5 shrink-0" />
           <span className="truncate">{t("sidebar.newNotebook")}</span>

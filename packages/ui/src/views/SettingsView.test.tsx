@@ -85,6 +85,19 @@ describe("SettingsView navigation and search", () => {
     expect(screen.getByTestId("settings-section-general")).toBeTruthy();
   });
 
+  it("clears the search from its labelled button or Escape and keeps the focus in the field", () => {
+    show();
+    const search = screen.getByTestId("settings-search");
+    expect(screen.queryByTestId("settings-search-clear")).toBeNull();
+    fireEvent.change(search, { target: { value: "zzzz" } });
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getByTestId("settings-section-general")).toBeTruthy();
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(search, { target: { value: "font" } });
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect((search as HTMLInputElement).value).toBe("");
+  });
+
   it("puts a muted subtitle under the non-trivial controls", () => {
     show();
     expect(within(screen.getByTestId("setting-theme")).getByText(/Auto follows your system/)).toBeTruthy();
@@ -102,6 +115,20 @@ describe("SettingsView navigation and search", () => {
 });
 
 describe("SettingsView appearance", () => {
+  it("keeps one tab stop per card group and moves the choice with the arrow keys", () => {
+    const onUpdate = vi.fn();
+    show(mockTransport, { onUpdate });
+    const auto = screen.getByTestId("theme-mode-auto");
+    const checked = auto.getAttribute("aria-checked") === "true";
+    expect(auto.tabIndex).toBe(checked ? 0 : -1);
+    const current = screen.getAllByRole("radio").find((r) => r.closest("[data-testid=theme-select]") && r.getAttribute("aria-checked") === "true")!;
+    current.focus();
+    fireEvent.keyDown(current, { key: "ArrowLeft" });
+    expect(document.activeElement?.getAttribute("role")).toBe("radio");
+    expect(document.activeElement).not.toBe(current);
+    expect(onUpdate).toHaveBeenCalledWith({ themeMode: (document.activeElement as HTMLElement).dataset.testid?.replace("theme-mode-", "") });
+  });
+
   it("offers Auto, Light and Dark cards and reports the choice", () => {
     const onUpdate = vi.fn();
     show(mockTransport, { onUpdate });

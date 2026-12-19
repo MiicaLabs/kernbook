@@ -11,7 +11,7 @@ import "./markdown.css";
 const RichEditor = lazy(() => import("./RichEditor"));
 
 const ACTION =
-  "h-auto rounded-full px-2 py-0.5 text-[11px] text-on-surface-muted hover:bg-surface-hover hover:text-on-surface";
+  "h-6 rounded-full px-2 text-[11px] text-on-surface-muted hover:bg-surface-hover hover:text-on-surface";
 
 /** A Markdown note: a static preview until activated, then a live block editor or the raw `.md` source. */
 export function MarkdownCell({
@@ -66,8 +66,8 @@ export function MarkdownCell({
         <Button
           variant="ghost"
           data-testid="markdown-mode-toggle"
-          aria-pressed={raw}
-          aria-label={t("mdcell.rawToggle")}
+          // The visible label names the mode the button switches to, so it is also the accessible name.
+          title={raw ? undefined : t("mdcell.rawToggle")}
           onClick={() => {
             setRaw(!raw);
             setActive(raw);

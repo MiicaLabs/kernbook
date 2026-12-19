@@ -91,6 +91,20 @@ describe("slash menu", () => {
     );
   });
 
+  it("points the focused editor at the highlighted option and clears it when the menu closes", async () => {
+    const { container } = render(<Harness initial="" startEditing />);
+    await typeSlash(container, "/heading");
+    const menu = await screen.findByTestId("markdown-slash-menu");
+    const dom = proseMirror(container)!;
+    expect(dom.getAttribute("aria-controls")).toBe(menu.id);
+    press(container, "ArrowDown");
+    await waitFor(() => expect(dom.getAttribute("aria-activedescendant")).toBe(screen.getByTestId("slash-item-heading-2").id));
+    press(container, "Escape");
+    await waitFor(() => expect(screen.queryByTestId("markdown-slash-menu")).toBeNull());
+    expect(dom.hasAttribute("aria-activedescendant")).toBe(false);
+    expect(dom.hasAttribute("aria-controls")).toBe(false);
+  });
+
   it("turns the block into a heading on Enter", async () => {
     const { container } = render(<Harness initial="" startEditing />);
     const editor = await typeSlash(container, "/heading");
@@ -238,5 +252,30 @@ describe("paste", () => {
     });
     await waitFor(() => expect(editor.isActive("bulletList")).toBe(true));
     expect(proseMirror(container)?.querySelector("h2")?.textContent).toBe("Pasted");
+  });
+});
+
+describe("raw HTML in a loaded note", () => {
+  const HOSTILE = "# Note\n\n<img src=x onerror=alert(1)>\n\n<script>alert(2)</script>\n\nafter";
+  const live = (root: ParentNode) =>
+    Array.from(root.querySelectorAll("*")).filter(
+      (el) => el.tagName === "SCRIPT" || el.tagName === "IMG" || Array.from(el.attributes).some((a) => a.name.startsWith("on")),
+    );
+
+  it("never builds a script, an image or an event handler, in the preview, the editor or Raw mode", async () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const { container } = render(<Harness initial={HOSTILE} />);
+    expect(live(container)).toEqual([]);
+
+    fireEvent.click(screen.getByText("after"));
+    await mounted(container);
+    expect(live(container)).toEqual([]);
+
+    fireEvent.click(screen.getByTestId("markdown-mode-toggle"));
+    const area = screen.getByRole("textbox", { name: "Markdown source" }) as HTMLTextAreaElement;
+    expect(area.value).toBe(HOSTILE);
+    expect(live(container)).toEqual([]);
+    expect(alert).not.toHaveBeenCalled();
+    alert.mockRestore();
   });
 });

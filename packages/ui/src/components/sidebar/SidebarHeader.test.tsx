@@ -26,7 +26,7 @@ describe("SidebarHeader", () => {
   it("is one compact row: New notebook fills the width, two icon buttons follow", () => {
     header();
     const row = screen.getByTestId("sidebar-header");
-    expect(row.className).toContain("flex items-center gap-1.5");
+    expect(row.className).toContain("flex items-center gap-1");
     const buttons = within(row).getAllByRole("button");
     expect(buttons.map((b) => b.getAttribute("data-testid"))).toEqual(["sidebar-new-notebook", "sidebar-open-folder", "sidebar-open-notebook"]);
     expect(buttons[0].className).toContain("flex-1");
@@ -64,7 +64,7 @@ describe("SidebarHeader", () => {
     header("fr");
     expect(screen.getByTestId("sidebar-open-folder").getAttribute("aria-label")).toBe("Ouvrir un dossier");
     expect(screen.getByTestId("sidebar-open-notebook").getAttribute("aria-label")).toBe("Ouvrir un fichier");
-    expect(screen.getByTestId("sidebar-new-notebook").textContent).toBe("Nouveau notebook");
+    expect(screen.getByTestId("sidebar-new-notebook").textContent).toBe("Nouveau carnet");
   });
 
   it("shows a tooltip on hover or focus", async () => {
@@ -118,7 +118,7 @@ describe("workspace tree header and inline creation", () => {
     expect(after.value).toBe("draft");
     expect(document.activeElement).toBe(after);
     expect(after.getAttribute("placeholder")).toBe("nom-du-carnet.md");
-    expect(after.getAttribute("aria-label")).toBe("Nom du nouveau notebook");
+    expect(after.getAttribute("aria-label")).toBe("Nom du nouveau carnet");
   });
 
   it("keeps New folder in the right-click menu of a file", async () => {

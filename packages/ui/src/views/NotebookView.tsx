@@ -51,16 +51,17 @@ function InsertRow({ onInsert }: { onInsert: (kind: NewCellKind) => void }) {
   const { t } = useI18n();
   const { defaultCellLanguage } = usePreferences();
   return (
-    <div className="group flex items-center gap-3 py-0.5 select-none" aria-label={t("insert.ariaLabel")}>
-      <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 transition-opacity" />
-      <div className="inline-flex items-center gap-1.5 opacity-60 group-hover:opacity-100 transition-opacity">
+    <div role="group" className="group flex items-center gap-3 py-0.5 select-none" aria-label={t("insert.ariaLabel")}>
+      <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity" />
+      {/* The pills stay fully opaque: faded labels would fall under the 4.5:1 text contrast. */}
+      <div className="inline-flex flex-wrap justify-center items-center gap-1.5">
         {insertKinds(defaultCellLanguage).map((kind) => (
           <Button key={kind} variant="outline" onClick={() => onInsert(kind)} className={INSERT_BUTTON}>
             {t(INSERT_LABELS[kind])}
           </Button>
         ))}
       </div>
-      <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 transition-opacity" />
+      <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity" />
     </div>
   );
 }

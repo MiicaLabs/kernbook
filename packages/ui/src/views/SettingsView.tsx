@@ -1,5 +1,5 @@
-import { Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Search, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { aboutSection } from "../components/settings/about";
 import { editorSection } from "../components/settings/editor";
 import { generalSection } from "../components/settings/general";
@@ -18,7 +18,7 @@ import { workspaceSection } from "../components/settings/workspace";
 import { useI18n, type Translate } from "../i18n";
 import { cn } from "../lib/utils";
 import type { AppPreferences, UserPreferences } from "../ports";
-import { Input } from "../primitives/input";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../primitives/input-group";
 
 // AppPreferences stays exported for the host's legacy preferences document.
 export type { AppPreferences, UserPreferences };
@@ -76,6 +76,7 @@ export function SettingsView({
   const { t } = useI18n();
   const [active, setActive] = useState<SectionId>("general");
   const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const context = useMemo<SettingsContextValue>(
     () => ({ prefs, onUpdate, trusted, onToggleTrust, defaultFolder, onChooseFolder, workspacePath, onOpenSecrets }),
@@ -99,18 +100,44 @@ export function SettingsView({
     <SettingsProvider value={context}>
       <div className="mx-auto flex items-start gap-6" style={{ maxWidth: 980 }}>
         <div className="flex w-[210px] shrink-0 flex-col gap-3 pt-1">
-          <div className="relative">
-            <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-on-surface-muted" />
-            <Input
+          <InputGroup className="bg-surface-inset">
+            <InputGroupAddon>
+              <Search aria-hidden className="size-3.5 text-on-surface-muted" />
+            </InputGroupAddon>
+            <InputGroupInput
+              ref={searchRef}
               type="search"
               data-testid="settings-search"
               aria-label={t("settings.search")}
               placeholder={t("settings.searchPlaceholder")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="h-8 bg-surface-inset pl-8 text-[13px] placeholder:text-on-surface-muted"
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && query) {
+                  e.preventDefault();
+                  setQuery("");
+                }
+              }}
+              // The explicit clear button replaces WebKit's own, which has no label and ignores the theme.
+              className="text-[13px] placeholder:text-on-surface-muted [&::-webkit-search-cancel-button]:appearance-none"
             />
-          </div>
+            {query && (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="icon-xs"
+                  data-testid="settings-search-clear"
+                  aria-label={t("settings.clearSearch")}
+                  onClick={() => {
+                    setQuery("");
+                    searchRef.current?.focus();
+                  }}
+                  className="text-on-surface-muted hover:text-on-surface"
+                >
+                  <X aria-hidden />
+                </InputGroupButton>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
           <nav aria-label={t("settings.categories")} className="flex flex-col gap-1">
             {SECTIONS.map((section) => {
               const Icon = section.icon;
@@ -126,12 +153,13 @@ export function SettingsView({
                     setActive(section.id);
                   }}
                   className={cn(
-                    "flex items-center gap-2 rounded-full px-3 py-1.5 text-left text-xs font-medium transition-colors",
+                    "flex min-h-8 items-center gap-2 rounded-[10px] px-3 py-1.5 text-left text-xs leading-snug font-medium transition-colors",
                     selected ? "bg-primary-container text-on-primary-container" : "text-on-surface-variant hover:bg-surface-hover hover:text-on-surface",
                   )}
                 >
                   <Icon aria-hidden className="size-3.5 shrink-0" />
-                  <span className="truncate">{t(section.label)}</span>
+                  {/* Long French labels wrap instead of being cut. */}
+                  <span className="min-w-0">{t(section.label)}</span>
                 </button>
               );
             })}
