@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import CodeMirror from "@uiw/react-codemirror";
 import { go } from "@codemirror/lang-go";
 import { javascript } from "@codemirror/lang-javascript";
@@ -15,7 +16,6 @@ import {
   Play,
   RefreshCw,
   Square,
-  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTransport } from "../context/transport-context";
@@ -30,6 +30,7 @@ import {
   type MissingRuntime,
   type PinMode,
 } from "../ports";
+import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
 import { Kbd } from "../primitives/kbd";
 import {
@@ -41,6 +42,8 @@ import {
 import { CellOutput, type TableResult } from "./CellOutput";
 import { richFromDisplayData, type RichOutputEvent } from "./outputs/RichOutput";
 import { CellPinControl } from "./pinned/CellPinControl";
+import { CellContextMenu, CellToolbar, type CellActions } from "./cells/CellActions";
+import { useMirror } from "../stores/mirrorStore";
 
 // Kernels color their output with ANSI escape codes, which the panel shows as plain text.
 const ANSI = new RegExp("\\u001b\\[[0-9;?]*[ -/]*[@-~]", "g");
@@ -125,6 +128,8 @@ export function CodeCell({
   onChangeLanguage,
   onChangePin,
   onDelete,
+  actions,
+  readonly = false,
 }: {
   /** File of the open notebook; empty until it is saved, and then nothing is cached. */
   notebookPath: string;
@@ -152,6 +157,10 @@ export function CodeCell({
   onChangeLanguage: (lang: CellLanguage) => void;
   onChangePin?: (pin: PinMode | null) => void;
   onDelete: () => void;
+  /** The menu and toolbar actions the notebook provides; delete and clear output come from the cell itself. */
+  actions?: Omit<CellActions, "onDelete" | "onClearOutput" | "readonly">;
+  /** Locked by the `readonly` fence attribute: the editor refuses edits, the cell still runs. */
+  readonly?: boolean;
 }) {
   const transport = useTransport();
   const { t } = useI18n();
@@ -332,6 +341,8 @@ export function CodeCell({
   // A finished run (even one without output) keeps its panel until Clear.
   const hasRun = durationMs !== null || errorBlock !== null;
   const langMeta = LANGUAGE_META[cell.language];
+  const mirror = useMirror();
+  const mirrored = mirror.cellId === cell.id;
   const lineNumbers = prefs.showLineNumbers || Boolean(errorBlock);
   const basicSetup = useMemo(() => ({ lineNumbers, foldGutter: false, highlightActiveLine: false }), [lineNumbers]);
   const placeholderText = cell.language === "sql" ? t("cell.placeholderSql") : t("cell.placeholderCode");
@@ -358,13 +369,51 @@ export function CodeCell({
     [cell.language, placeholderText, prefs.tabSize, prefs.wordWrap],
   );
 
-  return (
+  const showOutput = running ? outputLines.length + stderrLines.length > 0 : hasRun;
+  const output = (
+    <CellOutput
+      running={running}
+      durationMs={durationMs}
+      stdout={outputLines}
+      stderr={stderrLines}
+      result={resultText}
+      table={table}
+      rich={richOutputs}
+      trusted={trusted}
+      error={errorBlock}
+      cached={fromCache}
+      stale={stale}
+      onClear={clearOutput}
+    />
+  );
+  const cellActions: CellActions = {
+    ...actions,
+    readonly,
+    mirrored,
+    onDelete,
+    onClearOutput: hasRun ? clearOutput : undefined,
+  };
+
+  const body = (
     <div
       data-testid="code-cell"
       data-language={cell.language}
-      className="flex items-stretch gap-3"
+      className="group/cell relative flex items-stretch gap-3"
       onClick={onFocus}
     >
+      <CellToolbar
+        actions={cellActions}
+        pinControl={
+          onChangePin && (
+            <CellPinControl
+              pin={pin}
+              running={running}
+              allowBackground={cell.language !== "sql"}
+              onChange={(next) => void handlePinChange(next)}
+            />
+          )
+        }
+      />
       <article
         className={`flex-1 min-w-0 rounded-cell bg-surface-card border overflow-hidden transition-[box-shadow,border-color] duration-150 ${
           focused
@@ -427,17 +476,16 @@ export function CodeCell({
                 </span>
               )}
 
+              {readonly && (
+                <Badge variant="outline" data-testid="cell-readonly" className="gap-1 border-divider text-[11px] text-on-surface-variant">
+                  <Lock aria-hidden className="size-3" />
+                  {t("cellActions.readonly")}
+                </Badge>
+              )}
+
             </div>
 
             <div className="flex items-center gap-2">
-            {onChangePin && (
-              <CellPinControl
-                pin={pin}
-                running={running}
-                allowBackground={cell.language !== "sql"}
-                onChange={(next) => void handlePinChange(next)}
-              />
-            )}
             <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-surface-inset border border-divider">
               {running ? (
                 <Button
@@ -485,15 +533,6 @@ export function CodeCell({
                   >
                     {copied ? <Check className="w-3.5 h-3.5 text-emerald" /> : <Copy className="w-3.5 h-3.5" />}
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={onDelete}
-                    aria-label={t("cell.delete")}
-                    className="w-6 h-6 rounded-full text-on-surface-muted hover:text-on-error-container hover:bg-surface-hover"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </Button>
                 </>
               )}
             </div>
@@ -504,6 +543,8 @@ export function CodeCell({
             value={cell.code}
             autoFocus={autoFocus}
             onChange={onEditorChange}
+            editable={!readonly}
+            readOnly={readonly}
             // The default light theme paints a white editor; the Quiet Studio theme replaces it.
             theme="none"
             extensions={extensions}
@@ -511,26 +552,15 @@ export function CodeCell({
             className="text-[length:var(--qs-code-font-size)] leading-[1.6] [font-family:var(--qs-code-font)] [&_.cm-editor.cm-focused]:outline-none"
           />
 
-          {(running ? outputLines.length + stderrLines.length > 0 : hasRun) && (
+          {showOutput && (
             <div data-testid="cell-output" className={stale ? "opacity-75 transition-opacity" : undefined}>
-              <CellOutput
-                running={running}
-                durationMs={durationMs}
-                stdout={outputLines}
-                stderr={stderrLines}
-                result={resultText}
-                table={table}
-                rich={richOutputs}
-                trusted={trusted}
-                error={errorBlock}
-                cached={fromCache}
-                stale={stale}
-                onClear={clearOutput}
-              />
+              {output}
             </div>
           )}
         </div>
       </article>
+      {mirrored && mirror.target && showOutput && createPortal(<div data-testid="cell-output-mirror">{output}</div>, mirror.target)}
     </div>
   );
+  return <CellContextMenu actions={cellActions}>{body}</CellContextMenu>;
 }
