@@ -1,4 +1,4 @@
-import { ChevronLeft } from "lucide-react";
+import { BotOff, ChevronLeft, EyeOff, FileText } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { IntroScene } from "../components/onboarding/IntroScene";
 import { EASE, gsap, reducedMotion, useGSAP } from "../components/onboarding/motion";
@@ -7,7 +7,6 @@ import { DemoVideoScene, type DemoVideoHandle } from "../components/onboarding/D
 import { RuntimeChecklist } from "../components/onboarding/RuntimeChecklist";
 import { StarterPicker } from "../components/onboarding/StarterPicker";
 import { WorkspaceSetup, type WorkspaceChoice } from "../components/onboarding/WorkspaceSetup";
-import { Segmented } from "../components/settings/kit";
 import type { SetupRun } from "../hooks/use-auto-configure";
 import { useI18n, type TranslationKey } from "../i18n";
 import type { LanguageId, LanguageStatus } from "../lib/language-status";
@@ -25,6 +24,11 @@ export interface OnboardingFinish {
 }
 
 const STEPS = ["intro", "flow", "runtimes", "workspace", "starter"] as const;
+const FOOTER: { label: TranslationKey; icon: typeof FileText }[] = [
+  { label: "onboarding.footer.md", icon: FileText },
+  { label: "onboarding.footer.telemetry", icon: EyeOff },
+  { label: "onboarding.footer.ai", icon: BotOff },
+];
 type Step = (typeof STEPS)[number];
 const COPY: Record<Step, { title: TranslationKey; body: TranslationKey; cta: TranslationKey }> = {
   intro: { title: "onboarding.intro.title", body: "onboarding.intro.body", cta: "onboarding.intro.cta" },
@@ -180,90 +184,94 @@ export function OnboardingView({
         </section>
 
         <section className="flex min-h-[420px] flex-col gap-6 py-2 lg:px-6">
-          <div className="flex items-center gap-4">
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label={t("onboarding.back")}
-              onClick={() => setIndex(index - 1)}
-              className={cn("rounded-full active:scale-[0.97]", index === 0 && "invisible")}
-            >
-              <ChevronLeft aria-hidden />
-            </Button>
-            <div
-              role="progressbar"
-              aria-label={t("onboarding.progress", { step: index + 1, total: STEPS.length })}
-              aria-valuemin={1}
-              aria-valuemax={STEPS.length}
-              aria-valuenow={index + 1}
-              className="mx-auto flex w-full max-w-[220px] gap-1.5"
-            >
-              {STEPS.map((s, i) => (
-                <span key={s} className="h-1.5 flex-1 overflow-hidden rounded-full bg-divider">
-                  <span
-                    className={cn(
-                      "block size-full origin-left rounded-full bg-primary transition-transform duration-200 ease-[cubic-bezier(0.2,0.7,0.2,1)]",
-                      i <= index ? "scale-x-100" : "scale-x-0",
-                    )}
-                  />
-                </span>
-              ))}
-            </div>
-            <Segmented
-              label={t("onboarding.language")}
-              value={prefs.locale}
-              options={[
-                { value: "en", label: "EN" },
-                { value: "fr", label: "FR" },
-              ]}
-              onChange={(locale) => onUpdatePrefs({ locale })}
-            />
-          </div>
-
-          <div key={`copy-${step}`} className="flex flex-1 flex-col justify-center gap-4">
-            <h1 tabIndex={-1} className="ob-step text-[34px] font-semibold leading-[1.15] tracking-[-0.6px] text-on-surface outline-none">
-              {t(COPY[step].title)}
-            </h1>
-            <p className="ob-step max-w-[46ch] text-[15px] leading-6 text-on-surface-variant">{t(COPY[step].body)}</p>
-
-            {step === "flow" && (
-              <ol className="ob-step relative flex flex-col gap-1">
-                <span ref={indicator} aria-hidden className="absolute top-0 left-0 h-px w-0.5 origin-top rounded-full bg-primary" />
-                {CHAPTERS.map(({ title }, i) => (
-                  <li key={title} data-chapter={i}>
-                    <button
-                      type="button"
-                      aria-current={chapter === i ? "step" : undefined}
-                      onClick={() => {
-                        scene.current?.seek(i);
-                        setAnnounced(t(title));
-                      }}
-                      className={cn(
-                        "flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left text-[13px] leading-5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                        chapter === i ? "bg-surface-inset font-medium text-on-surface" : "text-on-surface-muted hover:text-on-surface-variant",
-                      )}
-                    >
-                      <span className="font-mono text-[11px] text-on-surface-muted">{i + 1}</span>
-                      {t(title)}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            )}
-            {/* Only a chosen chapter is announced: the clip itself would speak every few seconds. */}
-            <p aria-live="polite" className="sr-only">
-              {step === "flow" ? announced : ""}
-            </p>
-            {step === "runtimes" && <p className="ob-step text-xs text-on-surface-muted">{t("onboarding.runtimes.optional")}</p>}
-
-            <div className="ob-step mt-2 flex flex-wrap items-center gap-4">
-              <Button size="lg" onClick={advance} className="h-10 rounded-full px-6 text-[14px] active:scale-[0.97]">
-                {t(COPY[step].cta)}
+          {/* Back and progress sit right above the copy; the language switch lives in the title bar. */}
+          <div className="flex flex-1 flex-col justify-center gap-8">
+            <div className="flex items-center gap-4">
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label={t("onboarding.back")}
+                onClick={() => setIndex(index - 1)}
+                className={cn("rounded-full active:scale-[0.97]", index === 0 && "hidden")}
+              >
+                <ChevronLeft aria-hidden />
               </Button>
+              <div
+                role="progressbar"
+                aria-label={t("onboarding.progress", { step: index + 1, total: STEPS.length })}
+                aria-valuemin={1}
+                aria-valuemax={STEPS.length}
+                aria-valuenow={index + 1}
+                className="flex w-full max-w-[220px] gap-1.5"
+              >
+                {STEPS.map((s, i) => (
+                  <span key={s} className="h-1.5 flex-1 overflow-hidden rounded-full bg-divider">
+                    <span
+                      className={cn(
+                        "block size-full origin-left rounded-full bg-primary transition-transform duration-200 ease-[cubic-bezier(0.2,0.7,0.2,1)]",
+                        i <= index ? "scale-x-100" : "scale-x-0",
+                      )}
+                    />
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div key={`copy-${step}`} className="flex flex-col gap-4">
+              <h1 tabIndex={-1} className="ob-step text-[34px] font-semibold leading-[1.15] tracking-[-0.6px] text-on-surface outline-none">
+                {t(COPY[step].title)}
+              </h1>
+              <p className="ob-step max-w-[52ch] text-[17px] leading-7 text-on-surface-variant">{t(COPY[step].body)}</p>
+
+              {step === "flow" && (
+                <ol className="ob-step relative flex flex-col gap-1">
+                  <span ref={indicator} aria-hidden className="absolute top-0 left-0 h-px w-0.5 origin-top rounded-full bg-primary" />
+                  {CHAPTERS.map(({ title }, i) => (
+                    <li key={title} data-chapter={i}>
+                      <button
+                        type="button"
+                        aria-current={chapter === i ? "step" : undefined}
+                        onClick={() => {
+                          scene.current?.seek(i);
+                          setAnnounced(t(title));
+                        }}
+                        className={cn(
+                          "flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left text-[15px] leading-6 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                          chapter === i ? "bg-surface-inset font-medium text-on-surface" : "text-on-surface-muted hover:text-on-surface-variant",
+                        )}
+                      >
+                        <span className="font-mono text-[11px] text-on-surface-muted">{i + 1}</span>
+                        {t(title)}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {/* Only a chosen chapter is announced: the clip itself would speak every few seconds. */}
+              <p aria-live="polite" className="sr-only">
+                {step === "flow" ? announced : ""}
+              </p>
+              {step === "runtimes" && <p className="ob-step text-[14px] leading-6 text-on-surface-muted">{t("onboarding.runtimes.optional")}</p>}
+
+              <div className="ob-step mt-2 flex flex-wrap items-center gap-4">
+                <Button size="lg" onClick={advance} className="h-10 rounded-full px-6 text-[14px] active:scale-[0.97]">
+                  {t(COPY[step].cta)}
+                </Button>
+              </div>
             </div>
           </div>
 
-          <p className="text-xs text-on-surface-muted">{t("onboarding.footer")}</p>
+          <ul className="flex flex-wrap gap-2">
+            {FOOTER.map(({ label, icon: Icon }) => (
+              <li
+                key={label}
+                className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-surface-card px-2.5 py-1 text-[12px] text-on-surface-variant"
+              >
+                <Icon aria-hidden className="size-3.5" />
+                {t(label)}
+              </li>
+            ))}
+          </ul>
         </section>
       </div>
     </div>

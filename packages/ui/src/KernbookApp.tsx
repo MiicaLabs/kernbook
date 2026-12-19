@@ -86,6 +86,7 @@ import { RuntimesView } from "./views/RuntimesView";
 import { SecretsView } from "./views/SecretsView";
 import { SettingsView } from "./views/SettingsView";
 import { GitSyncTrigger } from "./components/git/GitSyncTrigger";
+import { Segmented } from "./components/settings/kit";
 import { UpdateBanner } from "./components/updates/UpdateBanner";
 import { SidebarHeader } from "./components/sidebar/SidebarHeader";
 import { FavoritesList } from "./components/sidebar/FavoritesList";
@@ -1016,6 +1017,17 @@ function KernbookShell({
             </>
           )}
 
+          {view === "onboarding" && (
+            <Segmented
+              label={t("onboarding.language")}
+              value={userPrefs.locale}
+              options={[
+                { value: "en", label: "EN" },
+                { value: "fr", label: "FR" },
+              ]}
+              onChange={(locale) => updateUserPrefs({ locale })}
+            />
+          )}
           {folderOpen && view !== "onboarding" && <GitSyncTrigger onOpen={() => setRoute("git")} active={view === "git"} refreshKey={gitVersion} />}
 
           <Button

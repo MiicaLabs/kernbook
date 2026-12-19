@@ -88,12 +88,12 @@ describe("Configure in Environment Doctor", () => {
     await screen.findByText("Plain Markdown notebooks that actually run.");
     fireEvent.click(screen.getByRole("button", { name: "Get started" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    await screen.findByRole("heading", { name: "Check your languages" });
+    await screen.findByRole("heading", { name: "Check your runtimes" });
 
     const rustRow = () => screen.getByText("Rust", { selector: "li p" }).closest("li") as HTMLElement;
     fireEvent.click(await within(rustRow()).findByRole("button", { name: "Auto-Configure" }));
     expect(await within(rustRow()).findByText("Configuring…")).toBeTruthy();
     await waitFor(() => expect(within(rustRow()).getByText("Ready")).toBeTruthy(), { timeout: 15000 });
-    expect(screen.getByRole("heading", { name: "Check your languages" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Check your runtimes" })).toBeTruthy();
   }, 30000);
 });

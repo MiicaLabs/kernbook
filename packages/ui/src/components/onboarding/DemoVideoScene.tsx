@@ -130,7 +130,7 @@ export function DemoVideoScene({
             <span className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 font-mono text-[22px] text-white">
               {CHAPTERS[chapter].badge}
             </span>
-            <p className="max-w-[34ch] text-[13px] leading-5 text-white/75">{t(CHAPTERS[chapter].title)}</p>
+            <p className="max-w-[36ch] text-[15px] leading-6 text-white/80">{t(CHAPTERS[chapter].title)}</p>
             <div className="flex gap-1.5">
               {CHAPTERS.map((c, i) => (
                 <span key={c.title} className={cn("size-1.5 rounded-full", i === chapter ? "bg-white" : "bg-white/25")} />

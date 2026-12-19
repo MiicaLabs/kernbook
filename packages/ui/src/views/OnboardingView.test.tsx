@@ -75,7 +75,7 @@ describe("OnboardingView", () => {
   it("walks the five steps forward and back, with Back hidden on the first", () => {
     show();
     expect(screen.getByRole("heading", { name: "Plain Markdown notebooks that actually run." })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Back" }).className).toContain("invisible");
+    expect(screen.getByRole("button", { name: "Back" }).className).toContain("hidden");
     goTo(5);
     expect(step()).toBe("5");
     expect(screen.getByRole("heading", { name: "Pick a first notebook" })).toBeTruthy();
@@ -84,14 +84,12 @@ describe("OnboardingView", () => {
     expect(screen.getByRole("heading", { name: "Choose a folder and a look" })).toBeTruthy();
   });
 
-  it("switches the language from the EN / FR pill and reads in French", () => {
-    const { onUpdatePrefs } = show();
-    fireEvent.click(screen.getByRole("button", { name: "FR" }));
-    expect(onUpdatePrefs).toHaveBeenCalledWith({ locale: "fr" });
-    cleanup();
+  it("reads in French, with the language switch left to the title bar", () => {
     show({ locale: "fr" });
+    expect(screen.queryByRole("button", { name: "EN" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Des carnets en pur Markdown qui s’exécutent vraiment." })).toBeTruthy();
-    expect(screen.getByText("Du .md pur sur votre disque. Aucune télémétrie. Aucune IA.")).toBeTruthy();
+    expect(screen.getByText("Markdown pur sur votre disque")).toBeTruthy();
+    expect(screen.getByText("Aucune IA")).toBeTruthy();
   });
 
   it("lists four chapters and jumps to the one clicked, with a still card while no clip is bundled", () => {
@@ -140,7 +138,7 @@ describe("OnboardingView", () => {
     await waitFor(() => expect(trust.getAttribute("aria-checked")).toBe("false"));
     expect(screen.queryByRole("button", { name: "Skip for now" })).toBeNull();
     click("Continue");
-    click("Open kernbook");
+    click("Open Kernbook");
     expect(onFinish).toHaveBeenCalledWith({ template: "welcome", inWorkspace: false, trust: false });
   });
 
@@ -167,7 +165,7 @@ describe("OnboardingView", () => {
     expect(onUpdatePrefs).toHaveBeenCalledWith({ themePreset: "warm-paper" });
     click("Continue");
     fireEvent.click(screen.getByRole("radio", { name: /Local runbook/ }));
-    click("Open kernbook");
+    click("Open Kernbook");
     expect(onFinish).toHaveBeenCalledWith({ template: "runbook", inWorkspace: true, trust: true });
   });
 
@@ -176,9 +174,9 @@ describe("OnboardingView", () => {
     goTo(4);
     fireEvent.click(screen.getByRole("radio", { name: /Open Existing Folder/ }));
     await Promise.resolve();
-    expect(screen.getByRole("radio", { name: /New kernbook folder/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: /New Kernbook folder/ }).getAttribute("aria-checked")).toBe("true");
     click("Continue");
-    click("Open kernbook");
+    click("Open Kernbook");
     expect(onFinish).toHaveBeenCalledWith({ template: "welcome", inWorkspace: false, trust: true });
   });
 });
