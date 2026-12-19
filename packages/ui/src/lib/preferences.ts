@@ -17,7 +17,7 @@ export function defaultUserPreferences(navigatorLanguage?: string | null): UserP
   return {
     locale: detectLocale(navigatorLanguage),
     themeMode: "auto",
-    themePreset: "miica-obsidian",
+    themePreset: "quiet-studio",
     uiDensity: "comfortable",
     canvasWidth: "readable",
     uiZoom: 100,

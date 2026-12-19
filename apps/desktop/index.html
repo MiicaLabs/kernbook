@@ -17,7 +17,7 @@
           root.classList.toggle("dark", dark);
           root.dataset.theme = dark ? "dark" : "light";
           var preset = localStorage.getItem("kernbook-theme-preset");
-          root.dataset.themePreset = preset === "warm-paper" || preset === "high-contrast" || preset === "quiet-studio" ? preset : "miica-obsidian";
+          root.dataset.themePreset = preset === "warm-paper" || preset === "high-contrast" || preset === "miica-obsidian" ? preset : "quiet-studio";
         } catch (e) {}
       })();
     </script>

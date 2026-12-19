@@ -379,7 +379,7 @@ html.dark[data-contrast="high"]:not([data-theme-preset="high-contrast"]) {
 }
 
 /*
- * Miica Obsidian, the default preset: a true black canvas, #19191c chrome, violet accents and 1px borders.
+ * Miica Obsidian: a true black canvas, #19191c chrome, violet accents and 1px borders.
  * Depth comes from surface contrast only: no drop shadow anywhere (Tailwind's shadow utilities are muted below,
  * focus rings stay), and no backdrop blur, which WebKitGTK renders slowly.
  */

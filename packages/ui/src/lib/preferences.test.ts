@@ -39,7 +39,7 @@ describe("parseUserPreferences", () => {
     expect(prefs.uiZoom).toBe(100);
     expect(prefs.tabSize).toBe(2);
     expect(prefs.codeFontFamily).toBe("Fira Code");
-    expect(prefs.themePreset).toBe("miica-obsidian");
+    expect(prefs.themePreset).toBe("quiet-studio");
   });
 
   it("keeps favorites as distinct path strings", () => {
