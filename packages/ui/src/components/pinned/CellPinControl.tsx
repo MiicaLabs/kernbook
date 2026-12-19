@@ -27,15 +27,15 @@ export function CellPinControl({
     <div className="inline-flex items-center gap-1">
       <Button
         variant="ghost"
-        size="icon"
+        size="icon-xs"
         disabled={running}
         aria-pressed={pin !== null}
         aria-label={pin ? t("pin.unpin") : t("pin.pin")}
         data-testid="cell-pin-toggle"
         onClick={() => onChange(pin ? null : "shortcut")}
-        className="w-6 h-6 rounded-full text-on-surface-muted hover:text-on-surface hover:bg-surface-hover disabled:opacity-40"
+        className="text-on-surface-muted hover:text-on-surface hover:bg-surface-hover disabled:opacity-40"
       >
-        {pin ? <Pin className="w-3.5 h-3.5 text-primary" /> : <PinOff className="w-3.5 h-3.5" />}
+        {pin ? <Pin className="text-primary" /> : <PinOff />}
       </Button>
       {pin && (
         <div role="group" aria-label={t("pin.mode")} data-testid="cell-pin-mode" className="inline-flex rounded-full border border-divider p-0.5">
