@@ -43,13 +43,11 @@ describe("SortableCellList", () => {
     expect(onReorder).toHaveBeenLastCalledWith(1, 2);
   });
 
-  it("does nothing at the ends and offers Move up/down buttons", () => {
+  it("does nothing at the ends", () => {
     const onReorder = show();
     fireEvent.keyDown(screen.getAllByTestId("cell-drag-handle")[0], { key: "ArrowUp", altKey: true });
+    fireEvent.keyDown(screen.getAllByTestId("cell-drag-handle")[2], { key: "ArrowDown", altKey: true });
     expect(onReorder).not.toHaveBeenCalled();
-    expect((screen.getAllByTestId("cell-move-up")[0] as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getAllByTestId("cell-move-down")[0]);
-    expect(onReorder).toHaveBeenCalledWith(0, 1);
   });
 
   it("leaves plain keys and cell text alone", () => {

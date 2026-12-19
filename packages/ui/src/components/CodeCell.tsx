@@ -9,9 +9,7 @@ import { sql } from "@codemirror/lang-sql";
 import { EditorState, Prec, type Extension } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import {
-  Check,
   ChevronDown,
-  Copy,
   Lock,
   Play,
   RefreshCw,
@@ -175,7 +173,6 @@ export function CodeCell({
   const [table, setTable] = useState<TableResult | null>(null);
   const [richOutputs, setRichOutputs] = useState<RichOutputEvent[]>([]);
   const [errorBlock, setErrorBlock] = useState<ComponentProps<typeof CellOutput>["error"]>(null);
-  const [copied, setCopied] = useState(false);
   // The user pressed Stop during the current run.
   const stopped = useRef(false);
   // The panel shows a run restored from the cache, not one made now.
@@ -332,12 +329,6 @@ export function CodeCell({
   changeRef.current = handleCodeChange;
   const onEditorChange = useCallback((next: string) => changeRef.current(next), []);
 
-  const handleCopy = async (text: string) => {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1200);
-  };
-
   // A finished run (even one without output) keeps its panel until Clear.
   const hasRun = durationMs !== null || errorBlock !== null;
   const langMeta = LANGUAGE_META[cell.language];
@@ -428,6 +419,39 @@ export function CodeCell({
           <header className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap">
               {dragHandle}
+              {running ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    stopped.current = true;
+                    void transport.interruptKernel();
+                  }}
+                  className="h-6 px-2 rounded-full text-[11px] text-on-surface-variant hover:text-on-surface gap-1"
+                >
+                  <Square className="w-3 h-3" />
+                  <span>{t("cell.stop")}</span>
+                  <Kbd>{shortcutLabel("interrupt")}</Kbd>
+                </Button>
+              ) : (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    disabled={!trusted}
+                    onClick={() => void handleRun()}
+                    data-testid="cell-run"
+                    aria-label={stale ? t("cell.rerun") : t("cell.run")}
+                    className="w-6 h-6 rounded-full text-primary hover:bg-surface-hover disabled:opacity-40"
+                  >
+                    {!trusted ? (
+                      <Lock className="w-3.5 h-3.5 text-on-surface-muted" />
+                    ) : stale ? (
+                      <RefreshCw className="w-3.5 h-3.5 text-amber" />
+                    ) : (
+                      <Play className="w-3.5 h-3.5" />
+                    )}
+                  </Button>
+              )}
               <DropdownMenu>
                 <DropdownMenuTrigger
                   className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium cursor-pointer hover:opacity-90 transition-opacity ${langMeta.pillClass}`}
@@ -483,59 +507,6 @@ export function CodeCell({
                 </Badge>
               )}
 
-            </div>
-
-            <div className="flex items-center gap-2">
-            <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-surface-inset border border-divider">
-              {running ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    stopped.current = true;
-                    void transport.interruptKernel();
-                  }}
-                  className="h-6 px-2 rounded-full text-[11px] text-on-surface-variant hover:text-on-surface gap-1"
-                >
-                  <Square className="w-3 h-3" />
-                  <span>{t("cell.stop")}</span>
-                  <Kbd>{shortcutLabel("interrupt")}</Kbd>
-                </Button>
-              ) : (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    disabled={!trusted}
-                    onClick={() => void handleRun()}
-                    data-testid="cell-run"
-                    aria-label={stale ? t("cell.rerun") : t("cell.run")}
-                    className="w-6 h-6 rounded-full text-primary hover:bg-surface-hover disabled:opacity-40"
-                  >
-                    {!trusted ? (
-                      <Lock className="w-3.5 h-3.5 text-on-surface-muted" />
-                    ) : stale ? (
-                      <RefreshCw className="w-3.5 h-3.5 text-amber" />
-                    ) : (
-                      <Play className="w-3.5 h-3.5" />
-                    )}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() =>
-                      void handleCopy(
-                        errorBlock ? `${errorBlock.title}\n${errorBlock.detail}` : cell.code,
-                      )
-                    }
-                    aria-label={errorBlock ? t("cell.copyDiagnostic") : t("cell.copyCode")}
-                    className="w-6 h-6 rounded-full text-on-surface-muted hover:text-on-surface hover:bg-surface-hover"
-                  >
-                    {copied ? <Check className="w-3.5 h-3.5 text-emerald" /> : <Copy className="w-3.5 h-3.5" />}
-                  </Button>
-                </>
-              )}
-            </div>
             </div>
           </header>
 
