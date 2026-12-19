@@ -124,3 +124,20 @@ pub struct GitSyncResult {
     /// Redacted Git output.
     pub output: String,
 }
+
+/// One commit of the history, newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GitLogEntry {
+    pub sha: String,
+    pub summary: String,
+    pub author: String,
+    /// Commit time in seconds since the Unix epoch.
+    pub timestamp: i64,
+}
+
+/// A local branch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GitBranchInfo {
+    pub name: String,
+    pub current: bool,
+}

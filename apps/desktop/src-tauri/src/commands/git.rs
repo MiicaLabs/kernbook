@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use kernbook_runtime::git::{
     self, DeviceFlowConfig, DeviceFlowRegistry, StoredToken, TokenStore,
     types::{
-        GitCommitResult, GitHubAuthState, GitHubDeviceFlowChallenge, GitHubDeviceFlowPoll,
-        GitPullStrategy, GitRepoStatus, GitSyncResult,
+        GitBranchInfo, GitCommitResult, GitHubAuthState, GitHubDeviceFlowChallenge,
+        GitHubDeviceFlowPoll, GitLogEntry, GitPullStrategy, GitRepoStatus, GitSyncResult,
     },
 };
 use kernbook_storage::github_token;
@@ -80,6 +80,32 @@ pub async fn cmd_git_commit(
 ) -> Result<GitCommitResult, String> {
     let ws = trusted_workspace(&state)?;
     blocking(move || git::commit(&ws, &message)).await
+}
+
+#[tauri::command]
+pub async fn cmd_git_log(
+    state: State<'_, AppState>,
+    limit: u32,
+) -> Result<Vec<GitLogEntry>, String> {
+    let ws = workspace(&state)?;
+    blocking(move || git::history(&ws, limit)).await
+}
+
+#[tauri::command]
+pub async fn cmd_git_branches(state: State<'_, AppState>) -> Result<Vec<GitBranchInfo>, String> {
+    let ws = workspace(&state)?;
+    blocking(move || git::branches(&ws)).await
+}
+
+/// Switching runs the repository's checkout hooks, so it needs a trusted folder like commit does.
+#[tauri::command]
+pub async fn cmd_git_switch_branch(
+    state: State<'_, AppState>,
+    name: String,
+    create: bool,
+) -> Result<GitRepoStatus, String> {
+    let ws = trusted_workspace(&state)?;
+    blocking(move || git::switch_branch(&ws, &name, create)).await
 }
 
 #[tauri::command]

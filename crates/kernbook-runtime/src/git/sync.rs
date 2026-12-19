@@ -393,6 +393,115 @@ pub fn commit(ws: &Path, message: &str) -> Result<GitCommitResult, String> {
     })
 }
 
+// ---------------------------------------------------------------- history and branches
+
+/// True once the repository has a first commit.
+fn has_head(ws: &Path) -> Result<bool, String> {
+    Ok(run_git(
+        Some(ws),
+        &["rev-parse", "--verify", "-q", "HEAD"],
+        LOCAL_TIMEOUT,
+        None,
+    )?
+    .success)
+}
+
+/// The latest `limit` commits of the current branch, newest first; empty before the first commit.
+pub fn history(ws: &Path, limit: u32) -> Result<Vec<GitLogEntry>, String> {
+    if !is_repo(ws)? || !has_head(ws)? {
+        return Ok(Vec::new());
+    }
+    let count = format!("-n{}", limit.clamp(1, 500));
+    let out = git_ok(ws, &["log", &count, "--format=%H%x1f%an%x1f%at%x1f%s%x1e"])?;
+    Ok(out
+        .split('\x1e')
+        .filter_map(|record| {
+            let mut fields = record.trim_start_matches('\n').split('\x1f');
+            let sha = fields.next().filter(|s| !s.is_empty())?.to_owned();
+            let author = fields.next()?.to_owned();
+            let timestamp = fields.next()?.parse().ok()?;
+            let summary = fields.next()?.trim_end().to_owned();
+            Some(GitLogEntry {
+                sha,
+                summary,
+                author,
+                timestamp,
+            })
+        })
+        .collect())
+}
+
+/// The local branches, sorted by name.
+pub fn branches(ws: &Path) -> Result<Vec<GitBranchInfo>, String> {
+    if !is_repo(ws)? {
+        return Ok(Vec::new());
+    }
+    let out = git_ok(
+        ws,
+        &[
+            "for-each-ref",
+            "--format=%(HEAD)%00%(refname:short)",
+            "refs/heads",
+        ],
+    )?;
+    Ok(out
+        .lines()
+        .filter_map(|line| {
+            let (head, name) = line.split_once('\0')?;
+            Some(GitBranchInfo {
+                name: name.to_owned(),
+                current: head == "*",
+            })
+        })
+        .collect())
+}
+
+/// Switches to the local branch `name`, or creates it from HEAD when `create`. Switching to an existing
+/// branch refuses while files have changes, so uncommitted work never moves onto another branch.
+pub fn switch_branch(ws: &Path, name: &str, create: bool) -> Result<GitRepoStatus, String> {
+    let name = name.trim();
+    // A leading dash would be read as an option; check-ref-format rejects the other invalid names.
+    if name.is_empty() || name.starts_with('-') {
+        return Err("invalid branch name".into());
+    }
+    let current = status(ws)?;
+    if !current.is_repo {
+        return Err("not a Git repository".into());
+    }
+    let exists = branches(ws)?.iter().any(|b| b.name == name);
+    if create {
+        if exists {
+            return Err(format!("a branch named {name} already exists"));
+        }
+        if !run_git(
+            Some(ws),
+            &["check-ref-format", "--branch", name],
+            LOCAL_TIMEOUT,
+            None,
+        )?
+        .success
+        {
+            return Err("invalid branch name".into());
+        }
+    } else if !exists {
+        return Err(format!("no local branch named {name}"));
+    }
+    if !create
+        && (current.has_conflicts
+            || !current.staged.is_empty()
+            || !current.modified.is_empty()
+            || !current.untracked.is_empty())
+    {
+        return Err("Commit your changes before switching branches".into());
+    }
+    if create {
+        git_ok(ws, &["switch", "-c", name])?;
+    } else {
+        git_ok(ws, &["switch", name])?;
+    }
+    status(ws)
+}
+
 // ---------------------------------------------------------------- pull, push, abort
 
 fn classify(run: &Run) -> GitSyncErrorKind {
@@ -846,6 +955,51 @@ mod tests {
         assert!(inited.is_repo && inited.remote_url.is_none());
         std::fs::write(ws.join("a.txt"), "x")?;
         assert_eq!(status(&ws)?.untracked, ["a.txt"]);
+        Ok(())
+    }
+
+    #[test]
+    fn history_branches_and_switch() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let ws = dir.path().join("ws");
+        new_repo(&ws)?;
+        assert!(history(&ws, 10)?.is_empty());
+
+        std::fs::write(ws.join("a.md"), "one\n")?;
+        commit(&ws, "first")?;
+        std::fs::write(ws.join("a.md"), "two\n")?;
+        commit(&ws, "second | with a pipe")?;
+        let log = history(&ws, 10)?;
+        let summaries: Vec<_> = log.iter().map(|e| e.summary.as_str()).collect();
+        assert_eq!(summaries, ["second | with a pipe", "first"]);
+        assert_eq!(log[0].author, "Test");
+        assert!(log[0].timestamp > 0);
+        assert_eq!(history(&ws, 1)?.len(), 1);
+
+        assert!(switch_branch(&ws, "--force", true).is_err());
+        assert!(switch_branch(&ws, "bad..name", true).is_err());
+        assert!(switch_branch(&ws, "missing", false).is_err());
+        assert_eq!(
+            switch_branch(&ws, "feature", true)?.branch.as_deref(),
+            Some("feature")
+        );
+        let names: Vec<_> = branches(&ws)?
+            .into_iter()
+            .map(|b| (b.name, b.current))
+            .collect();
+        assert_eq!(
+            names,
+            [("feature".to_owned(), true), ("main".to_owned(), false)]
+        );
+
+        std::fs::write(ws.join("a.md"), "dirty\n")?;
+        assert!(switch_branch(&ws, "main", false).is_err());
+        commit(&ws, "on feature")?;
+        assert_eq!(
+            switch_branch(&ws, "main", false)?.branch.as_deref(),
+            Some("main")
+        );
+        assert_eq!(std::fs::read_to_string(ws.join("a.md"))?, "two\n");
         Ok(())
     }
 
