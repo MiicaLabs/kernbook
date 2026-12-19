@@ -78,6 +78,7 @@ import { Kbd } from "./primitives/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./primitives/tooltip";
 import { Toaster } from "./primitives/sonner";
 import { DoctorView } from "./views/DoctorView";
+import { GitView } from "./views/GitView";
 import { NotebookView, type NewCellKind } from "./views/NotebookView";
 import { OnboardingView, type WorkspaceChoice } from "./views/OnboardingView";
 import { RuntimesView } from "./views/RuntimesView";
@@ -101,6 +102,7 @@ export type ActiveRoute =
   | "runtimes"
   | "secrets"
   | "doctor"
+  | "git"
   | "settings"
   | "onboarding"
   | "welcome";
@@ -205,6 +207,8 @@ function KernbookShell({
   const { t } = useI18n();
   const transport = useTransport();
   const [route, setRoute] = useState<ActiveRoute>("welcome");
+  // Bumped by the Git page after a commit, sync or branch switch so the title bar pill re-reads the status.
+  const [gitVersion, setGitVersion] = useState(0);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -431,12 +435,12 @@ function KernbookShell({
     ]);
   }, [transport, booted]);
 
-  const showOpened = ({ cached_outputs, ...opened }: OpenedNotebook) => {
+  const showOpened = ({ cached_outputs, ...opened }: OpenedNotebook, navigate = true) => {
     syncCrates(opened.crates).catch((err) => toast.error(String(err)));
     setDoc(opened);
     setCachedOutputs(Object.fromEntries(cached_outputs.map((c) => [c.cell_id, c])));
     setDirty(false);
-    setRoute("notebook");
+    if (navigate) setRoute("notebook");
     void refreshFiles();
     void refreshStatus();
   };
@@ -454,6 +458,18 @@ function KernbookShell({
     path === doc?.path
       ? setRoute("notebook")
       : discardable(() => void guard(transport.loadNotebook(path).then(showOpened)));
+  // A branch switch rewrote the files on disk: read the open notebook again, or close it if that branch lacks it.
+  const reloadAfterBranchSwitch = () => {
+    const path = doc?.path;
+    if (!path) return;
+    transport.loadNotebook(path).then(
+      (opened) => showOpened(opened, false),
+      () => {
+        closeNotebook();
+        setRoute("git");
+      },
+    );
+  };
   const removeRecentWorkspace = (path: string) =>
     guard(transport.removeRecentWorkspace(path).then(refreshWorkspaces));
   const openWorkspace = (path: string) =>
@@ -971,7 +987,7 @@ function KernbookShell({
             </>
           )}
 
-          {folderOpen && <GitSyncTrigger strategy={userPrefs.gitPullStrategy} />}
+          {folderOpen && <GitSyncTrigger onOpen={() => setRoute("git")} active={view === "git"} refreshKey={gitVersion} />}
 
           <Button
             variant="ghost"
@@ -1215,6 +1231,14 @@ function KernbookShell({
               kernelStale={secretsStale && !!status?.kernel_ready}
               onSecretsChange={() => setSecretsStale(!!status?.kernel_ready)}
               onRestartKernel={restartKernelForSecrets}
+            />
+          )}
+          {view === "git" && (
+            <GitView
+              strategy={userPrefs.gitPullStrategy}
+              unsaved={!!doc && dirty}
+              onChanged={() => setGitVersion((v) => v + 1)}
+              onBranchSwitched={reloadAfterBranchSwitch}
             />
           )}
           {view === "doctor" && (

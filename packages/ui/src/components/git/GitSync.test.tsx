@@ -135,13 +135,14 @@ describe("GitSyncPanel", () => {
 });
 
 describe("GitSyncTrigger", () => {
-  it("summarizes the branch with changed, ahead and behind counts and opens the panel", async () => {
-    render(<GitSyncTrigger transport={transportWith({ gitStatus: async () => repo({ modified: ["a"], untracked: ["b"], ahead: 2, behind: 1 }) })} strategy="ff_only" />);
+  it("summarizes the branch with changed, ahead and behind counts and opens the Git page", async () => {
+    const onOpen = vi.fn();
+    render(<GitSyncTrigger transport={transportWith({ gitStatus: async () => repo({ modified: ["a"], untracked: ["b"], ahead: 2, behind: 1 }) })} onOpen={onOpen} />);
     const trigger = screen.getByTestId("git-sync-trigger");
     await waitFor(() => expect(screen.getByTestId("git-sync-pill").textContent).toBe("●2↑2↓1"));
     expect(trigger.textContent).toContain("main");
     fireEvent.click(trigger);
-    expect(await screen.findByTestId("git-sync-panel")).toBeTruthy();
+    expect(onOpen).toHaveBeenCalledOnce();
   });
 });
 

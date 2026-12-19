@@ -1,13 +1,19 @@
+import { useEffect } from "react";
 import { GitBranch } from "lucide-react";
 import { useI18n } from "../../i18n";
-import type { GitPullStrategy, KernbookTransport } from "../../ports";
-import { Popover, PopoverContent, PopoverTrigger } from "../../primitives/popover";
+import type { KernbookTransport } from "../../ports";
 import { useTransport } from "../../context/transport-context";
-import { GitSyncPanel } from "./GitSyncPanel";
 import { changedCount, useGitStatus } from "./use-git-status";
 
-/** The branch and the changed/ahead/behind counts in one pill; it opens the sync panel. */
-export function GitSyncTrigger({ transport: given, strategy }: { transport?: KernbookTransport; strategy: GitPullStrategy }) {
+/** The branch and the changed/ahead/behind counts in one pill; it opens the Git page. */
+export function GitSyncTrigger({ transport: given, onOpen, active, refreshKey }: {
+  transport?: KernbookTransport;
+  onOpen: () => void;
+  /** The Git page is showing. */
+  active?: boolean;
+  /** Changes when the repository changed elsewhere, so the counts are read again. */
+  refreshKey?: number;
+}) {
   const fromContext = useTransport();
   const transport = given ?? fromContext;
   const { t } = useI18n();
@@ -15,18 +21,22 @@ export function GitSyncTrigger({ transport: given, strategy }: { transport?: Ker
   const repo = status?.is_repo ? status : null;
   const changed = repo ? changedCount(repo) : 0;
 
+  useEffect(() => {
+    if (refreshKey) void refresh();
+  }, [refreshKey, refresh]);
+
   return (
-    <Popover onOpenChange={(open) => open && void refresh()}>
-      <PopoverTrigger
-        data-testid="git-sync-trigger"
-        aria-label={t("git.trigger")}
-        render={
-          <button
-            type="button"
-            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-divider bg-surface-inset px-2.5 text-[11px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
-          />
-        }
-      >
+    <button
+      type="button"
+      data-testid="git-sync-trigger"
+      aria-label={t("git.trigger")}
+      aria-current={active ? "page" : undefined}
+      onClick={() => {
+        void refresh();
+        onOpen();
+      }}
+      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-divider bg-surface-inset px-2.5 text-[11px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface aria-[current=page]:border-primary aria-[current=page]:text-primary"
+    >
         <GitBranch aria-hidden className="size-3.5" />
         <span>{repo ? (repo.branch ?? t("git.detached")) : t("git.triggerNoRepo")}</span>
         {repo && (changed > 0 || repo.ahead > 0 || repo.behind > 0) && (
@@ -36,10 +46,6 @@ export function GitSyncTrigger({ transport: given, strategy }: { transport?: Ker
             {repo.behind > 0 && <span title={t("git.behind", { count: repo.behind })}>↓{repo.behind}</span>}
           </span>
         )}
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-[22rem] bg-surface-panel p-3 text-on-surface">
-        <GitSyncPanel transport={transport} strategy={strategy} onChanged={() => void refresh()} />
-      </PopoverContent>
-    </Popover>
+    </button>
   );
 }

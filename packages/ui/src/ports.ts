@@ -320,6 +320,20 @@ export interface GitRepoStatus {
   active_auth_source: GitAuthSource;
 }
 
+/** One commit of the history, newest first. */
+export interface GitLogEntry {
+  sha: string;
+  summary: string;
+  author: string;
+  /** Seconds since the Unix epoch. */
+  timestamp: number;
+}
+
+export interface GitBranchInfo {
+  name: string;
+  current: boolean;
+}
+
 export interface GitCommitResult {
   sha: string;
   summary: string;
@@ -587,6 +601,10 @@ export interface KernbookTransport {
   gitStatus(): Promise<GitRepoStatus>;
   gitInit(): Promise<GitRepoStatus>;
   gitCommit(message: string): Promise<GitCommitResult>;
+  gitLog(limit: number): Promise<GitLogEntry[]>;
+  gitBranches(): Promise<GitBranchInfo[]>;
+  /** Switches to a local branch, or creates it from HEAD when `create`. */
+  gitSwitchBranch(name: string, create: boolean): Promise<GitRepoStatus>;
   gitPull(strategy: GitPullStrategy): Promise<GitSyncResult>;
   gitPush(): Promise<GitSyncResult>;
   gitAbortSync(): Promise<GitSyncResult>;
