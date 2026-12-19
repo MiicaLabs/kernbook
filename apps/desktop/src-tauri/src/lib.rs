@@ -156,6 +156,7 @@ pub fn run() {
             commands::cmd_reset_sql,
             commands::cmd_stop_kernel,
             commands::cmd_interrupt_kernel,
+            commands::cmd_kernel_usage,
             commands::cmd_trust_workspace,
             commands::cmd_create_starter_workspace,
             commands::cmd_starter_exists,

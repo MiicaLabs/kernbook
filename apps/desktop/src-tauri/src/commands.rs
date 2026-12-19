@@ -1358,6 +1358,21 @@ pub async fn cmd_interrupt_kernel(state: State<'_, AppState>) -> Result<(), Stri
     }
 }
 
+/// Memory and CPU of the active kernel and its helpers, for the top bar; `None` without a running kernel.
+#[tauri::command]
+pub async fn cmd_kernel_usage(
+    state: State<'_, AppState>,
+) -> Result<Option<kernbook_runtime::session::ProcessUsage>, String> {
+    let session = state.active_session.lock().await.clone();
+    Ok(match session {
+        // `ps` is a blocking call.
+        Some(session) => tokio::task::spawn_blocking(move || session.usage())
+            .await
+            .map_err(|e| e.to_string())?,
+        None => None,
+    })
+}
+
 #[tauri::command]
 pub async fn cmd_get_preferences(state: State<'_, AppState>) -> Result<Preferences, String> {
     state.db.get_preferences().await
