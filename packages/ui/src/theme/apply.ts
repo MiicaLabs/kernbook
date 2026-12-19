@@ -1,5 +1,5 @@
 import type { ThemeMode, UserPreferences } from "../ports";
-import { themeStore } from "../lib/theme-store";
+import { PRESET_KEY, themeStore } from "../lib/theme-store";
 import { sanitizeCodeFontFamily } from "../lib/preferences";
 
 export const SYSTEM_MONO =
@@ -29,7 +29,10 @@ export function applyPreferencesToRoot(root: HTMLElement, prefs: UserPreferences
   root.classList.toggle("dark", dark);
   root.dataset.theme = dark ? "dark" : "light";
 
+  // Screen readers pick their voice from the page language.
+  root.lang = prefs.locale;
   root.dataset.themePreset = prefs.themePreset;
+  if (root === document.documentElement) localStorage.setItem(PRESET_KEY, prefs.themePreset);
   root.dataset.density = prefs.uiDensity;
   root.dataset.contrast =
     prefs.contrastMode === "system" ? (media("(prefers-contrast: more)") ? "high" : "default") : prefs.contrastMode;
@@ -42,4 +45,18 @@ export function applyPreferencesToRoot(root: HTMLElement, prefs: UserPreferences
   root.style.setProperty("--qs-code-font", codeFontStack(prefs.codeFontFamily));
   root.style.setProperty("--qs-code-font-size", `${prefs.codeFontSize}px`);
   root.style.setProperty("--qs-ui-zoom", String(prefs.uiZoom / 100));
+}
+
+const SYSTEM_QUERIES = ["(prefers-color-scheme: dark)", "(prefers-reduced-motion: reduce)", "(prefers-contrast: more)"];
+
+/**
+ * Applies `prefs` now and again whenever the OS changes its color scheme, motion or contrast preference,
+ * so the Auto and System settings follow it live. Returns the unsubscribe function.
+ */
+export function followPreferences(root: HTMLElement, prefs: UserPreferences): () => void {
+  const apply = () => applyPreferencesToRoot(root, prefs);
+  apply();
+  const lists = SYSTEM_QUERIES.flatMap((q) => window.matchMedia?.(q) ?? []);
+  lists.forEach((list) => list.addEventListener("change", apply));
+  return () => lists.forEach((list) => list.removeEventListener("change", apply));
 }

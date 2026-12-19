@@ -83,7 +83,7 @@ import { I18nProvider, translate, useI18n } from "./i18n";
 import { PreferencesProvider } from "./lib/preferences-context";
 import { isIgnored } from "./lib/manifest-filter";
 import { defaultUserPreferences, parseUserPreferences } from "./lib/preferences";
-import { applyPreferencesToRoot } from "./theme/apply";
+import { followPreferences } from "./theme/apply";
 import { currentPlatform } from "./lib/platform";
 import { WelcomeView } from "./views/WelcomeView";
 
@@ -146,7 +146,7 @@ export function KernbookApp({ transport }: { transport: KernbookTransport }) {
     );
   }, [transport]);
   useEffect(() => {
-    if (prefsLoaded) applyPreferencesToRoot(document.documentElement, userPrefs);
+    if (prefsLoaded) return followPreferences(document.documentElement, userPrefs);
   }, [prefsLoaded, userPrefs]);
   const updateUserPrefs = useCallback(
     (patch: Partial<UserPreferences>) => {

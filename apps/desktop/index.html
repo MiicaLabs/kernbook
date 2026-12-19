@@ -8,7 +8,7 @@
     <link rel="apple-touch-icon" href="../../assets/brand/web/web-apple-touch-180.png" />
     <title>kernbook</title>
     <script>
-      // Applies the saved theme before the first paint; keep it in step with lib/theme-store.ts.
+      // Applies the saved theme and preset before the first paint; keep it in step with lib/theme-store.ts (THEME_KEY, PRESET_KEY).
       (function () {
         try {
           var mode = localStorage.getItem("kernbook-theme");
@@ -16,6 +16,8 @@
           var root = document.documentElement;
           root.classList.toggle("dark", dark);
           root.dataset.theme = dark ? "dark" : "light";
+          var preset = localStorage.getItem("kernbook-theme-preset");
+          if (preset === "warm-paper" || preset === "high-contrast" || preset === "quiet-studio") root.dataset.themePreset = preset;
         } catch (e) {}
       })();
     </script>

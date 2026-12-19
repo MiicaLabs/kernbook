@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 import type { ThemeMode } from "../ports";
 
 export const THEME_KEY = "kernbook-theme";
+/** The theme preset, cached for the same first-paint script; the preferences document stays the source of truth. */
+export const PRESET_KEY = "kernbook-theme-preset";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 const isMode = (value: unknown): value is ThemeMode =>
