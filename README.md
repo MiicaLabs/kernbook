@@ -92,7 +92,7 @@ Secrets are stored in the D-Bus Secret Service (GNOME Keyring or KWallet) and ar
 
 ```sh
 pnpm install
-cd apps/desktop && cargo tauri dev   # needs `cargo install tauri-cli --version "^2"`
+pnpm dev   # runs `cargo tauri dev` in apps/desktop; needs `cargo install tauri-cli --version "^2"`
 ```
 
 Frontend only: `pnpm dev:desktop`, then open `http://localhost:5173` (IPC calls fail outside the Tauri shell).
@@ -100,7 +100,7 @@ Frontend only: `pnpm dev:desktop`, then open `http://localhost:5173` (IPC calls 
 ## Build and check
 
 ```sh
-cd apps/desktop && cargo tauri build
+pnpm build   # cargo tauri build in apps/desktop
 cargo check --workspace
 pnpm typecheck
 ```

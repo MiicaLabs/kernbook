@@ -3,6 +3,8 @@
   "private": true,
   "packageManager": "pnpm@10.0.0",
   "scripts": {
+    "dev": "cd apps/desktop && cargo tauri dev",
+    "build": "cd apps/desktop && cargo tauri build",
     "dev:desktop": "pnpm --filter @kernbook/desktop dev",
     "build:desktop": "pnpm --filter @kernbook/desktop build",
     "typecheck": "pnpm -r --if-present run typecheck",
