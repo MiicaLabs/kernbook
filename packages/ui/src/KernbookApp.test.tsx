@@ -32,7 +32,7 @@ describe("shell without a workspace", () => {
   it("shows the file list and the status bar once a folder is open", async () => {
     render(<KernbookApp transport={withWorkspace("/Users/demo/notebooks")} />);
     await screen.findByRole("navigation", { name: "Workspace files" });
-    expect(screen.getByText(/No active kernel|Kernel:/)).toBeTruthy();
+    expect(screen.getByTestId("status-bar").textContent).toContain("Release notes");
   });
 });
 

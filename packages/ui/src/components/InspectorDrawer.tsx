@@ -38,6 +38,7 @@ export function InspectorDrawer({
   variablesLoading,
   onRefreshVariables,
   outlineItems,
+  tabRequest = null,
 }: {
   trusted: boolean;
   /** Crates only apply to Rust cells, so the panel is hidden for a notebook without any. */
@@ -57,6 +58,8 @@ export function InspectorDrawer({
   variablesLoading: boolean;
   onRefreshVariables: () => void;
   outlineItems: { id: string; label: string; level?: 1 | 2 | 3; accent?: "amber" | "default" }[];
+  /** Brings a tab forward, for the status bar's shortcuts. */
+  tabRequest?: { tab: string; at: number } | null;
 }) {
   const { t } = useI18n();
   const [crateInput, setCrateInput] = useState("");
@@ -70,6 +73,9 @@ export function InspectorDrawer({
   useEffect(() => {
     if (!showCrates) setTab((current) => (current === "crates" ? "variables" : current));
   }, [showCrates]);
+  useEffect(() => {
+    if (tabRequest) setTab(tabRequest.tab);
+  }, [tabRequest]);
   const tabCount = 2 + Number(showCrates) + Number(!!mirror.cellId);
 
   const handleSubmit = (e: React.FormEvent) => {

@@ -27,6 +27,7 @@ import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CommandPalette } from "./components/CommandPalette";
 import { InspectorDrawer } from "./components/InspectorDrawer";
 import { NotebookTitleBar } from "./components/NotebookTitleBar";
+import { StatusBar } from "./components/StatusBar";
 import { ResizeHandle } from "./components/ResizeHandle";
 import { DraftNotice } from "./components/DraftNotice";
 import { RestrictedBanner } from "./components/RestrictedBanner";
@@ -691,6 +692,14 @@ function KernbookShell({
     }
   };
 
+  const [lastRun, setLastRun] = useState<{ at: Date; ok: boolean } | null>(null);
+  // A request to show one inspector tab; `at` makes the same tab requestable twice.
+  const [inspectorTab, setInspectorTab] = useState<{ tab: string; at: number } | null>(null);
+  const showInspectorTab = (tab: string) => {
+    setRightOpen(true);
+    setInspectorTab({ tab, at: Date.now() });
+  };
+
   const handleReorder = (from: number, to: number) => updateCells((cells) => moveItem(cells, from, to));
 
   const handleChangePin = (id: string, pin: PinMode | null) =>
@@ -1144,6 +1153,7 @@ function KernbookShell({
                 onMirror={() => setRightOpen(true)}
                 onFocusCell={setActiveCellId}
                 onRunEnd={(ok) => {
+                  setLastRun({ at: new Date(), ok });
                   void refreshStatus();
                   // A run can build crates into the shared cache.
                   void rustCache.refresh();
@@ -1257,23 +1267,28 @@ function KernbookShell({
             variablesLoading={variablesLoading}
             onRefreshVariables={() => void refreshVariables()}
             outlineItems={outlineItems}
+            tabRequest={inspectorTab}
           />
         )}
       </div>
 
-      {/* 3. Slim 28px Status Bar */}
       {!emptyShell && (
-        <footer className="h-7 shrink-0 bg-surface-panel border-t border-divider px-4 flex items-center justify-between text-[11px] select-none">
-          <span className="font-mono text-on-surface-variant">
-            {status?.active_kernel ? t("app.kernelName", { kernel: status.active_kernel }) : t("app.noActiveKernel")}
-          </span>
-          {isNotebook && (
-            <div className="flex items-center gap-4">
-              <span className="font-mono text-on-surface-muted">UTF-8</span>
-              <span className="text-on-surface-muted">{t("app.fileFormat")}</span>
-            </div>
-          )}
-        </footer>
+        <StatusBar
+          notebook={isNotebook && !!doc}
+          activeKernel={status?.active_kernel || null}
+          defaultKernel={doc?.default_kernel ?? "rust"}
+          onChangeKernel={(name) => {
+            setDoc((d) => d && { ...d, default_kernel: name });
+            setDirty(true);
+          }}
+          lastRun={lastRun}
+          onShowVariables={() => showInspectorTab("variables")}
+          onShowLogs={() => {
+            const bar = document.querySelector('[data-testid="pinned-bar"]');
+            if (bar) bar.scrollIntoView({ block: "end", behavior: "smooth" });
+            else toast.info(t("status.noTasks"));
+          }}
+        />
       )}
 
       <ConfirmDialog

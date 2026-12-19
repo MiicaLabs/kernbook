@@ -681,6 +681,14 @@ export const en = {
   "app.runOptions": "More ways to run",
   "app.runAbove": "Run cells above",
   "app.runFromHere": "Run from here",
+  "status.variables": "Variables",
+  "status.logs": "Logs",
+  "status.noTasks": "No background task in this notebook. Pin a cell as Background to run one.",
+  "status.lastRun": "Last run",
+  "status.kernel": "Notebook kernel",
+  "status.defaultKernel": "{kernel} (default)",
+  "status.releaseNotes": "Release notes",
+  "status.noReleaseNotes": "No release notes for this version.",
   "title.rename": "Notebook name",
   "title.renameHint": "Click to rename",
   "title.favorite": "Add to favorites",
@@ -703,8 +711,6 @@ export const en = {
   "app.trustAnyway": "Trust anyway",
   "app.unsavedChanges": "Unsaved changes",
   "app.closeNotebook": "Close notebook",
-  "app.noActiveKernel": "No active kernel",
-  "app.kernelName": "Kernel: {kernel}",
   "app.loading": "Loading kernbook",
   "app.nav.runtimes": "Runtimes",
   "app.nav.secrets": "Secrets",
@@ -732,7 +738,6 @@ export const en = {
   "app.saveAndQuit": "Save and quit",
   "common.close": "Close",
   "app.crateAlreadyAdded": "{name} is already added",
-  "app.fileFormat": "Markdown (.md)",
 } as const;
 
 export type TranslationKey = keyof typeof en;
