@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import {
   ChevronDown,
   Cpu,
@@ -817,6 +817,11 @@ function KernbookShell({
 
   // Without an open notebook the notebook route falls back to the welcome screen.
   const view: ActiveRoute = route === "notebook" && !doc ? "welcome" : route;
+  // Every page opens at its top, not at the scroll position the previous page left on the shared container.
+  const mainRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  }, [view]);
   // Configures one language, and opens Doctor where its steps and live log show; with nothing Auto-Configure
   // can run for it, Doctor still shows what is missing.
   const setUpLanguage = (id: LanguageId) => {
@@ -1205,7 +1210,7 @@ function KernbookShell({
           />
         )}
 
-        <main className="flex-1 bg-surface overflow-y-auto px-6 py-5">
+        <main ref={mainRef} className="flex-1 bg-surface overflow-y-auto px-6 py-5">
           {/* Stays mounted behind other views so cell outputs survive navigation. */}
           {doc && (
             <div hidden={view !== "notebook"}>
