@@ -68,6 +68,28 @@ pub fn redact<'a>(text: &str, secrets: impl IntoIterator<Item = &'a str>) -> Str
     })
 }
 
+/// Like `redact`, for text that may have been cut short (a variable preview): a tail that is the start of a
+/// secret, at least `MIN_SECRET_LEN` bytes long, is replaced as well.
+pub fn redact_preview(text: &str, secrets: &[&str]) -> String {
+    let mut out = redact(text, secrets.iter().copied());
+    let cut = secrets
+        .iter()
+        .filter(|secret| secret.len() >= MIN_SECRET_LEN)
+        .flat_map(|secret| {
+            secret
+                .char_indices()
+                .map(|(i, c)| i + c.len_utf8())
+                .filter(|&len| len >= MIN_SECRET_LEN && out.ends_with(&secret[..len]))
+                .max()
+        })
+        .max();
+    if let Some(len) = cut {
+        out.truncate(out.len() - len);
+        out.push_str(REDACTED);
+    }
+    out
+}
+
 /// FNV-1a over `source`: tells whether a cell's code changed since its output was cached.
 /// Trailing whitespace is ignored, as saving and reopening a notebook can change it.
 pub fn source_hash(source: &str) -> String {
@@ -464,6 +486,23 @@ mod tests {
         assert_eq!(redact("nothing to see", [secret]), "nothing to see");
         // Too short to be told from ordinary text.
         assert_eq!(redact("ab ab", ["ab"]), "ab ab");
+    }
+
+    #[test]
+    fn a_preview_cut_inside_a_secret_hides_its_start() {
+        let secret = "s3cr3t-value/9";
+        // The kernel cut the preview a few characters into the secret.
+        assert_eq!(
+            redact_preview("{'key': 's3cr3t-v", &[secret]),
+            format!("{{'key': '{REDACTED}")
+        );
+        assert_eq!(
+            redact_preview("'s3cr3t-value/9' and more", &[secret]),
+            format!("'{REDACTED}' and more")
+        );
+        // Fewer than MIN_SECRET_LEN bytes of the secret cannot be told from ordinary text.
+        assert_eq!(redact_preview("x = 's3c", &[secret]), "x = 's3c");
+        assert_eq!(redact_preview("harmless", &[secret]), "harmless");
     }
 
     #[tokio::test]

@@ -11,7 +11,9 @@ use kernbook_runtime::setup::SetupEvent;
 use kernbook_runtime::spawner::JupyterSpawner;
 use kernbook_runtime::sql::SqlEngine;
 use kernbook_runtime::workspace::{WorkspaceTreeWatcher, shared_echo_guard};
-use kernbook_storage::cache::{CachedOutput, REDACTED, RecentNotebook, redact, source_hash};
+use kernbook_storage::cache::{
+    CachedOutput, REDACTED, RecentNotebook, redact_preview, source_hash,
+};
 use kernbook_storage::db::{DbWriter, Preferences};
 use kernbook_storage::secrets::{self, KernelSecret};
 use serde::Serialize;
@@ -1322,7 +1324,10 @@ pub async fn cmd_list_variables(state: State<'_, AppState>) -> Result<Vec<Variab
 fn redact_previews(variables: &mut [VariableInfo], secrets: Option<&[Zeroizing<String>]>) {
     for variable in variables.iter_mut().filter(|v| !v.value_preview.is_empty()) {
         variable.value_preview = match secrets {
-            Some(values) => redact(&variable.value_preview, values.iter().map(|s| s.as_str())),
+            Some(values) => {
+                let values: Vec<&str> = values.iter().map(|s| s.as_str()).collect();
+                redact_preview(&variable.value_preview, &values)
+            }
             None => REDACTED.to_owned(),
         };
     }
@@ -1624,9 +1629,13 @@ mod tests {
             var("'cHl2YWwxMjM0NQ=='"),
             var("'harmless'"),
             var(""),
+            var("{'k': 'pyval1"),
         ];
         redact_previews(&mut vars, Some(&secret));
         assert_eq!(vars[0].value_preview, "'[REDACTED]'");
+        // A preview cut inside the secret does not show its start.
+        assert_eq!(vars[4].value_preview, "{'k': '[REDACTED]");
+        vars.truncate(4);
         // Only whole Base64 quartets are matched, so a padded tail may remain; the body must not.
         assert!(
             vars[1].value_preview.contains(REDACTED) && !vars[1].value_preview.contains("cHl2YWwx")
