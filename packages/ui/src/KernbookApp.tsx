@@ -802,7 +802,7 @@ function KernbookShell({
   const widths = fitWidths(savedWidths, open, viewport);
   const resize = (side: Side, width: number) =>
     layoutStore.set(side, clampWidth(side, width, widths, open, viewport));
-  const workspaceName = basename(status?.workspace_dir ?? "") || t("app.workspace");
+  const workspaceName = manifest?.workspace.name || basename(status?.workspace_dir ?? "") || t("app.workspace");
 
   // Until the host has answered, a bare window: no shell and no screen that the answer could replace.
   if (!booted) {
@@ -1055,6 +1055,8 @@ function KernbookShell({
                     <WorkspaceTreePanel
                       key={files.map((f) => f.path).join("|")}
                       ignorePaths={ignorePaths}
+                      label={manifest?.workspace.name ?? undefined}
+                      description={manifest?.workspace.description}
                       root={status.workspace_dir}
                       selectedPath={doc?.path ?? null}
                       onOpen={(path) => void openFile(path)}

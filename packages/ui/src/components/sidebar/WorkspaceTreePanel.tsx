@@ -21,8 +21,12 @@ export function WorkspaceTreePanel({
   createRequest,
   onCreateRequestHandled,
   ignorePaths = [],
+  label,
+  description,
 }: {
   root: string;
+  label?: string;
+  description?: string | null;
   selectedPath: string | null;
   onOpen: (path: string) => void;
   onPathChanged?: (from: string, to: string) => void;
@@ -65,6 +69,8 @@ export function WorkspaceTreePanel({
       )}
       <WorkspaceTree
         root={root}
+        label={label}
+        description={description}
         tree={tree}
         selectedPath={selectedPath}
         onOpen={onOpen}

@@ -23,6 +23,10 @@ type Done = unknown;
 export interface WorkspaceTreeProps {
   /** Absolute path of the workspace root: the key the open folders are saved under, and the root drop target. */
   root: string;
+  /** Heading of the tree, such as the manifest's workspace name; the folder name when absent. */
+  label?: string;
+  /** Shown as the heading's tooltip, such as the manifest's description. */
+  description?: string | null;
   tree: WorkspaceTreeNode[];
   selectedPath: string | null;
   onOpen: (path: string) => void;
@@ -151,6 +155,8 @@ function NameInput({
 /** The collapsible folder and notebook tree of the open workspace. Controlled: the parent owns the data and performs the actions. */
 export function WorkspaceTree({
   root,
+  label,
+  description,
   tree,
   selectedPath,
   onOpen,
@@ -298,10 +304,10 @@ export function WorkspaceTree({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-tree-panel">
-      <div className="px-3 pt-3 pb-1.5" title={root}>
+      <div className="px-3 pt-3 pb-1.5" title={description ? `${description}\n${root}` : root}>
         <h2 className="truncate text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
           <span className="sr-only">{t("tree.filesLabel")}</span>
-          {root.split("/").filter(Boolean).pop() ?? t("tree.files")}
+          {label || (root.split("/").filter(Boolean).pop() ?? t("tree.files"))}
         </h2>
       </div>
 
