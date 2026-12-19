@@ -90,7 +90,7 @@ describe("Configure in Environment Doctor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Check your languages" });
 
-    const rustRow = () => screen.getByText("evcxr").closest("li") as HTMLElement;
+    const rustRow = () => screen.getByText("Rust", { selector: "li p" }).closest("li") as HTMLElement;
     fireEvent.click(await within(rustRow()).findByRole("button", { name: "Auto-Configure" }));
     expect(await within(rustRow()).findByText("Configuring…")).toBeTruthy();
     await waitFor(() => expect(within(rustRow()).getByText("Ready")).toBeTruthy(), { timeout: 15000 });

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SetupRun } from "../hooks/use-auto-configure";
 import { I18nProvider } from "../i18n";
@@ -27,19 +27,25 @@ const DENO_MISSING: DoctorCheck = {
   remediation_cmd: "brew install deno",
 };
 
+const GO_MISSING: DoctorCheck[] = [
+  { id: "go_toolchain", title: "Go", detail: "", badge: "", severity: "warning", language: "go", fix_steps: ["go-install"] },
+  { id: "gonb_kernel", title: "gonb", detail: "", badge: "", severity: "warning", language: "go", fix_steps: ["gonb-install"] },
+];
+
 const show = ({
   list = statuses("ready", "ready"),
   checks = [] as DoctorCheck[],
   setupRun = IDLE,
   locale = "en" as Locale,
   picked = "/Users/me/work" as string | null,
+  changed = null as { path: string; empty: boolean } | null,
 } = {}) => {
   const props = {
     onCheck: vi.fn(),
     onSetUp: vi.fn(),
     onOpenDoctor: vi.fn(),
     onUpdatePrefs: vi.fn(),
-    onChangeFolder: vi.fn(),
+    onChangeFolder: vi.fn(async () => changed),
     onPickFolder: vi.fn(async () => picked),
     onFinish: vi.fn(),
   };
@@ -88,26 +94,54 @@ describe("OnboardingView", () => {
     expect(screen.getByText("Du .md pur sur votre disque. Aucune télémétrie. Aucune IA.")).toBeTruthy();
   });
 
-  it("lists the five beats of the polyglot scene and jumps to the one clicked", () => {
+  it("lists four chapters and jumps to the one clicked, with a still card while no clip is bundled", () => {
     show();
     goTo(2);
-    const beat = screen.getByRole("button", { name: "Your file stays clean, ready for Git." });
-    fireEvent.click(beat);
-    expect(beat.getAttribute("aria-current")).toBe("step");
-    expect(screen.getByRole("group", { name: /one Markdown file runs five languages/ })).toBeTruthy();
+    const list = screen.getByRole("button", { name: /side by side in one \.md file/ }).closest("ol") as HTMLElement;
+    expect(within(list).getAllByRole("button")).toHaveLength(4);
+    expect(document.querySelector("video")).toBeNull();
+    const git = within(list).getByRole("button", { name: /Git diffs show only your edits/ });
+    fireEvent.click(git);
+    expect(git.getAttribute("aria-current")).toBe("step");
+    expect(screen.getByRole("img", { name: /Git diffs show only your edits/ })).toBeTruthy();
+    expect(document.querySelector("[aria-live=polite]")?.textContent).toMatch(/Git diffs show only your edits/);
   });
 
-  it("checks the runtimes live and sets up a missing one without leaving the step", () => {
-    const { onCheck, onSetUp } = show({ list: statuses("missing", "ready"), checks: [DENO_MISSING] });
+  it("checks the runtimes live and sets up any missing one without leaving the step", () => {
+    const { onCheck, onSetUp } = show({ list: statuses("ready", "ready"), checks: [DENO_MISSING, ...GO_MISSING] });
     goTo(3);
     expect(onCheck).toHaveBeenCalled();
-    expect(screen.getAllByText("Not detected")).toHaveLength(3); // Python, TypeScript, Go
-    click("Auto-Configure");
-    expect(onSetUp).toHaveBeenCalledWith("python");
+    expect(screen.getAllByText("Not detected")).toHaveLength(2); // TypeScript, Go
+    // Go has installer steps: Auto-Configure. This Deno check has none: its command to copy.
+    const goRow = screen.getByText("Go").closest("li") as HTMLElement;
+    fireEvent.click(within(goRow).getByRole("button", { name: "Auto-Configure" }));
+    expect(onSetUp).toHaveBeenCalledWith("go");
     expect(screen.getByRole("button", { name: "Copy install command" }).getAttribute("title")).toBe("brew install deno");
     expect(step()).toBe("3");
+    click("Re-check");
+    expect(onCheck).toHaveBeenCalledTimes(2);
     click("Next");
     expect(step()).toBe("4");
+  });
+
+  it("keeps the French setup button short", () => {
+    show({ list: statuses("ready", "missing"), locale: "fr" });
+    for (let i = 1; i < 3; i++) click(i === 1 ? "Commencer" : "Suivant");
+    expect(screen.getAllByRole("button", { name: "Configurer" }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Re-vérifier" })).toBeTruthy();
+  });
+
+  it("turns trust off when the new folder is changed to one that already holds files", async () => {
+    const { onFinish } = show({ changed: { path: "/Users/me/old", empty: false } });
+    goTo(4);
+    const trust = screen.getByRole("switch", { name: "Trust this new folder" });
+    expect(trust.getAttribute("aria-checked")).toBe("true");
+    click("Change…");
+    await waitFor(() => expect(trust.getAttribute("aria-checked")).toBe("false"));
+    expect(screen.queryByRole("button", { name: "Skip for now" })).toBeNull();
+    click("Continue");
+    click("Open kernbook");
+    expect(onFinish).toHaveBeenCalledWith({ template: "welcome", inWorkspace: false, trust: false });
   });
 
   it("shows why a setup stopped, with its log one click away", () => {
@@ -129,6 +163,8 @@ describe("OnboardingView", () => {
     expect(await screen.findByText("/Users/me/work")).toBeTruthy();
     fireEvent.click(within(screen.getByRole("group", { name: "Theme" })).getByRole("button", { name: "Dark" }));
     expect(onUpdatePrefs).toHaveBeenCalledWith({ themeMode: "dark" });
+    fireEvent.click(within(screen.getByRole("group", { name: "Color theme" })).getByRole("button", { name: "Warm Paper" }));
+    expect(onUpdatePrefs).toHaveBeenCalledWith({ themePreset: "warm-paper" });
     click("Continue");
     fireEvent.click(screen.getByRole("radio", { name: /Local runbook/ }));
     click("Open kernbook");
@@ -141,7 +177,7 @@ describe("OnboardingView", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Open Existing Folder/ }));
     await Promise.resolve();
     expect(screen.getByRole("radio", { name: /New kernbook folder/ }).getAttribute("aria-checked")).toBe("true");
-    click("Skip for now");
+    click("Continue");
     click("Open kernbook");
     expect(onFinish).toHaveBeenCalledWith({ template: "welcome", inWorkspace: false, trust: true });
   });

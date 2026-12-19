@@ -69,7 +69,9 @@ export function ChoiceCard({
 export function PathChip({ path, trailing, muted }: { path: string; trailing?: string; muted?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg border border-divider bg-surface-inset px-2.5 py-1.5 font-mono text-xs">
-      <span className={cn("truncate", muted ? "text-on-surface-muted" : "text-on-surface")}>{path}</span>
+      <span title={path} className={cn("truncate", muted ? "text-on-surface-muted" : "text-on-surface")}>
+        {path}
+      </span>
       {trailing && <span className="shrink-0 text-on-surface-muted">{trailing}</span>}
     </div>
   );

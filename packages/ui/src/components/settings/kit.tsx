@@ -118,7 +118,7 @@ export function Segmented<T extends string | number>({
 
 /** One option of a pill of choices: shared by `Segmented`, the theme mode switch and multi-select pills. */
 export const SEGMENT_ITEM =
-  "h-7 gap-1.5 rounded-full px-3.5 text-[12px] text-on-surface-variant hover:bg-transparent hover:text-on-surface aria-pressed:bg-surface-card aria-pressed:font-semibold aria-pressed:text-on-surface aria-pressed:shadow-xs";
+  "h-7 gap-1.5 rounded-full px-3.5 text-[12px] text-on-surface-variant hover:bg-transparent hover:text-on-surface aria-pressed:bg-surface-card aria-pressed:font-semibold aria-pressed:text-on-surface aria-pressed:shadow-xs aria-pressed:ring-1 aria-pressed:ring-outline";
 
 /** The outline pill button every settings action uses. */
 export const PILL_BUTTON = "h-8 w-fit shrink-0 rounded-full border-divider bg-surface-inset px-3.5 text-[12px] hover:bg-surface-hover";

@@ -3,13 +3,20 @@ import { useI18n } from "../../i18n";
 import type { ThemeModeSetting, ThemePreset, UserPreferences } from "../../ports";
 import { Button } from "../../primitives/button";
 import { Switch } from "../../primitives/switch";
+import { ToggleGroup, ToggleGroupItem } from "../../primitives/toggle-group";
 import { Segmented } from "../settings/kit";
 import { ChoiceCard, PathChip } from "./cards";
 
 export type WorkspaceChoice = "starter" | "open";
 
 const MODES: ThemeModeSetting[] = ["auto", "light", "dark"];
-const PRESETS: ThemePreset[] = ["miica-obsidian", "quiet-studio", "warm-paper", "high-contrast"];
+/** Each preset's canvas and accent, so the choice reads at a glance. */
+const PRESETS: { id: ThemePreset; swatch: [string, string] }[] = [
+  { id: "miica-obsidian", swatch: ["#000000", "#8473FF"] },
+  { id: "quiet-studio", swatch: ["#F7F8FA", "#1A73E8"] },
+  { id: "warm-paper", swatch: ["#F5EFE3", "#9A4A12"] },
+  { id: "high-contrast", swatch: ["#FFFFFF", "#0033CC"] },
+];
 
 /** Step 4: where notebooks live (a new folder or one already in use) and how the app looks. */
 export function WorkspaceSetup({
@@ -39,7 +46,7 @@ export function WorkspaceSetup({
     <div className="m-auto flex w-full max-w-[520px] flex-col gap-5">
       <section aria-label={t("onboarding.workspace")} className="flex flex-col gap-2">
         <h2 className="px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">{t("onboarding.workspace")}</h2>
-        <div role="radiogroup" aria-label={t("onboarding.workspace")} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div role="radiogroup" aria-label={t("onboarding.workspace")} className="flex flex-col gap-3">
           <ChoiceCard
             selected={choice === "starter"}
             onSelect={() => onChoice("starter")}
@@ -68,7 +75,7 @@ export function WorkspaceSetup({
             description={t("onboarding.openExistingDesc")}
           >
             <PathChip path={openedFolder ?? t("onboarding.chooseFolder")} muted={!openedFolder} />
-            <div className="flex flex-col items-start gap-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <span className="inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-container px-2.5 text-xs font-medium text-on-amber-container">
                 <span className="size-1.5 rounded-full bg-amber" />
                 {t("onboarding.restrictedMode")}
@@ -88,12 +95,32 @@ export function WorkspaceSetup({
             options={MODES.map((mode) => ({ value: mode, label: t(`settings.theme.${mode}`) }))}
             onChange={(themeMode) => onUpdatePrefs({ themeMode })}
           />
-          <Segmented
-            label={t("settings.preset.title")}
-            value={prefs.themePreset}
-            options={PRESETS.map((preset) => ({ value: preset, label: t(`settings.preset.${preset}`) }))}
-            onChange={(themePreset) => onUpdatePrefs({ themePreset })}
-          />
+          {/* Four presets do not fit one pill row: a 2×2 grid keeps every name on one line. */}
+          <ToggleGroup
+            aria-label={t("settings.preset.title")}
+            spacing={2}
+            value={[prefs.themePreset]}
+            onValueChange={([next]) => {
+              const preset = PRESETS.find((p) => p.id === next);
+              if (preset) onUpdatePrefs({ themePreset: preset.id });
+            }}
+            className="grid w-full grid-cols-2"
+          >
+            {PRESETS.map(({ id, swatch }) => (
+              <ToggleGroupItem
+                key={id}
+                value={id}
+                className="h-9 justify-start gap-2 rounded-xl border border-divider px-3 text-[12px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface aria-pressed:border-primary aria-pressed:bg-surface-inset aria-pressed:font-semibold aria-pressed:text-on-surface"
+              >
+                <span aria-hidden className="flex -space-x-1">
+                  {swatch.map((color) => (
+                    <span key={color} className="size-3 rounded-full ring-1 ring-outline" style={{ background: color }} />
+                  ))}
+                </span>
+                {t(`settings.preset.${id}`)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         </div>
       </section>
 
