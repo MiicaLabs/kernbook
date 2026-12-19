@@ -181,7 +181,7 @@ describe("cell gutter", () => {
     expect(document.body.textContent).not.toMatch(/\[\d+\]/);
     fireEvent.click(screen.getByRole("button", { name: "Run cell" }));
     const output = await screen.findByTestId("cell-output");
-    await waitFor(() => expect(output.textContent).toMatch(/✓ 142 ms/));
+    await waitFor(() => expect(output.textContent).toMatch(/✓ 0.14 s/));
     expect(document.body.textContent).not.toMatch(/\[\d+\]/);
   });
 });

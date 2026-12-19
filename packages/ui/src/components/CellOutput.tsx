@@ -15,6 +15,9 @@ export interface TableResult {
   truncated: boolean;
 }
 
+/** A run time as the status line shows it: `0.14 s`. */
+export const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
+
 const NUMBER = /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/;
 
 const asTsv = (t: TableResult) =>
@@ -66,7 +69,7 @@ function ResultTable({ table, durationMs }: { table: TableResult; durationMs: nu
           : table.total_rows === 1
             ? t("output.row")
             : t("output.rows", { count: table.total_rows.toLocaleString() })}
-        {durationMs !== null && ` • ${durationMs} ms`}
+        {durationMs !== null && ` • ${seconds(durationMs)}`}
       </p>
     </div>
   );
@@ -116,10 +119,11 @@ export function CellOutput({
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const [showFullTrace, setShowFullTrace] = useState(false);
+  const [folded, setFolded] = useState(false);
   const failed = error !== null;
   const interrupted = error?.interrupted === true;
   // Rust panic backtraces open on the cell's own frames; the rest is one click away.
-  const folded = error?.detail ? foldBacktrace(error.detail) : null;
+  const backtrace = error?.detail ? foldBacktrace(error.detail) : null;
   const empty = !running && !failed && !table && rich.length === 0 && stdout.length === 0 && stderr.length === 0 && result === null;
 
   const copy = async () => {
@@ -137,6 +141,16 @@ export function CellOutput({
     <section aria-label={t("output.title")} className="flex flex-col gap-1">
       <header className="flex items-center justify-between gap-3 text-[11px] select-none">
         <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-expanded={!folded}
+            aria-label={folded ? t("output.unfold") : t("output.fold")}
+            onClick={() => setFolded(!folded)}
+            className="-ml-1 text-on-surface-muted hover:text-on-surface"
+          >
+            <ChevronDown className={`transition-transform duration-150 ${folded ? "-rotate-90" : ""}`} />
+          </Button>
           <span className="font-mono font-medium text-on-surface-variant">{t("output.title")}</span>
           <span
             role="status"
@@ -149,7 +163,7 @@ export function CellOutput({
             }`}
           >
             {running ? t("output.running") : interrupted ? t("output.interrupted") : failed ? t("output.failed") : "✓"}
-            {!running && durationMs !== null && ` ${durationMs} ms`}
+            {!running && durationMs !== null && ` ${seconds(durationMs)}`}
           </span>
           {cached && !running && (
             <Badge
@@ -182,7 +196,7 @@ export function CellOutput({
         </div>
       </header>
 
-      {empty ? (
+      {folded ? null : empty ? (
         <p className="font-mono text-[13px] text-on-surface-variant">
           {t("output.executedNoOutput", { ms: durationMs ?? 0 })}
         </p>
@@ -220,9 +234,9 @@ export function CellOutput({
               {error.detail && (
                 <>
                   <pre className={`${TEXT} text-on-surface-variant pt-1`}>
-                    {folded && !showFullTrace ? folded.folded : error.detail}
+                    {backtrace && !showFullTrace ? backtrace.folded : error.detail}
                   </pre>
-                  {folded && (
+                  {backtrace && (
                     <Button
                       variant="ghost"
                       size="xs"
@@ -234,9 +248,9 @@ export function CellOutput({
                       <span>
                         {showFullTrace
                           ? t("output.hideFrames")
-                          : folded.hiddenFrames === 1
+                          : backtrace.hiddenFrames === 1
                             ? t("output.showTraceOne")
-                            : t("output.showTrace", { count: folded.hiddenFrames })}
+                            : t("output.showTrace", { count: backtrace.hiddenFrames })}
                       </span>
                     </Button>
                   )}

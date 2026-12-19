@@ -42,6 +42,8 @@ export const en = {
   "output.cachedEdited": "Cached · Edited",
   "output.copy": "Copy",
   "output.clear": "Clear",
+  "output.fold": "Fold output",
+  "output.unfold": "Show output",
   "output.executedNoOutput": "✓ Executed in {ms} ms (no output)",
   "output.hideFrames": "Hide internal frames",
   "output.showTrace": "Show full trace ({count} internal frames hidden)",

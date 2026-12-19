@@ -43,6 +43,8 @@ export const fr = {
   "output.cachedEdited": "En cache · Modifié",
   "output.copy": "Copier",
   "output.clear": "Effacer",
+  "output.fold": "Replier la sortie",
+  "output.unfold": "Déplier la sortie",
   "output.executedNoOutput": "✓ Exécuté en {ms} ms (aucune sortie)",
   "output.hideFrames": "Masquer les frames internes",
   "output.showTrace": "Afficher la trace complète ({count} frames internes masquées)",
