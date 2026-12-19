@@ -167,7 +167,7 @@ export function SecretsView({
           >
             {t("secrets.new")}
           </DialogTrigger>
-          <DialogContent className="sm:max-w-md">
+          <DialogContent className="sm:max-w-md" closeLabel={t("common.close")}>
             <DialogHeader>
               <DialogTitle className="pr-8">{t("secrets.storeTitle", { scope: t(`secrets.scope.${scopeFilter}`) })}</DialogTitle>
             </DialogHeader>

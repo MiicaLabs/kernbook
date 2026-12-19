@@ -1,16 +1,17 @@
 import { useCallback, useState } from "react";
 import { useTransport } from "../context/transport-context";
+import type { TranslationKey } from "../i18n";
 import type { LanguageId } from "../lib/language-status";
 import type { DoctorCheck } from "../ports";
 
 /** Auto-Configure steps in the order the backend runs them, each with the language it sets up. */
-export const SETUP_STEPS: Record<string, { label: string; language: LanguageId }> = {
-  "xcode-clt": { label: "Apple command line tools", language: "rust" },
-  "rustup-install": { label: "Install the Rust toolchain", language: "rust" },
-  "rust-src": { label: "Add rust-src", language: "rust" },
-  "evcxr-register": { label: "Register the Rust kernel", language: "rust" },
-  "python-env": { label: "Create the Python environment", language: "python" },
-  "python-register": { label: "Register the Python kernel", language: "python" },
+export const SETUP_STEPS: Record<string, { label: TranslationKey; language: LanguageId }> = {
+  "xcode-clt": { label: "setup.steps.xcode-clt", language: "rust" },
+  "rustup-install": { label: "setup.steps.rustup-install", language: "rust" },
+  "rust-src": { label: "setup.steps.rust-src", language: "rust" },
+  "evcxr-register": { label: "setup.steps.evcxr-register", language: "rust" },
+  "python-env": { label: "setup.steps.python-env", language: "python" },
+  "python-register": { label: "setup.steps.python-register", language: "python" },
 };
 
 /** What one Doctor item needs: the steps that repair it. Each step belongs to exactly one item. */

@@ -40,7 +40,7 @@ export function RichHtml({ html, trusted }: { html: string; trusted: boolean }) 
         />
       </div>
       {clean.links.length > 0 && (
-        <ul aria-label="Links in this output" className="flex flex-wrap gap-x-3 gap-y-0.5 px-1 text-[11px]">
+        <ul aria-label={t("rich.links")} className="flex flex-wrap gap-x-3 gap-y-0.5 px-1 text-[11px]">
           {clean.links.map((url) => (
             <li key={url} className="min-w-0">
               <Button

@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, Copy, Filter, ChevronsUpDown } from "lucide-react";
+import { useI18n } from "../i18n";
 import { Button } from "../primitives/button";
 import { Input } from "../primitives/input";
 
 /** Scrollable, filterable list for long outputs (more than 100 lines). */
 export function VirtualizedOutput({ lines }: { lines: string[] }) {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -39,8 +41,8 @@ export function VirtualizedOutput({ lines }: { lines: string[] }) {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Filter ${lines.length.toLocaleString()} lines...`}
-            aria-label="Filter output lines"
+            placeholder={t("output.filterLines", { count: lines.length.toLocaleString() })}
+            aria-label={t("output.filterLabel")}
             className="h-auto rounded-none border-0 bg-transparent p-0 font-mono text-[11px] text-on-surface placeholder:text-on-surface-muted focus-visible:ring-0 dark:bg-transparent md:text-[11px]"
           />
         </div>
@@ -52,7 +54,7 @@ export function VirtualizedOutput({ lines }: { lines: string[] }) {
             variant="ghost"
             size="icon"
             onClick={() => void handleCopy()}
-            aria-label="Copy all output"
+            aria-label={t("output.copyAll")}
             className="w-6 h-6 rounded-full text-on-surface-variant hover:text-on-surface"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald" /> : <Copy className="w-3.5 h-3.5" />}
@@ -100,8 +102,8 @@ export function VirtualizedOutput({ lines }: { lines: string[] }) {
           <ChevronsUpDown className="w-3.5 h-3.5 text-primary" />
           <span>
             {expanded
-              ? "Collapse Output"
-              : `Expand Full Output (${filtered.length.toLocaleString()} lines)`}
+              ? t("output.collapse")
+              : t("output.expandFull", { count: filtered.length.toLocaleString() })}
           </span>
         </Button>
       </div>

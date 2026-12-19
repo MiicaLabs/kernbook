@@ -121,7 +121,7 @@ export function SetupProgress({ run, owner, onCancel }: { run: SetupRun; owner: 
               <div className="flex items-start gap-2 text-xs">
                 <StepIcon state={step.state} />
                 <span className={active ? "font-medium text-on-surface" : "text-on-surface-variant"}>
-                  {SETUP_STEPS[step.id]?.label ?? step.id}
+                  {(SETUP_STEPS[step.id] ? t(SETUP_STEPS[step.id].label) : step.id)}
                 </span>
                 <span className="ml-auto tabular-nums text-on-surface-muted">
                   {percent !== null
@@ -136,7 +136,7 @@ export function SetupProgress({ run, owner, onCancel }: { run: SetupRun; owner: 
               {active && (
                 <Progress
                   value={percent}
-                  aria-label={t("setup.stepProgress", { label: SETUP_STEPS[step.id]?.label ?? step.id })}
+                  aria-label={t("setup.stepProgress", { label: (SETUP_STEPS[step.id] ? t(SETUP_STEPS[step.id].label) : step.id) })}
                   className="gap-0 pl-6"
                 >
                   <ProgressTrack className="h-1 bg-divider">

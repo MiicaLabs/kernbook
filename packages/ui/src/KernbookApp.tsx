@@ -685,7 +685,7 @@ function KernbookShell({
     const version = (at < 0 ? "" : spec.slice(at + 1)).trim() || "*";
     const kept = doc.crates.find((c) => c.name === name);
     if (kept?.version === version) {
-      toast.info(`${name} is already added`);
+      toast.info(t("app.crateAlreadyAdded", { name }));
       return;
     }
     changeCrates(
@@ -865,7 +865,7 @@ function KernbookShell({
                 className="h-auto rounded-full border-divider bg-surface-inset px-3 py-1 text-xs text-on-surface hover:border-outline hover:bg-surface-inset"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline">Save</span>
+                <span className="hidden lg:inline">{t("app.save")}</span>
               </Button>
               <Button
                 variant="ghost"
@@ -1190,7 +1190,7 @@ function KernbookShell({
           {isNotebook && (
             <div className="flex items-center gap-4">
               <span className="font-mono text-on-surface-muted">UTF-8</span>
-              <span className="text-on-surface-muted">Markdown (.md)</span>
+              <span className="text-on-surface-muted">{t("app.fileFormat")}</span>
             </div>
           )}
         </footer>
@@ -1232,14 +1232,14 @@ function KernbookShell({
 
       <ConfirmDialog
         open={quitAsk}
-        title={dirty ? "Save before quitting?" : "Quit kernbook?"}
+        title={dirty ? t("app.quitDirtyTitle") : t("app.quitTitle")}
         icon={<LogOut />}
         description={
           dirty
-            ? `${basename(doc?.path ?? "") || t("app.untitled")} has changes that are not saved. Save them, or quit and lose them.`
-            : "Anything still running is stopped."
+            ? t("app.quitDirtyBody", { name: basename(doc?.path ?? "") || t("app.untitled") })
+            : t("app.quitBody")
         }
-        confirmLabel={dirty ? "Quit without saving" : "Quit"}
+        confirmLabel={dirty ? t("app.quitWithoutSaving") : t("app.quit")}
         destructive={dirty}
         onCancel={() => setQuitAsk(false)}
         onConfirm={() => void transport.quitApp()}
@@ -1254,7 +1254,7 @@ function KernbookShell({
                 })
               }
             >
-              Save and quit
+              {t("app.saveAndQuit")}
             </Button>
           )
         }
