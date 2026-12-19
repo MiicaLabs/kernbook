@@ -20,6 +20,8 @@ use tauri::{Emitter, Manager};
 const POOL_STATE_CHANGED: &str = "pool-state-changed";
 /// Upper bound for stopping kernels at exit: the pool's grace period plus the time to kill what is left.
 const EXIT_BUDGET: Duration = Duration::from_millis(2500);
+/// The main window starts hidden; if the frontend has not shown it by then, Rust does, so it never stays invisible.
+const REVEAL_FAILSAFE: Duration = Duration::from_millis(3500);
 
 /// Swaps the native Quit item for one that closes the main window, so ⌘Q reaches the close handler
 /// of the frontend, which always asks before quitting.
@@ -106,6 +108,12 @@ pub fn run() {
             app.manage(BackgroundTaskActor::system(Arc::new(SystemClock), false));
             app.manage(state);
             exit_on_sigterm(app.handle());
+            if let Some(window) = app.get_webview_window("main") {
+                std::thread::spawn(move || {
+                    std::thread::sleep(REVEAL_FAILSAFE);
+                    commands::window::reveal(&window);
+                });
+            }
             #[cfg(target_os = "macos")]
             replace_quit_item(app)?;
             Ok(())
@@ -169,6 +177,7 @@ pub fn run() {
             commands::cache::cmd_get_rust_cache_status,
             commands::cache::cmd_clear_rust_cache,
             commands::window::cmd_set_window_theme,
+            commands::window::cmd_reveal_window,
         ])
         .build(tauri::generate_context!())
         .expect("error while building kernbook");

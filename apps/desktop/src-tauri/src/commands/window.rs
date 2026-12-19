@@ -1,7 +1,7 @@
 //! IPC for the native window chrome.
 
 use serde::Deserialize;
-use tauri::Theme;
+use tauri::{Theme, WebviewWindow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -28,6 +28,22 @@ pub async fn cmd_set_window_theme(
     mode: ThemeMode,
 ) -> Result<(), String> {
     window.set_theme(mode.theme()).map_err(|e| e.to_string())
+}
+
+/// Shows the window, which starts hidden so the OS never paints it blank; the frontend calls this on its first frame.
+#[tauri::command]
+pub fn cmd_reveal_window(window: WebviewWindow) {
+    reveal(&window);
+}
+
+/// Shows and focuses the window unless it is already visible: the startup failsafe calls it too.
+pub fn reveal(window: &WebviewWindow) {
+    if window.is_visible().unwrap_or(false) {
+        return;
+    }
+    if let Err(e) = window.show().and_then(|()| window.set_focus()) {
+        tracing::warn!("could not show the main window: {e}");
+    }
 }
 
 #[cfg(test)]
