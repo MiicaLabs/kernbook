@@ -1,26 +1,29 @@
+import { Database } from "lucide-react";
+import { siGo, siJavascript, siPython, siRust, siTypescript, type SimpleIcon } from "simple-icons";
 import type { CellLanguage } from "./CodeCell";
 import { cn } from "../lib/utils";
 
-/** Each runtime keeps its own two-color identity on every theme; never collapse them to one accent. */
-export const LANGUAGE_GLYPHS: Record<CellLanguage, { mark: string; gradient: string }> = {
-  rust: { mark: "Rs", gradient: "linear-gradient(135deg, #FF8100 0%, #F3C033 100%)" },
-  python: { mark: "Py", gradient: "linear-gradient(135deg, #21D789 0%, #F0EB18 100%)" },
-  sql: { mark: "DB", gradient: "linear-gradient(135deg, #08DEAA 0%, #0047FD 100%)" },
-  ts: { mark: "TS", gradient: "linear-gradient(135deg, #22D3EE 0%, #18A3FA 100%)" },
-  js: { mark: "JS", gradient: "linear-gradient(135deg, #18A3FA 0%, #22D3EE 100%)" },
-  go: { mark: "Go", gradient: "linear-gradient(135deg, #00D8C6 0%, #4F46E5 100%)" },
+/**
+ * Each runtime's own logo, in its brand color. Rust's brand color is black, so it takes the text color
+ * to stay visible on the dark themes. SQL has no single logo: a database glyph stands for it.
+ */
+const LOGOS: Record<Exclude<CellLanguage, "sql">, { icon: SimpleIcon; color?: string }> = {
+  rust: { icon: siRust, color: "currentColor" },
+  python: { icon: siPython },
+  ts: { icon: siTypescript },
+  js: { icon: siJavascript },
+  go: { icon: siGo },
 };
 
-/** The runtime's chromatic tile: a gradient square with its two-letter mark. */
+/** The logo of a runtime, `size` px square. */
 export function LanguageGlyph({ language, size = 20, className }: { language: CellLanguage; size?: number; className?: string }) {
-  const glyph = LANGUAGE_GLYPHS[language];
+  if (language === "sql") {
+    return <Database aria-hidden className={cn("shrink-0 text-sky", className)} style={{ width: size, height: size }} />;
+  }
+  const { icon, color } = LOGOS[language];
   return (
-    <span
-      aria-hidden
-      className={cn("inline-flex shrink-0 items-center justify-center rounded-[6px] font-semibold leading-none text-black", className)}
-      style={{ width: size, height: size, background: glyph.gradient, fontSize: Math.round(size * 0.42) }}
-    >
-      {glyph.mark}
-    </span>
+    <svg aria-hidden viewBox="0 0 24 24" width={size} height={size} className={cn("shrink-0", className)} fill={color ?? `#${icon.hex}`}>
+      <path d={icon.path} />
+    </svg>
   );
 }

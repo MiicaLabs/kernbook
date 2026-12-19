@@ -25,12 +25,13 @@ function ago(unixSeconds: number, locale: string, t: Translate): string {
   return t("time.justNow");
 }
 
-/** The five local engines, TypeScript and JavaScript sharing Deno. */
+/** The languages a notebook runs locally. */
 const RUNTIMES: { language: CellLanguage; label: string }[] = [
   { language: "rust", label: "Rust" },
   { language: "python", label: "Python" },
-  { language: "sql", label: "SQL · DuckDB" },
-  { language: "ts", label: "TS / JS · Deno" },
+  { language: "sql", label: "SQL" },
+  { language: "ts", label: "TypeScript" },
+  { language: "js", label: "JavaScript" },
   { language: "go", label: "Go" },
 ];
 
@@ -87,9 +88,9 @@ export function WelcomeView({
             {RUNTIMES.map((runtime) => (
               <li
                 key={runtime.language}
-                className="flex items-center gap-2 rounded-full border border-divider bg-surface-panel py-1 pr-3 pl-1 text-[13px] text-on-surface-variant"
+                className="flex items-center gap-2 rounded-full border border-divider bg-surface-panel py-1 pr-3 pl-2 text-[13px] text-on-surface-variant"
               >
-                <LanguageGlyph language={runtime.language} size={20} className="rounded-full" />
+                <LanguageGlyph language={runtime.language} size={16} />
                 {runtime.label}
               </li>
             ))}

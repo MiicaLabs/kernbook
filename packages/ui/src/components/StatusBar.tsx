@@ -101,7 +101,7 @@ export function StatusBar({
                 aria-hidden
                 className={`size-2 rounded-full ${active && kernelReady ? "bg-emerald kernel-breathe" : active ? "bg-amber" : "bg-on-surface-muted"}`}
               />
-              {active && <LanguageGlyph language={active.language} size={14} className="rounded-[4px]" />}
+              {active && <LanguageGlyph language={active.language} size={14} />}
               <span>{active ? active.label : t("app.noKernel")}</span>
               <ChevronUp className="size-3" />
             </DropdownMenuTrigger>
@@ -110,7 +110,7 @@ export function StatusBar({
               <DropdownMenuLabel className="text-[11px] text-on-surface-muted">{t("status.defaultKernelTitle")}</DropdownMenuLabel>
               {KERNELS.map((k) => (
                 <DropdownMenuItem key={k.name} onClick={() => onChangeKernel(k.name)}>
-                  <LanguageGlyph language={k.language} size={16} className="rounded-[4px]" />
+                  <LanguageGlyph language={k.language} size={16} />
                   {k.label}
                   {kernelOf(defaultKernel).name === k.name && <span className="ml-auto text-on-surface-muted">✓</span>}
                 </DropdownMenuItem>
