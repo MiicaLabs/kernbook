@@ -162,7 +162,10 @@ fn run_git(
         full.extend(["-c".into(), setting.into()]);
     }
     if cred.is_some() {
-        full.extend(["-c".into(), "credential.helper=".into()]);
+        // The askpass helper matches Git's prompt whole; a path in the prompt would hide the token.
+        for setting in ["credential.helper=", "credential.useHttpPath=false"] {
+            full.extend(["-c".into(), setting.into()]);
+        }
     }
     full.extend(args.iter().map(OsString::from));
     let mut envs: Vec<(&str, &str)> = Vec::new();

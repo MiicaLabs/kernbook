@@ -10,11 +10,12 @@ use std::path::{Path, PathBuf};
 pub const TOKEN_USERNAME: &str = "x-access-token";
 
 /// Answers only the prompts of `https://github.com`; a prompt for any other host (a submodule, a redirect)
-/// gets no answer, so the token never leaves for it.
+/// gets no answer, so the token never leaves for it. The password prompts are matched whole, as Git prints
+/// them (`<what> for '<url>': `): a username ending in `@github.com'` cannot make another host look like GitHub.
 const SCRIPT: &str = "#!/bin/sh\n\
 case \"$1\" in\n\
-  \"Username for 'https://github.com'\"*) printf '%s\\n' \"$KERNBOOK_GIT_USERNAME\" ;;\n\
-  \"Password for 'https://github.com'\"*|\"Password for '\"*\"@github.com'\"*) printf '%s\\n' \"$KERNBOOK_GIT_TOKEN\" ;;\n\
+  \"Username for 'https://github.com': \") printf '%s\\n' \"$KERNBOOK_GIT_USERNAME\" ;;\n\
+  \"Password for 'https://github.com': \"|\"Password for 'https://x-access-token@github.com': \") printf '%s\\n' \"$KERNBOOK_GIT_TOKEN\" ;;\n\
 esac\n";
 
 /// A private directory (0700) holding the executable helper (0700); both are deleted on drop.
@@ -106,6 +107,12 @@ mod tests {
         assert_eq!(ask("Username for 'https://evil.com': ")?, "");
         assert_eq!(ask("Password for 'https://x@evil.com': ")?, "");
         assert_eq!(ask("Password for 'https://github.com.evil.org': ")?, "");
+        // A crafted username that ends like a GitHub prompt does not unlock the token for its real host.
+        assert_eq!(
+            ask("Password for 'https://x-access-token@github.com'@evil.com': ")?,
+            ""
+        );
+        assert_eq!(ask("Password for 'https://a@github.com'@evil.com': ")?, "");
         Ok(())
     }
 }

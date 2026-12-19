@@ -1,4 +1,4 @@
-//! M5 gate: Git sync against a real local bare remote, credential confinement, the GitHub Device Flow against a
+//! Git sync against a real local bare remote, credential confinement, the GitHub Device Flow against a
 //! loopback server, the `.kernbook` manifest, the update check and the CSP. Deterministic: no network, no `gh`,
 //! no keychain. Only `git` must be installed. Run with `cargo test -p kernbook-runtime --test sync_integration`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -226,8 +226,8 @@ fn askpass_helper_holds_no_secret_and_is_removed_on_drop() -> TestResult {
     let (dir, script) = (askpass.dir().to_path_buf(), askpass.script().to_path_buf());
     let body = std::fs::read(&script)?;
     let text = String::from_utf8(body)?;
-    // The script only echoes environment variables, so redaction has nothing to change in it.
-    assert_eq!(redact(&text, &[]), text);
+    // The script only echoes environment variables: redaction changes nothing but the public username.
+    assert_eq!(redact(&text, &[]), text.replace("x-access-token@", "***@"));
     assert!(text.contains("$KERNBOOK_GIT_TOKEN"));
     // The public username appears only inside the github.com prompt pattern; no other host is answered.
     assert!(text.contains("https://github.com"));
