@@ -54,7 +54,7 @@ export function MarkdownCell({
   const body = (
     <section
       data-testid="markdown-cell"
-      className="group/cell group relative px-2"
+      className="group/cell group relative px-2 pt-4"
       onBlur={(e) => {
         const next = e.relatedTarget;
         const inside = next instanceof Element && (e.currentTarget.contains(next) || next.closest("[data-markdown-floating]"));
@@ -92,7 +92,7 @@ export function MarkdownCell({
         }
       />
       {dragHandle && (
-        <div className="absolute -left-6 top-0.5 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
+        <div className="absolute -left-6 top-4.5 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
           {dragHandle}
         </div>
       )}
