@@ -63,10 +63,10 @@ export function SettingBlock({
   const { t } = useI18n();
   const row = item.layout === "row";
   return (
-    <div data-testid={`setting-${item.id}`} className={cn("flex gap-3 py-3", row ? "items-center justify-between" : "flex-col")}>
+    <div data-testid={`setting-${item.id}`} className={cn("flex gap-4 py-4", row ? "items-center justify-between" : "flex-col")}>
       <div className="min-w-0">
-        <h3 className="text-[13px] font-medium text-on-surface">{t(item.title)}</h3>
-        {item.description && <p className="mt-0.5 text-[12px] leading-snug text-on-surface-muted">{t(item.description)}</p>}
+        <h3 className="text-[14px] font-medium text-on-surface">{t(item.title)}</h3>
+        {item.description && <p className="mt-1 max-w-[60ch] text-[13px] leading-snug text-on-surface-muted">{t(item.description)}</p>}
       </div>
       <div className={cn("min-w-0", row && "shrink-0")}>{children}</div>
     </div>

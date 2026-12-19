@@ -63,7 +63,7 @@ function ItemList({ items }: { items: SettingsItem[] }) {
   );
 }
 
-const CARD = "rounded-card border border-divider bg-surface-card p-4 cell-elevation";
+const CARD = "rounded-card border border-divider bg-surface-card px-6 py-2 cell-elevation";
 
 export function SettingsView({
   prefs,
@@ -156,7 +156,7 @@ export function SettingsView({
                     setActive(section.id);
                   }}
                   className={cn(
-                    "flex min-h-8 items-center gap-2 rounded-[10px] px-3 py-1.5 text-left text-xs leading-snug font-medium transition-colors",
+                    "flex min-h-9 items-center gap-2.5 rounded-full px-3.5 py-1.5 text-left text-[13px] leading-snug font-medium transition-colors",
                     selected ? "bg-primary-container text-on-primary-container" : "text-on-surface-variant hover:bg-surface-hover hover:text-on-surface",
                   )}
                 >
@@ -171,11 +171,18 @@ export function SettingsView({
 
         <div className="min-w-0 flex-1" data-testid="settings-content">
           {needle === "" ? (
-            <section aria-labelledby={`settings-${current.id}-title`} data-testid={`settings-section-${current.id}`} className={CARD}>
-              <h2 id={`settings-${current.id}-title`} className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">
-                {t(current.label)}
-              </h2>
-              <ItemList items={current.items} />
+            <section aria-labelledby={`settings-${current.id}-title`} data-testid={`settings-section-${current.id}`} className="flex flex-col gap-4">
+              <header className="flex items-center gap-3 px-1">
+                <span aria-hidden className="flex size-10 items-center justify-center rounded-2xl border border-divider bg-surface-card text-primary">
+                  <current.icon className="size-5" />
+                </span>
+                <h2 id={`settings-${current.id}-title`} className="text-[29px] leading-tight font-semibold tracking-[-0.02em] text-on-surface">
+                  {t(current.label)}
+                </h2>
+              </header>
+              <div className={CARD}>
+                <ItemList items={current.items} />
+              </div>
             </section>
           ) : results.length === 0 ? (
             <p role="status" data-testid="settings-empty" className="px-1 py-6 text-[13px] text-on-surface-muted">
@@ -185,7 +192,7 @@ export function SettingsView({
             <div className="flex flex-col gap-3" data-testid="settings-results">
               {results.map(({ section, items }) => (
                 <section key={section.id} aria-labelledby={`settings-result-${section.id}`} data-testid={`settings-result-${section.id}`} className={CARD}>
-                  <h2 id={`settings-result-${section.id}`} className="text-[14px] font-semibold text-on-surface">
+                  <h2 id={`settings-result-${section.id}`} className="pt-3 text-[16px] font-semibold text-on-surface">
                     {t(section.label)}
                   </h2>
                   <ItemList items={items} />
