@@ -4,6 +4,7 @@ import { useTransport } from "../context/transport-context";
 import { useI18n, type TranslationKey } from "../i18n";
 import { LANGUAGE_NAMES, type LanguageId } from "../lib/language-status";
 import type { DoctorCheck } from "../ports";
+import { localizeCheck } from "../lib/check-text";
 import type { useAutoConfigure } from "../hooks/use-auto-configure";
 import { SetupProgress, showsDrawer } from "../components/SetupProgress";
 import { CircleCheck, CircleX, Copy, Download, RefreshCw, Stethoscope, Terminal, TriangleAlert, Wrench } from "lucide-react";
@@ -96,7 +97,7 @@ function groupChecks(checks: DoctorCheck[]) {
 const isLinuxCheck = (c: DoctorCheck) => LINUX_IDS.includes(c.id);
 
 export function DoctorView({
-  checks,
+  checks: reported,
   loading,
   onRerun,
   setup,
@@ -107,7 +108,8 @@ export function DoctorView({
   setup: ReturnType<typeof useAutoConfigure>;
 }) {
   const transport = useTransport();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const checks = reported.map((c) => localizeCheck(c, locale));
   const { run, start, cancel } = setup;
   const issues = checks.filter((c) => c.severity !== "ok" && c.badge !== "not_applicable").length;
 

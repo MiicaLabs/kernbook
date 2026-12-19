@@ -7,13 +7,15 @@ import { useTransport } from "../context/transport-context";
 import { useI18n } from "../i18n";
 import { usePoolState } from "../hooks/use-pool-state";
 import type { DoctorCheck, KernelDescriptor } from "../ports";
+import { localizeCheck } from "../lib/check-text";
 import { Button } from "../primitives/button";
 
 /** Doctor checks that describe the Deno (TypeScript and JavaScript) and Go runtimes; guidance only, never a blocker. */
 const GUIDED_CHECKS = ["deno_runtime", "go_toolchain", "gonb_kernel"];
 
-function GuidedRuntime({ check }: { check: DoctorCheck }) {
-  const { t } = useI18n();
+function GuidedRuntime({ check: reported }: { check: DoctorCheck }) {
+  const { t, locale } = useI18n();
+  const check = localizeCheck(reported, locale);
   const ok = check.severity === "ok";
   return (
     <RuntimeRow
