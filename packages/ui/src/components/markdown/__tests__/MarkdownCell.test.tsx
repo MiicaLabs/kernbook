@@ -279,3 +279,19 @@ describe("raw HTML in a loaded note", () => {
     alert.mockRestore();
   });
 });
+
+describe("split mode", () => {
+  it("shows the source next to its preview and formats the selection", async () => {
+    const onSource = vi.fn();
+    render(<Harness initial="hello world" onSource={onSource} />);
+    fireEvent.click(screen.getByTestId("markdown-mode-split"));
+    const split = screen.getByTestId("markdown-split");
+    const area = screen.getByRole("textbox", { name: "Markdown source" }) as HTMLTextAreaElement;
+    expect(split.textContent).toContain("hello world");
+    area.setSelectionRange(0, 5);
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    await waitFor(() => expect(area.value).toBe("**hello** world"));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByTestId("markdown-split")).toBeNull();
+  });
+});

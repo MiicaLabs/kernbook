@@ -4,6 +4,8 @@ import { usePreferences } from "../../lib/preferences-context";
 import { Button } from "../../primitives/button";
 import { Textarea } from "../../primitives/textarea";
 import { StaticMarkdown } from "./StaticMarkdown";
+import { SplitEditor } from "./SplitEditor";
+import { CellContextMenu, CellToolbar, type CellActions } from "../cells/CellActions";
 import type { CodeCellLanguage } from "./slash-items";
 import "./markdown.css";
 
@@ -21,6 +23,7 @@ export function MarkdownCell({
   onDelete,
   onInsertCodeCell,
   dragHandle,
+  actions,
 }: {
   source: string;
   /** Open straight in the editor (a note just added). */
@@ -31,12 +34,15 @@ export function MarkdownCell({
   onInsertCodeCell?: (language: CodeCellLanguage) => void;
   /** Rendered at the start of the cell header. */
   dragHandle?: ReactNode;
+  /** Menu and toolbar actions from the notebook; delete comes from `onDelete`. */
+  actions?: Omit<CellActions, "onDelete">;
 }) {
   const { t } = useI18n();
   const { defaultMarkdownMode } = usePreferences();
   const [active, setActive] = useState(startEditing);
   // A new note opens in the editor; an existing one follows the default mode of the preferences.
-  const [raw, setRaw] = useState(defaultMarkdownMode === "raw");
+  const [mode, setMode] = useState<"rich" | "split" | "raw">(defaultMarkdownMode === "raw" ? "raw" : "rich");
+  const raw = mode === "raw";
 
   const preview = (
     <div className="max-w-prose min-h-6">
@@ -48,9 +54,10 @@ export function MarkdownCell({
     </div>
   );
 
-  return (
+  const body = (
     <section
-      className="group relative px-2"
+      data-testid="markdown-cell"
+      className="group/cell group relative px-2"
       onBlur={(e) => {
         const next = e.relatedTarget;
         const inside = next instanceof Element && (e.currentTarget.contains(next) || next.closest("[data-markdown-floating]"));
@@ -60,32 +67,48 @@ export function MarkdownCell({
         if (e.key === "Escape" && !e.defaultPrevented) setActive(false);
       }}
     >
-      <div className="absolute inset-x-2 -top-4 z-10 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
+      <CellToolbar actions={{ ...actions, onDelete }} />
+      <div className="absolute left-2 right-[17rem] -top-4 z-10 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
         {dragHandle}
         <span className="flex-1" />
+        <Button
+          variant="ghost"
+          data-testid="markdown-mode-split"
+          aria-pressed={mode === "split"}
+          onClick={() => setMode(mode === "split" ? "rich" : "split")}
+          className={`${ACTION} aria-pressed:text-primary`}
+        >
+          {t("mdcell.split")}
+        </Button>
         <Button
           variant="ghost"
           data-testid="markdown-mode-toggle"
           // The visible label names the mode the button switches to, so it is also the accessible name.
           title={raw ? undefined : t("mdcell.rawToggle")}
           onClick={() => {
-            setRaw(!raw);
+            setMode(raw ? "rich" : "raw");
             setActive(raw);
           }}
           className={ACTION}
         >
           {raw ? t("mdcell.rich") : t("mdcell.raw")}
         </Button>
-        {!active && !raw && (
+        {!active && mode === "rich" && (
           <Button variant="ghost" onClick={() => setActive(true)} className={ACTION}>
             {t("mdcell.edit")}
           </Button>
         )}
-        <Button variant="ghost" onClick={onDelete} className={`${ACTION} hover:text-on-error-container`}>
-          {t("mdcell.delete")}
-        </Button>
       </div>
-      {raw ? (
+      {mode === "split" ? (
+        <SplitEditor
+          value={source}
+          onChange={onChange}
+          onClose={() => {
+            setMode("rich");
+            setActive(false);
+          }}
+        />
+      ) : raw ? (
         <Textarea
           value={source}
           placeholder={t("mdcell.rawPlaceholder")}
@@ -104,4 +127,5 @@ export function MarkdownCell({
       )}
     </section>
   );
+  return <CellContextMenu actions={{ ...actions, onDelete }}>{body}</CellContextMenu>;
 }
