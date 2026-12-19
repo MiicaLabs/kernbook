@@ -496,3 +496,7 @@ html:not(.dark) .welcome-glow { opacity: 0.12; }
   .panel-unfold { animation: none !important; }
   .cell-toolbar { transition: none; }
 }
+
+/* Find and replace: every match, then the current one. */
+::highlight(find-match) { background-color: var(--qs-amber-container); color: var(--qs-on-amber-container); }
+::highlight(find-current) { background-color: var(--qs-primary); color: var(--qs-on-primary); }

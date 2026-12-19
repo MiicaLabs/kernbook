@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FindReplaceBar } from "./FindReplaceBar";
+import { FindReplaceBar, highlightMatches } from "./FindReplaceBar";
 
 afterEach(cleanup);
 
@@ -34,5 +34,20 @@ describe("FindReplaceBar", () => {
     render(<FindReplaceBar cells={cells} withReplace={false} onReplace={() => {}} onClose={onClose} />);
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Find" }), { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe("highlightMatches", () => {
+  it("paints every rendered match and singles out the current one", () => {
+    const sets = new Map<string, Range[]>();
+    vi.stubGlobal("Highlight", class { ranges: Range[]; constructor(...r: Range[]) { this.ranges = r; } });
+    Object.assign(CSS, { highlights: { set: (k: string, h: { ranges: Range[] }) => sets.set(k, h.ranges), delete: (k: string) => sets.delete(k) } });
+    document.body.innerHTML = `<div data-cell-id="a"><p>Name and name</p></div><div data-cell-id="b">name</div>`;
+    const clear = highlightMatches("name", false, "a", 1);
+    expect(sets.get("find-match")?.map((r) => r.toString())).toEqual(["Name", "name"]);
+    expect(sets.get("find-current")?.map((r) => r.startOffset)).toEqual([9]);
+    clear();
+    expect(sets.size).toBe(0);
+    vi.unstubAllGlobals();
   });
 });

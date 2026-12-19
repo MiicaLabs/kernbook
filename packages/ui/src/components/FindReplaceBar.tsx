@@ -7,6 +7,33 @@ import { Input } from "../primitives/input";
 
 type SearchCell = { id: string; source: string; readonly?: boolean };
 
+/** Paints every rendered occurrence of `query` in the notebook cells, and the current one more strongly; returns a cleanup. */
+export function highlightMatches(query: string, caseSensitive: boolean, currentCell: string | null, nth: number) {
+  if (!query || typeof CSS === "undefined" || !("highlights" in CSS)) return () => {};
+  const needle = caseSensitive ? query : query.toLowerCase();
+  const all: Range[] = [];
+  const current: Range[] = [];
+  for (const cell of document.querySelectorAll<HTMLElement>("[data-cell-id]")) {
+    let seen = 0;
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = caseSensitive ? node.nodeValue ?? "" : (node.nodeValue ?? "").toLowerCase();
+      for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length)) {
+        const range = new Range();
+        range.setStart(node, i);
+        range.setEnd(node, i + needle.length);
+        (cell.dataset.cellId === currentCell && seen++ === nth ? current : all).push(range);
+      }
+    }
+  }
+  CSS.highlights.set("find-match", new Highlight(...all));
+  CSS.highlights.set("find-current", new Highlight(...current));
+  return () => {
+    CSS.highlights.delete("find-match");
+    CSS.highlights.delete("find-current");
+  };
+}
+
 /**
  * Search, and optionally replace, across every cell of the notebook. Read-only cells are searched but
  * never changed. The current match's cell is scrolled into view.
@@ -39,6 +66,11 @@ export function FindReplaceBar({
   useEffect(() => {
     if (match) document.querySelector(`[data-cell-id="${CSS.escape(match.cellId)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [match]);
+  useEffect(() => {
+    // The nth match of its cell, so the same occurrence is emphasized in the rendered text.
+    const nth = match ? matches.slice(0, at).filter((m) => m.cellId === match.cellId).length : -1;
+    return highlightMatches(query, caseSensitive, match?.cellId ?? null, nth);
+  }, [query, caseSensitive, match, matches, at]);
 
   const step = (by: number) => matches.length && setCurrent((at + by + matches.length) % matches.length);
 
@@ -71,6 +103,7 @@ export function FindReplaceBar({
           value={query}
           aria-label={t("find.find")}
           placeholder={t("find.find")}
+          autoComplete="off"
           onChange={(e) => {
             setQuery(e.target.value);
             setCurrent(0);
@@ -105,6 +138,7 @@ export function FindReplaceBar({
             value={replacement}
             aria-label={t("find.replaceWith")}
             placeholder={t("find.replaceWith")}
+            autoComplete="off"
             onChange={(e) => setReplacement(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
