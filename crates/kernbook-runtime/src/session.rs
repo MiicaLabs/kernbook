@@ -412,7 +412,15 @@ impl Session {
                     });
                 }
                 "display_data" => {
-                    let data = serde_json::from_value(c["data"].clone()).unwrap_or_default();
+                    let mut data: MimeBundle =
+                        serde_json::from_value(c["data"].clone()).unwrap_or_default();
+                    if self.name == "gonb" {
+                        for value in data.values_mut() {
+                            if let Some(text) = value.as_str() {
+                                *value = strip_cell_counters(text).into();
+                            }
+                        }
+                    }
                     let rest = rich_output::forward(data, &mut on_event);
                     if !rest.is_empty() {
                         on_event(ExecutionEvent::DisplayData { data: rest });
@@ -655,6 +663,25 @@ async fn send_sigint(args: &[&str], program: &str) -> Result<bool> {
     Ok(Command::new(program).args(args).status().await?.success())
 }
 
+/// Removes gonb's `Cell[N]: ` execution counters from its error listings; kernbook shows no counters.
+fn strip_cell_counters(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("Cell[") {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 5..];
+        let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+        if digits > 0 && after[digits..].starts_with("]: ") {
+            rest = &after[digits + 3..];
+        } else {
+            out.push_str("Cell[");
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// The error EvCxR reports when its worker process is ended from outside, re-labelled as an interrupt.
 /// Other errors, and any error not caused by an interrupt or a stop, are returned unchanged.
 fn interrupted_error(ename: &str, evalue: &str) -> (String, String) {
@@ -705,6 +732,14 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strips_gonb_cell_counters_only() {
+        assert_eq!(
+            strip_cell_counters("<b>Cell[12]: Line 1 bad</b> Cell[x]: kept Cell[3] kept"),
+            "<b>Line 1 bad</b> Cell[x]: kept Cell[3] kept"
+        );
+    }
 
     #[test]
     fn usage_sums_every_process_and_skips_noise() {
