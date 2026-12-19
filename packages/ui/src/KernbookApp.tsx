@@ -1016,7 +1016,7 @@ function KernbookShell({
             </>
           )}
 
-          {folderOpen && <GitSyncTrigger onOpen={() => setRoute("git")} active={view === "git"} refreshKey={gitVersion} />}
+          {folderOpen && view !== "onboarding" && <GitSyncTrigger onOpen={() => setRoute("git")} active={view === "git"} refreshKey={gitVersion} />}
 
           <Button
             variant="ghost"
