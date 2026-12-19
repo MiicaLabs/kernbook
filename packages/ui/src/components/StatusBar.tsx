@@ -129,7 +129,7 @@ export function StatusBar({
         {/* A drawer on the right edge: the dialog's centering is replaced, its focus trap and Escape are kept. */}
         <DialogContent
           closeLabel={t("common.close")}
-          className="top-0 right-0 left-auto h-full max-h-none w-[420px] max-w-[90vw] translate-x-0 translate-y-0 content-start overflow-y-auto rounded-none rounded-l-3xl border-l border-divider bg-surface-panel p-6 sm:max-w-[420px] data-open:slide-in-from-right-8 data-open:zoom-in-100 data-closed:zoom-out-100"
+          className="top-0 right-0 left-auto h-[calc(100vh/var(--qs-ui-zoom))] max-h-none w-[420px] max-w-[90vw] translate-x-0 translate-y-0 content-start overflow-y-auto rounded-none rounded-l-3xl border-l border-divider bg-surface-panel p-6 sm:max-w-[420px] data-open:slide-in-from-right-8 data-open:zoom-in-100 data-closed:zoom-out-100"
         >
           <DialogHeader>
             <DialogTitle className="text-[20px] font-semibold tracking-[-0.01em]">{t("status.releaseNotes")}</DialogTitle>

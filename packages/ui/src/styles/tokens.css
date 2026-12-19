@@ -196,6 +196,11 @@ html.dark {
 }
 
 html { zoom: var(--qs-ui-zoom); }
+/* Viewport units are zoomed with the page: divide them back so the app always fills the window exactly. */
+.app-viewport {
+  width: calc(100vw / var(--qs-ui-zoom));
+  height: calc(100vh / var(--qs-ui-zoom));
+}
 
 [data-density="compact"] {
   --qs-density-pad: 0.625rem;
