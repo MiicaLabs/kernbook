@@ -6,7 +6,14 @@ import { useI18n } from "../i18n";
 import { releaseNotes } from "../lib/release-notes";
 import { Button } from "../primitives/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../primitives/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../primitives/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "../primitives/dropdown-menu";
 import type { CellLanguage } from "./CodeCell";
 import { LanguageGlyph } from "./LanguageGlyph";
 import { StaticMarkdown } from "./markdown/StaticMarkdown";
@@ -15,9 +22,9 @@ import { StaticMarkdown } from "./markdown/StaticMarkdown";
 const KERNELS: { name: string; language: CellLanguage; label: string }[] = [
   { name: "rust", language: "rust", label: "Rust" },
   { name: "python", language: "python", label: "Python" },
-  { name: "sql", language: "sql", label: "SQL · DuckDB" },
-  { name: "typescript", language: "ts", label: "TypeScript · Deno" },
-  { name: "javascript", language: "js", label: "JavaScript · Deno" },
+  { name: "sql", language: "sql", label: "SQL" },
+  { name: "typescript", language: "ts", label: "TypeScript" },
+  { name: "javascript", language: "js", label: "JavaScript" },
   { name: "go", language: "go", label: "Go" },
 ];
 
@@ -32,6 +39,7 @@ const ITEM = "h-5 gap-1.5 rounded-full px-2 text-[11px] font-normal text-on-surf
 export function StatusBar({
   notebook,
   activeKernel,
+  kernelReady,
   defaultKernel,
   onChangeKernel,
   lastRun,
@@ -41,6 +49,8 @@ export function StatusBar({
   notebook: boolean;
   /** The kernel running now, when there is one. */
   activeKernel: string | null;
+  /** The active kernel answers; it is still starting otherwise. */
+  kernelReady: boolean;
   /** The notebook's `kernelspec` name. */
   defaultKernel: string;
   onChangeKernel: (name: string) => void;
@@ -56,7 +66,7 @@ export function StatusBar({
     transport.getAppVersion().then(setVersion, () => setVersion(null));
   }, [transport]);
   const notes = releaseNotes(changelog, version);
-  const kernel = kernelOf(activeKernel ?? defaultKernel);
+  const active = activeKernel ? kernelOf(activeKernel) : null;
 
   return (
     <footer data-testid="status-bar" className="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-divider bg-surface-panel px-3 text-[11px] select-none">
@@ -87,11 +97,17 @@ export function StatusBar({
         {notebook && (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={t("status.kernel")} className={`inline-flex items-center ${ITEM}`}>
-              <LanguageGlyph language={kernel.language} size={14} className="rounded-[4px]" />
-              <span>{activeKernel ? kernel.label : t("status.defaultKernel", { kernel: kernel.label })}</span>
+              <span
+                aria-hidden
+                className={`size-2 rounded-full ${active && kernelReady ? "bg-emerald kernel-breathe" : active ? "bg-amber" : "bg-on-surface-muted"}`}
+              />
+              {active && <LanguageGlyph language={active.language} size={14} className="rounded-[4px]" />}
+              <span>{active ? active.label : t("app.noKernel")}</span>
               <ChevronUp className="size-3" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top" className="min-w-52 rounded-2xl">
+            <DropdownMenuContent align="end" side="top" className="w-max min-w-52 rounded-2xl">
+              <DropdownMenuGroup>
+              <DropdownMenuLabel className="text-[11px] text-on-surface-muted">{t("status.defaultKernelTitle")}</DropdownMenuLabel>
               {KERNELS.map((k) => (
                 <DropdownMenuItem key={k.name} onClick={() => onChangeKernel(k.name)}>
                   <LanguageGlyph language={k.language} size={16} className="rounded-[4px]" />
@@ -99,6 +115,7 @@ export function StatusBar({
                   {kernelOf(defaultKernel).name === k.name && <span className="ml-auto text-on-surface-muted">✓</span>}
                 </DropdownMenuItem>
               ))}
+              </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         )}

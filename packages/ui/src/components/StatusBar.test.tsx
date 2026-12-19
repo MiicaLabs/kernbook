@@ -9,7 +9,8 @@ afterEach(cleanup);
 const show = (over: Partial<Parameters<typeof StatusBar>[0]> = {}) => {
   const props = {
     notebook: true,
-    activeKernel: null,
+    activeKernel: null as string | null,
+    kernelReady: false,
     defaultKernel: "python",
     onChangeKernel: vi.fn(),
     lastRun: null,
@@ -37,9 +38,12 @@ describe("StatusBar", () => {
     expect(lastRun).toContain("05");
   });
 
-  it("names the default kernel and keeps only the release notes without a notebook", () => {
+  it("shows only the active kernel, and only the release notes without a notebook", () => {
     show();
-    expect(screen.getByRole("button", { name: "Notebook kernel" }).textContent).toContain("Python (default)");
+    expect(screen.getByRole("button", { name: "Notebook kernel" }).textContent).toContain("No kernel");
+    cleanup();
+    show({ activeKernel: "python3", kernelReady: true });
+    expect(screen.getByRole("button", { name: "Notebook kernel" }).textContent).toContain("Python");
     cleanup();
     show({ notebook: false });
     expect(screen.queryByRole("button", { name: "Variables" })).toBeNull();

@@ -803,7 +803,6 @@ function KernbookShell({
   const resize = (side: Side, width: number) =>
     layoutStore.set(side, clampWidth(side, width, widths, open, viewport));
   const workspaceName = basename(status?.workspace_dir ?? "") || t("app.workspace");
-  const rustc = status?.rustc_version?.split(" ").slice(0, 2).join(" ") ?? "rustc not found";
 
   // Until the host has answered, a bare window: no shell and no screen that the answer could replace.
   if (!booted) {
@@ -887,19 +886,6 @@ function KernbookShell({
           {isNotebook && <KernelUsageMeter running={!!status?.kernel_ready && !!status.active_kernel} />}
           {isNotebook && (
             <>
-          <Badge
-            variant="outline"
-            className="hidden h-auto gap-2 border-divider bg-surface-inset px-3 py-1 tabular-nums text-on-surface xl:flex"
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                status?.kernel_ready ? "bg-emerald kernel-breathe" : "bg-on-surface-muted"
-              }`}
-            />
-            <span>
-              {rustc} • {status?.active_kernel ? t("app.kernelReady", { kernel: status.active_kernel }) : t("app.noKernel")}
-            </span>
-          </Badge>
 
           {doc && (
             <>
@@ -1302,6 +1288,7 @@ function KernbookShell({
         <StatusBar
           notebook={isNotebook && !!doc}
           activeKernel={status?.active_kernel || null}
+          kernelReady={!!status?.kernel_ready}
           defaultKernel={doc?.default_kernel ?? "rust"}
           onChangeKernel={(name) => {
             setDoc((d) => d && { ...d, default_kernel: name });
