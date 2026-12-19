@@ -391,7 +391,16 @@ function KernbookShell({
     if (route === "welcome") transport.starterExists().then(setStarterExists, () => {});
   }, [transport, route, defaultFolder]);
   const chooseDefaultFolder = () =>
-    guard(transport.chooseDefaultFolder().then((dir) => dir && setDefaultFolder(dir)));
+    transport.chooseDefaultFolder().then(
+      (picked) => {
+        if (picked) setDefaultFolder(picked.path);
+        return picked;
+      },
+      (err) => {
+        toast.error(String(err));
+        return null;
+      },
+    );
   useEffect(() => {
     const answer = <T,>(task: Promise<T>) => task.then((value) => value, () => undefined);
     void Promise.all([
@@ -1296,7 +1305,7 @@ function KernbookShell({
               prefs={userPrefs}
               onUpdatePrefs={updateUserPrefs}
               defaultFolder={defaultFolder}
-              onChangeFolder={() => void chooseDefaultFolder()}
+              onChangeFolder={chooseDefaultFolder}
               onPickFolder={pickOnboardingFolder}
               onFinish={finishOnboarding}
               paletteShortcut={shortcutLabel("palette")}

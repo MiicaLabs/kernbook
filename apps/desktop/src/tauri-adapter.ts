@@ -128,8 +128,8 @@ export const tauriTransport: KernbookTransport = {
       defaultPath: await invoke<string>("cmd_get_default_folder", { create: true }),
     });
     if (typeof path !== "string") return null;
-    await invoke("cmd_set_default_folder", { path });
-    return path;
+    const empty = await invoke<boolean>("cmd_set_default_folder", { path });
+    return { path, empty };
   },
   getRuntimeStatus: () => invoke<RuntimeStatusSummary>("cmd_get_runtime_status"),
   triggerPostPaintPrewarm: (notebookLanguages) =>

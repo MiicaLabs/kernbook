@@ -867,15 +867,16 @@ pub async fn cmd_get_default_folder(
     Ok(dir.to_string_lossy().into_owned())
 }
 
+/// Keeps `path` as the default folder and tells whether it is empty, so onboarding offers trust only for a new one.
 #[tauri::command]
 pub async fn cmd_set_default_folder(
     state: State<'_, AppState>,
     path: String,
-) -> Result<(), String> {
-    if !Path::new(&path).is_dir() {
-        return Err(format!("{path} is not a folder"));
-    }
-    state.db.set_setting(DEFAULT_FOLDER_KEY, &path).await
+) -> Result<bool, String> {
+    let mut entries =
+        std::fs::read_dir(&path).map_err(|e| format!("{path} is not a folder: {e}"))?;
+    state.db.set_setting(DEFAULT_FOLDER_KEY, &path).await?;
+    Ok(entries.next().is_none())
 }
 
 /// Shows the workspace folder in Finder. Only lists it: nothing in the folder is run, so Restricted Mode allows it.

@@ -479,8 +479,8 @@ export interface KernbookTransport {
   setOnboardingCompleted(): Promise<void>;
   /** The folder where Save opens for a new notebook: the user's choice, else `~/Documents/Kernbook`. */
   getDefaultFolder(): Promise<string>;
-  /** Asks for a folder and keeps it as the default; null when the user cancels. */
-  chooseDefaultFolder(): Promise<string | null>;
+  /** Asks for a folder and keeps it as the default, telling whether it is empty; null when the user cancels. */
+  chooseDefaultFolder(): Promise<{ path: string; empty: boolean } | null>;
   getRuntimeStatus(): Promise<RuntimeStatusSummary>;
 
   // Kernel pool (a Rust kernel started ahead of the first run) and the shared EvCxR cache
