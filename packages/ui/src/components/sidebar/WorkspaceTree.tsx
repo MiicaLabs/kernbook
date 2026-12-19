@@ -1,5 +1,5 @@
 import { ChevronRight, FileText, Folder, FolderOpen, MoreHorizontal } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { WorkspaceEntryKind, WorkspaceTreeNode } from "../../ports";
 import { Button } from "../../primitives/button";
 import {
@@ -45,10 +45,41 @@ interface Row {
 const dirname = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0)) || "/";
 const inside = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
 
-/** A name the host will accept as a single path segment. */
+// Separators, characters Windows refuses (notebooks travel through git) and control characters.
+const FORBIDDEN = /[/\\:*?"<>|\u0000-\u001f\u007f]/;
+// Most file systems cap a name at 255 bytes; 4 are kept for the `.md` the host may append.
+const MAX_NAME_BYTES = 251;
+
+/** A name the host will accept as a single path segment: it also refuses hidden names (a leading dot). */
 export const validName = (name: string) => {
   const n = name.trim();
-  return n !== "" && n !== "." && n !== ".." && !/[/\\]/.test(n);
+  return n !== "" && !n.startsWith(".") && !FORBIDDEN.test(n) && new TextEncoder().encode(n).length <= MAX_NAME_BYTES;
+};
+
+const extension = (name: string) => /.\.([^.]+)$/.exec(name)?.[1];
+
+/**
+ * The name the host will write: a new notebook gets `.md` unless it ends with it, and a renamed file keeps
+ * its extension when the new name has none.
+ */
+const finalName = (name: string, kind: WorkspaceEntryKind, renamed?: WorkspaceTreeNode) => {
+  const n = name.trim();
+  if (renamed) {
+    const ext = renamed.kind === "file" && !extension(n) && extension(renamed.name);
+    return ext ? `${n}.${ext}` : n;
+  }
+  return kind === "notebook" && !n.endsWith(".md") ? `${n}.md` : n;
+};
+
+/** The entries directly inside `folder`. */
+const childrenOf = (tree: WorkspaceTreeNode[], folder: string, root: string): WorkspaceTreeNode[] => {
+  if (folder === root) return tree;
+  for (const node of tree) {
+    if (node.kind !== "dir") continue;
+    if (node.path === folder) return node.children;
+    if (inside(folder, node.path)) return childrenOf(node.children, folder, root);
+  }
+  return [];
 };
 
 function flatten(nodes: WorkspaceTreeNode[], open: ReadonlySet<string>, parent: string, depth = 0): Row[] {
@@ -68,6 +99,7 @@ function NameInput({
   label,
   placeholder,
   testId,
+  problem,
   onCommit,
   onCancel,
 }: {
@@ -75,33 +107,44 @@ function NameInput({
   label: string;
   placeholder?: string;
   testId?: string;
+  /** Why the typed name cannot be used, or null when it can. */
+  problem: (name: string) => string | null;
   onCommit: (name: string) => void;
   onCancel: () => void;
 }) {
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLInputElement>(null);
+  const errorId = useId();
   useEffect(() => {
     ref.current?.focus();
     ref.current?.select();
   }, []);
-  const invalid = value !== "" && !validName(value);
+  const error = value.trim() === "" ? null : problem(value);
   return (
-    <Input
-      ref={ref}
-      data-testid={testId}
-      aria-label={label}
-      placeholder={placeholder}
-      aria-invalid={invalid || undefined}
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={onCancel}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === "Escape") onCancel();
-        if (e.key === "Enter" && validName(value)) onCommit(value.trim());
-      }}
-      className="h-6 min-w-0 flex-1 rounded-md px-1.5 text-[13px] placeholder:text-on-surface-muted"
-    />
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <Input
+        ref={ref}
+        data-testid={testId}
+        aria-label={label}
+        placeholder={placeholder}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={onCancel}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Escape") onCancel();
+          if (e.key === "Enter" && value.trim() !== "" && !error) onCommit(value.trim());
+        }}
+        className="h-6 min-w-0 rounded-md px-1.5 text-[13px] placeholder:text-on-surface-muted"
+      />
+      {error && (
+        <p id={errorId} data-testid="tree-name-error" aria-live="polite" className="px-1.5 text-[11px] leading-snug text-error">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -123,6 +166,15 @@ export function WorkspaceTree({
   const open = useMemo(() => new Set(expanded), [expanded]);
   const rows = useMemo(() => flatten(tree, open, root), [tree, open, root]);
   const allFolders = useMemo(() => folders(tree), [tree]);
+
+  // `self` is the entry being renamed, which may keep its own name.
+  // Compared without case: the default macOS and Windows file systems treat `A.md` and `a.md` as one file.
+  const nameProblem = (parent: string, kind: WorkspaceEntryKind, self?: WorkspaceTreeNode) => (name: string) => {
+    if (!validName(name)) return t("tree.nameInvalid");
+    const wanted = finalName(name, kind, self).toLowerCase();
+    const clash = childrenOf(tree, parent, root).find((n) => n.path !== self?.path && n.name.toLowerCase() === wanted);
+    return clash ? t("tree.nameTaken", { name: clash.name }) : null;
+  };
 
   const [active, setActive] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -233,6 +285,7 @@ export function WorkspaceTree({
           label={creating.kind === "folder" ? t("tree.newFolderName") : t("tree.newNotebookName")}
           placeholder={creating.kind === "folder" ? t("tree.folderPlaceholder") : t("tree.notebookPlaceholder")}
           testId={creating.kind === "folder" ? "tree-new-folder-input" : "tree-new-notebook-input"}
+          problem={nameProblem(creating.parent, creating.kind)}
           onCancel={() => setCreating(null)}
           onCommit={(name) => {
             const { parent, kind } = creating;
@@ -334,6 +387,7 @@ export function WorkspaceTree({
                       initial={node.name}
                       label={t("tree.rename", { name: node.name })}
                       testId={isDir ? "tree-rename-input" : "notebook-rename-input"}
+                      problem={nameProblem(parent, isDir ? "folder" : "notebook", node)}
                       onCancel={() => setRenaming(null)}
                       onCommit={(name) => {
                         setRenaming(null);

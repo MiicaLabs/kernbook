@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkspaceTreeNode } from "../../ports";
 import { workspaceTreeStore } from "../../stores/workspaceTreeStore";
-import { WorkspaceTree } from "./WorkspaceTree";
+import { validName, WorkspaceTree } from "./WorkspaceTree";
 
 const ROOT = "/w";
 const tree: WorkspaceTreeNode[] = [
@@ -101,6 +101,50 @@ describe("WorkspaceTree", () => {
     fireEvent.change(input, { target: { value: "sub" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(h.onCreate).toHaveBeenLastCalledWith(ROOT, "sub", "folder");
+  });
+
+  it("accepts only names the host can write as one path segment", () => {
+    for (const name of ["idea", "idea.md", "  spaced name.md  ", "café-été.md", "笔记.md", "a".repeat(120)]) {
+      expect(validName(name), name).toBe(true);
+    }
+    for (const name of ["", "   ", ".", "..", ".hidden.md", "../escape.md", "sub/slash.md", "back\\slash.md", "a:b.md", "q?.md", "tab\tname", "a".repeat(252)]) {
+      expect(validName(name), name).toBe(false);
+    }
+  });
+
+  it("refuses a name that already exists in the target folder and says why", () => {
+    const h = handlers();
+    render(<WorkspaceTree root={ROOT} tree={tree} selectedPath={null} createRequest={{ kind: "notebook", id: 1 }} {...h} />);
+    const input = screen.getByTestId("tree-new-notebook-input");
+    // `a` becomes `a.md`, which is taken, whatever the case.
+    for (const value of ["a", "A.md"]) {
+      fireEvent.change(input, { target: { value } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(screen.getByTestId("tree-name-error").textContent).toContain("a.md");
+    }
+    fireEvent.change(input, { target: { value: "../escape.md" } });
+    expect(screen.getByTestId("tree-name-error").id).toBe(input.getAttribute("aria-describedby"));
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(h.onCreate).not.toHaveBeenCalled();
+    // A folder named `docs` exists, but a notebook `docs` is written as `docs.md`.
+    fireEvent.change(input, { target: { value: "docs" } });
+    expect(screen.queryByTestId("tree-name-error")).toBeNull();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(h.onCreate).toHaveBeenCalledWith(ROOT, "docs", "notebook");
+  });
+
+  it("lets a renamed file keep its own name and refuses a sibling's", () => {
+    const { onRename } = show();
+    act(() => screen.getAllByRole("treeitem")[1].focus());
+    fireEvent.keyDown(document.activeElement as Element, { key: "F2" });
+    const input = screen.getByTestId("notebook-rename-input");
+    fireEvent.change(input, { target: { value: "docs.md" } });
+    expect(screen.queryByTestId("tree-name-error")).toBeNull();
+    fireEvent.change(input, { target: { value: "A" } });
+    expect(screen.queryByTestId("tree-name-error")).toBeNull();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onRename).toHaveBeenCalledWith("/w/a.md", "A", "file");
   });
 
   it("creates inside the selected folder and has no icon buttons next to the Files header", () => {
