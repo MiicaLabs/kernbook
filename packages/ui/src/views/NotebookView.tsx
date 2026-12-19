@@ -198,7 +198,7 @@ export function NotebookView({
         const cell = doc.cells[idx];
         if (!cell) return null;
         return (
-        <div className="group/slot flex flex-col gap-3">
+        <div className="group/slot flex flex-col gap-1">
           {cell.kind === "markdown" ? (
             <MarkdownCell
               dragHandle={handle}
