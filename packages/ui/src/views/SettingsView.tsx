@@ -47,6 +47,8 @@ export interface SettingsViewProps {
   workspacePath?: string | null;
   /** Opens the Secrets view; the shortcut to it shows only when given. */
   onOpenSecrets?: () => void;
+  /** The section shown when the view opens. */
+  initialSection?: SectionId;
 }
 
 function ItemList({ items }: { items: SettingsItem[] }) {
@@ -72,9 +74,10 @@ export function SettingsView({
   onChooseFolder,
   workspacePath = null,
   onOpenSecrets,
+  initialSection = "general",
 }: SettingsViewProps) {
   const { t } = useI18n();
-  const [active, setActive] = useState<SectionId>("general");
+  const [active, setActive] = useState<SectionId>(initialSection);
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
 

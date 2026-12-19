@@ -631,7 +631,7 @@ function KernbookShell({
     setDirty(true);
   };
 
-  const handleUpdateCell = (id: string, patch: { source?: string; language?: string }) =>
+  const handleUpdateCell = (id: string, patch: { source?: string; language?: string; readonly?: boolean }) =>
     updateCells((cells) =>
       cells.map((c) => {
         if (c.id !== id) return c;
@@ -648,6 +648,23 @@ function KernbookShell({
       ...cells.slice(afterIndex + 1),
     ]);
     return cell.id;
+  };
+
+  // A pasted or duplicated cell gets a fresh id: ids identify cells for the session's outputs and runs.
+  const handlePasteCell = (afterIndex: number, cell: Cell) => {
+    const copy = { ...cell, id: crypto.randomUUID() };
+    updateCells((cells) => [...cells.slice(0, afterIndex + 1), copy, ...cells.slice(afterIndex + 1)]);
+    return copy.id;
+  };
+
+  const [settingsSection, setSettingsSection] = useState<"general" | "editor">("general");
+  // Settings opened any other way starts on General again.
+  useEffect(() => {
+    if (route !== "settings") setSettingsSection("general");
+  }, [route]);
+  const openEditorSettings = () => {
+    setSettingsSection("editor");
+    setRoute("settings");
   };
 
   const handleReorder = (from: number, to: number) => updateCells((cells) => moveItem(cells, from, to));
@@ -1066,6 +1083,9 @@ function KernbookShell({
                 onDeleteCell={handleDeleteCell}
                 onReorder={handleReorder}
                 onChangePin={handleChangePin}
+                onPasteCell={handlePasteCell}
+                onOpenEditorSettings={openEditorSettings}
+                onMirror={() => setRightOpen(true)}
                 onFocusCell={setActiveCellId}
                 onRunEnd={(ok) => {
                   void refreshStatus();
@@ -1107,6 +1127,8 @@ function KernbookShell({
           )}
           {view === "settings" && (
             <SettingsView
+              key={settingsSection}
+              initialSection={settingsSection}
               prefs={userPrefs}
               onUpdate={updateUserPrefs}
               workspacePath={status?.workspace_dir || null}

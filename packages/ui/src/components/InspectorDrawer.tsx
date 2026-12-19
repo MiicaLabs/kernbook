@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { mirrorStore, useMirror } from "../stores/mirrorStore";
 import { Lock, Plus, RefreshCw, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { Badge } from "../primitives/badge";
@@ -59,6 +60,17 @@ export function InspectorDrawer({
 }) {
   const { t } = useI18n();
   const [crateInput, setCrateInput] = useState("");
+  const mirror = useMirror();
+  const [tab, setTab] = useState(showCrates ? "crates" : "variables");
+  // A cell that starts mirroring brings its tab forward; one that stops gives the tab back.
+  useEffect(() => {
+    if (mirror.cellId) setTab("mirror");
+    else setTab((current) => (current === "mirror" ? "variables" : current));
+  }, [mirror.cellId]);
+  useEffect(() => {
+    if (!showCrates) setTab((current) => (current === "crates" ? "variables" : current));
+  }, [showCrates]);
+  const tabCount = 2 + Number(showCrates) + Number(!!mirror.cellId);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,13 +87,10 @@ export function InspectorDrawer({
     >
       <ScrollArea className="flex-1">
         <div className="p-3">
-          <Tabs
-            key={String(showCrates)}
-            defaultValue={showCrates ? "crates" : "variables"}
-            className="flex flex-col w-full"
-          >
+          <Tabs value={tab} onValueChange={(value) => setTab(String(value))} className="flex flex-col w-full">
             <TabsList
-              className={`w-full grid ${showCrates ? "grid-cols-3" : "grid-cols-2"} bg-surface-inset border border-divider p-1 rounded-[10px]`}
+              style={{ gridTemplateColumns: `repeat(${tabCount}, minmax(0, 1fr))` }}
+              className={`w-full grid bg-surface-inset border border-divider p-1 rounded-[10px]`}
             >
               {showCrates && (
                 <TabsTrigger value="crates" className="text-xs rounded-[6px]">
@@ -94,6 +103,11 @@ export function InspectorDrawer({
               <TabsTrigger value="outline" className="text-xs rounded-[6px]">
                 {t("inspector.outline")}
               </TabsTrigger>
+              {mirror.cellId && (
+                <TabsTrigger value="mirror" className="text-xs rounded-[6px]">
+                  {t("inspector.mirror")}
+                </TabsTrigger>
+              )}
             </TabsList>
 
             {showCrates && <TabsContent value="crates" className="mt-3 flex flex-col gap-3">
@@ -243,6 +257,18 @@ export function InspectorDrawer({
                 </div>
               ))}
             </TabsContent>
+            {mirror.cellId && (
+              <TabsContent value="mirror" className="mt-3 flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">{t("inspector.mirror")}</span>
+                  <Button variant="ghost" size="icon-xs" aria-label={t("cellActions.unmirror")} onClick={mirrorStore.clear}>
+                    <X />
+                  </Button>
+                </div>
+                <div ref={mirrorStore.setTarget} data-testid="inspector-mirror" />
+                <p className="text-[11px] text-on-surface-muted">{t("inspector.mirrorHint")}</p>
+              </TabsContent>
+            )}
           </Tabs>
         </div>
       </ScrollArea>

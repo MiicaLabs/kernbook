@@ -1,4 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import type { CellActions } from "../components/cells/CellActions";
+import { mirrorStore } from "../stores/mirrorStore";
 import { SortableCellList } from "../components/cells/SortableCellList";
 import { PinnedBar } from "../components/pinned/PinnedBar";
 import { useTransport } from "../context/transport-context";
@@ -9,7 +12,7 @@ import { CodeCell, type CellLanguage } from "../components/CodeCell";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MarkdownCell } from "../components/MarkdownCell";
 import { Button } from "../primitives/button";
-import type { CachedCellOutput, MissingRuntime, NotebookDocument, PinMode } from "../ports";
+import type { CachedCellOutput, Cell, MissingRuntime, NotebookDocument, PinMode } from "../ports";
 
 /** What the insert bar can add: a code cell in a language, or a Markdown note. */
 export type NewCellKind = CellLanguage | "markdown";
@@ -66,6 +69,10 @@ function InsertRow({ onInsert }: { onInsert: (kind: NewCellKind) => void }) {
   );
 }
 
+/** A cell as it reads in the `.md` file, for the system clipboard. */
+const cellMarkdown = (cell: Cell) =>
+  cell.kind === "markdown" ? cell.source : `\`\`\`${cell.language}\n${cell.source}\n\`\`\``;
+
 export function NotebookView({
   trusted,
   doc,
@@ -80,13 +87,16 @@ export function NotebookView({
   onFocusCell,
   onReorder,
   onChangePin,
+  onPasteCell,
+  onOpenEditorSettings,
+  onMirror,
 }: {
   trusted: boolean;
   doc: NotebookDocument;
   /** Runs cached for the cells of `doc`, by cell id. */
   cachedOutputs: Record<string, CachedCellOutput>;
   fullWidth: boolean;
-  onUpdateCell: (id: string, patch: { source?: string; language?: string }) => void;
+  onUpdateCell: (id: string, patch: { source?: string; language?: string; readonly?: boolean }) => void;
   /** Inserts after `afterIndex` (-1 for the top) and returns the new cell id. */
   onInsertCell: (afterIndex: number, kind: NewCellKind) => string;
   onDeleteCell: (id: string) => void;
@@ -97,6 +107,11 @@ export function NotebookView({
   onFocusCell?: (id: string) => void;
   onReorder: (fromIndex: number, toIndex: number) => void;
   onChangePin: (id: string, pin: PinMode | null) => void;
+  /** Inserts a copy of `cell` after `afterIndex` and returns its id. */
+  onPasteCell?: (afterIndex: number, cell: Cell) => string;
+  onOpenEditorSettings?: () => void;
+  /** Called when a cell starts mirroring its output, so the host can show the inspector. */
+  onMirror?: () => void;
 }) {
   const transport = useTransport();
   const { t } = useI18n();
@@ -131,6 +146,48 @@ export function NotebookView({
   const insert = (afterIndex: number, kind: NewCellKind) =>
     setNewCellId(onInsertCell(afterIndex, kind));
 
+  // A mirrored cell that left the notebook takes its mirror with it.
+  const cellIds = doc.cells.map((c) => c.id).join(" ");
+  useEffect(() => {
+    const mirrored = mirrorStore.get().cellId;
+    if (mirrored && !cellIds.split(" ").includes(mirrored)) mirrorStore.clear();
+  }, [cellIds]);
+
+  // The cell last cut or copied, pasted below another one; the system clipboard gets its Markdown too.
+  const [clipboard, setClipboard] = useState<Cell | null>(null);
+  const copyCell = (cell: Cell) => {
+    setClipboard(cell);
+    navigator.clipboard?.writeText(cellMarkdown(cell)).catch(() => {});
+  };
+  const actionsFor = (cell: Cell, idx: number): CellActions => ({
+    onMoveUp: idx > 0 ? () => onReorder(idx, idx - 1) : undefined,
+    onMoveDown: idx < doc.cells.length - 1 ? () => onReorder(idx, idx + 1) : undefined,
+    onCopyLink: () => {
+      navigator.clipboard
+        ?.writeText(`${doc.path}#cell-${idx + 1}`)
+        .then(() => toast.success(t("cellActions.linkCopied")))
+        .catch(() => {});
+    },
+    onCut: () => {
+      copyCell(cell);
+      onDeleteCell(cell.id);
+    },
+    onCopy: () => copyCell(cell),
+    onPasteBelow: clipboard && onPasteCell ? () => setNewCellId(onPasteCell(idx, clipboard)) : undefined,
+    onDuplicate: onPasteCell ? () => setNewCellId(onPasteCell(idx, cell)) : undefined,
+    onToggleReadonly:
+      cell.kind === "code" ? () => onUpdateCell(cell.id, { readonly: !cell.readonly }) : undefined,
+    onMirror:
+      cell.kind === "code"
+        ? () => {
+            mirrorStore.toggle(cell.id);
+            if (mirrorStore.get().cellId) onMirror?.();
+          }
+        : undefined,
+    onEditorSettings: cell.kind === "code" ? onOpenEditorSettings : undefined,
+    onDelete: () => requestDelete(cell.id, cell.source),
+  });
+
   return (
     <div
       className="mx-auto flex flex-col gap-[var(--qs-density-gap)]"
@@ -153,6 +210,7 @@ export function NotebookView({
               startEditing={newCellId === cell.id}
               onChange={(source) => onUpdateCell(cell.id, { source })}
               onDelete={() => requestDelete(cell.id, cell.source)}
+              actions={actionsFor(cell, idx)}
             />
           ) : (
             <CodeCell
@@ -166,6 +224,8 @@ export function NotebookView({
               dragHandle={handle}
               pin={cell.pin ?? null}
               onChangePin={(pin) => onChangePin(cell.id, pin)}
+              actions={actionsFor(cell, idx)}
+              readonly={cell.readonly ?? false}
               onFocus={() => {
                 setFocusedId(cell.id);
                 onFocusCell?.(cell.id);
