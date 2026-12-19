@@ -882,7 +882,7 @@ function KernbookShell({
           >
             <BrandMonogram size={20} />
             <span className="text-[14px] font-medium tracking-tight text-on-surface">
-              kernbook
+              Kernbook
             </span>
           </Button>
 

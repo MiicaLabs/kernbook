@@ -32,14 +32,14 @@ describe("startup", () => {
       getOnboardingCompleted: () => new Promise((resolve) => (release = resolve)),
     });
     render(<KernbookApp transport={slow} />);
-    await screen.findByRole("status", { name: "Loading kernbook" });
+    await screen.findByRole("status", { name: "Loading Kernbook" });
     expect(screen.queryByText(HOME_TITLE)).toBeNull();
     expect(screen.queryByText(SETUP_TITLE)).toBeNull();
     expect(screen.queryByRole("button", { name: /Doctor/ })).toBeNull();
 
     release(false);
     await screen.findByText(SETUP_TITLE);
-    expect(screen.queryByRole("status", { name: "Loading kernbook" })).toBeNull();
+    expect(screen.queryByRole("status", { name: "Loading Kernbook" })).toBeNull();
     expect(screen.queryByText(HOME_TITLE)).toBeNull();
   });
 

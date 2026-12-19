@@ -133,7 +133,7 @@ export function StatusBar({
         >
           <DialogHeader>
             <DialogTitle className="text-[20px] font-semibold tracking-[-0.01em]">{t("status.releaseNotes")}</DialogTitle>
-            {notes && <p className="font-mono text-[13px] text-on-surface-muted">kernbook {notes.version}</p>}
+            {notes && <p className="font-mono text-[13px] text-on-surface-muted">Kernbook {notes.version}</p>}
           </DialogHeader>
           <div className="text-[14px] text-on-surface-variant">
             {notes ? <StaticMarkdown source={notes.body} /> : <p>{t("status.noReleaseNotes")}</p>}
