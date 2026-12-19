@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { go } from "@codemirror/lang-go";
 import { javascript } from "@codemirror/lang-javascript";
@@ -317,6 +317,11 @@ export function CodeCell({
     onChangeCode(next);
     if (hasRun) setStale(true);
   };
+  // CodeMirror reconfigures the whole editor whenever `onChange`, `extensions` or `basicSetup` change identity,
+  // so they stay stable across the renders that typing, the run timer and streamed output cause.
+  const changeRef = useRef(handleCodeChange);
+  changeRef.current = handleCodeChange;
+  const onEditorChange = useCallback((next: string) => changeRef.current(next), []);
 
   const handleCopy = async (text: string) => {
     await navigator.clipboard.writeText(text);
@@ -327,7 +332,31 @@ export function CodeCell({
   // A finished run (even one without output) keeps its panel until Clear.
   const hasRun = durationMs !== null || errorBlock !== null;
   const langMeta = LANGUAGE_META[cell.language];
-  const languageExtension = EXTENSIONS[cell.language]();
+  const lineNumbers = prefs.showLineNumbers || Boolean(errorBlock);
+  const basicSetup = useMemo(() => ({ lineNumbers, foldGutter: false, highlightActiveLine: false }), [lineNumbers]);
+  const placeholderText = cell.language === "sql" ? t("cell.placeholderSql") : t("cell.placeholderCode");
+  const extensions = useMemo(
+    () => [
+      EXTENSIONS[cell.language](),
+      codeMirrorTheme,
+      // Highest precedence: the default Enter bindings would add a line before the cell runs.
+      Prec.highest(
+        keymap.of(
+          ["Shift-Enter", "Mod-Enter"].map((key) => ({
+            key,
+            run: () => {
+              void runRef.current();
+              return true;
+            },
+          })),
+        ),
+      ),
+      placeholder(placeholderText),
+      EditorState.tabSize.of(prefs.tabSize),
+      ...(prefs.wordWrap ? [EditorView.lineWrapping] : []),
+    ],
+    [cell.language, placeholderText, prefs.tabSize, prefs.wordWrap],
+  );
 
   return (
     <div
@@ -474,33 +503,11 @@ export function CodeCell({
           <CodeMirror
             value={cell.code}
             autoFocus={autoFocus}
-            onChange={handleCodeChange}
+            onChange={onEditorChange}
             // The default light theme paints a white editor; the Quiet Studio theme replaces it.
             theme="none"
-            extensions={[
-              languageExtension,
-              codeMirrorTheme,
-              // Highest precedence: the default Enter bindings would add a line before the cell runs.
-              Prec.highest(
-                keymap.of(
-                  ["Shift-Enter", "Mod-Enter"].map((key) => ({
-                    key,
-                    run: () => {
-                      void handleRun();
-                      return true;
-                    },
-                  })),
-                ),
-              ),
-              placeholder(cell.language === "sql" ? t("cell.placeholderSql") : t("cell.placeholderCode")),
-              EditorState.tabSize.of(prefs.tabSize),
-              ...(prefs.wordWrap ? [EditorView.lineWrapping] : []),
-            ]}
-            basicSetup={{
-              lineNumbers: prefs.showLineNumbers || Boolean(errorBlock),
-              foldGutter: false,
-              highlightActiveLine: false,
-            }}
+            extensions={extensions}
+            basicSetup={basicSetup}
             className="text-[length:var(--qs-code-font-size)] leading-[1.6] [font-family:var(--qs-code-font)] [&_.cm-editor.cm-focused]:outline-none"
           />
 
