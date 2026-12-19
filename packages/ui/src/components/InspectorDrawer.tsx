@@ -19,7 +19,7 @@ export interface CrateEntry {
 }
 
 const ENGINES: { source: VariableInfo["source"]; label: string }[] = [
-  { source: "duckdb", label: "DuckDB" },
+  { source: "duckdb", label: "SQL" },
   { source: "rust", label: "Rust" },
   { source: "python", label: "Python" },
 ];

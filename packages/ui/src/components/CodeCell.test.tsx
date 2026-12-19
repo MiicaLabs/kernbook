@@ -114,7 +114,7 @@ describe("TypeScript, JavaScript and Go cells", () => {
   it("lists the new languages in the language menu", async () => {
     renderCell("rust", vi.fn());
     fireEvent.click(screen.getByRole("button", { name: /^Rust/ }));
-    for (const name of [/TypeScript \(Deno\)/, /JavaScript \(Deno\)/, /Go \(GoNB\)/]) {
+    for (const name of [/^TypeScript$/, /^JavaScript$/, /^Go$/]) {
       expect(await screen.findByRole("menuitem", { name })).toBeTruthy();
     }
   });
