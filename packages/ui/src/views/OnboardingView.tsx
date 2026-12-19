@@ -175,7 +175,7 @@ export function OnboardingView({
 
   return (
     <div ref={root} className="h-full overflow-y-auto">
-      <div className="mx-auto grid min-h-full max-w-[1240px] grid-cols-1 gap-6 p-6 lg:grid-cols-2">
+      <div className="mx-auto grid min-h-full max-w-[1240px] grid-cols-1 gap-6 p-6 lg:grid-cols-2 lg:grid-rows-[1fr_auto]">
         <section
           key={`scene-${step}`}
           className="ob-step flex min-h-[420px] p-2"
@@ -261,18 +261,19 @@ export function OnboardingView({
             </div>
           </div>
 
-          <ul className="flex flex-wrap gap-2">
-            {FOOTER.map(({ label, icon: Icon }) => (
-              <li
-                key={label}
-                className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-surface-card px-2.5 py-1 text-[12px] text-on-surface-variant"
-              >
-                <Icon aria-hidden className="size-3.5" />
-                {t(label)}
-              </li>
-            ))}
-          </ul>
         </section>
+
+        <ul className="col-span-full flex flex-wrap justify-center gap-2">
+          {FOOTER.map(({ label, icon: Icon }) => (
+            <li
+              key={label}
+              className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-surface-card px-2.5 py-1 text-[12px] text-on-surface-variant"
+            >
+              <Icon aria-hidden className="size-3.5" />
+              {t(label)}
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   );
