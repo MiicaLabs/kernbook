@@ -11,6 +11,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";
 import type { VariableInfo } from "../ports";
 import { RustCacheSection } from "./RustCacheSection";
 
+/** Scrolls to an outline entry: a code cell id, or `<cell id>:<n>` for the nth heading of a note. */
+export function scrollToOutlineItem(id: string) {
+  const [cellId, heading] = id.split(":");
+  const cell = document.querySelector(`[data-cell-id="${CSS.escape(cellId)}"]`);
+  const target = heading === undefined ? cell : (cell?.querySelectorAll("h1, h2, h3")[Number(heading)] ?? cell);
+  target?.scrollIntoView({ block: "start" });
+}
+
 export interface CrateEntry {
   name: string;
   version: string;
@@ -250,17 +258,19 @@ export function InspectorDrawer({
 
             <TabsContent value="outline" className="mt-3 flex flex-col gap-1">
               {outlineItems.map((item) => (
-                <div
+                <Button
                   key={item.id}
+                  variant="ghost"
+                  onClick={() => scrollToOutlineItem(item.id)}
                   style={{ paddingLeft: 10 + ((item.level ?? 1) - 1) * 12 }}
-                  className={`pr-2.5 py-1.5 rounded-[6px] font-mono text-[11px] truncate ${
+                  className={`h-auto justify-start pr-2.5 py-1.5 rounded-[6px] font-mono text-[11px] font-normal ${
                     item.accent === "amber"
                       ? "text-amber bg-amber-container/40"
                       : "text-on-surface-variant hover:bg-surface-hover"
                   }`}
                 >
-                  {item.label}
-                </div>
+                  <span className="truncate">{item.label}</span>
+                </Button>
               ))}
             </TabsContent>
             {mirror.cellId && (

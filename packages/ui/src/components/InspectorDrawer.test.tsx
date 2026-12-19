@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockTransport, TransportProvider } from "../context/transport-context";
 import { useRustCache } from "../hooks/use-rust-cache";
 import type { KernbookTransport } from "../ports";
-import { InspectorDrawer } from "./InspectorDrawer";
+import { InspectorDrawer, scrollToOutlineItem } from "./InspectorDrawer";
 
 afterEach(cleanup);
 
@@ -110,5 +110,18 @@ describe("Inspector sidebar", () => {
   it("takes its width from the layout", () => {
     render(drawer({ cacheBytes: 0 }));
     expect(screen.getByTestId("sidebar-right").style.width).toBe("270px");
+  });
+});
+
+describe("outline", () => {
+  it("scrolls to a code cell, and to the nth heading of a note", () => {
+    document.body.innerHTML = `<div data-cell-id="code1"></div><div data-cell-id="note1"><h1>A</h1><h2>B</h2></div>`;
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("data-cell-id") ?? this.textContent ?? "");
+    };
+    scrollToOutlineItem("code1");
+    scrollToOutlineItem("note1:1");
+    expect(scrolled).toEqual(["code1", "B"]);
   });
 });
