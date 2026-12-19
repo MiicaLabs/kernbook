@@ -6,7 +6,10 @@ import { LANGUAGE_NAMES, type LanguageId } from "../lib/language-status";
 import type { DoctorCheck } from "../ports";
 import type { useAutoConfigure } from "../hooks/use-auto-configure";
 import { SetupProgress, showsDrawer } from "../components/SetupProgress";
-import { Copy, Terminal } from "lucide-react";
+import { CircleCheck, CircleX, Copy, Download, RefreshCw, Stethoscope, Terminal, TriangleAlert, Wrench } from "lucide-react";
+import type { CellLanguage } from "../components/CodeCell";
+import { LanguageGlyph } from "../components/LanguageGlyph";
+import { PAGE_BUTTON, PageHeader } from "../components/RuntimeRow";
 import { Button } from "../primitives/button";
 import {
   Popover,
@@ -39,23 +42,44 @@ function LinuxCheckCard({ check }: { check: DoctorCheck }) {
     <section
       aria-label={check.title}
       data-testid={`doctor-${check.id}`}
-      className="rounded-card bg-surface-card border border-divider cell-elevation px-4 py-3 flex flex-col gap-1.5"
+      className="flex items-start gap-3 rounded-card border border-divider bg-surface-card px-5 py-4 cell-elevation"
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[13px] font-semibold text-on-surface">{check.title}</h2>
-        <span
-          className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
-            check.severity === "ok" ? "bg-emerald-container text-on-emerald-container" : "bg-amber-container text-on-amber-container"
-          }`}
-        >
-          {check.badge}
-        </span>
+      <SeverityIcon severity={check.severity} />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-[14px] font-medium text-on-surface">{check.title}</h2>
+          <CheckBadge check={check} />
+        </div>
+        <p className="text-[13px] text-on-surface-muted">{check.detail}</p>
+        {advice && <p className="text-[13px] text-on-surface">{t(advice)}</p>}
       </div>
-      <p className="text-[12px] text-on-surface-variant">{check.detail}</p>
-      {advice && <p className="text-[12px] text-on-surface">{t(advice)}</p>}
     </section>
   );
 }
+
+const SEVERITY = {
+  ok: { icon: CircleCheck, className: "text-emerald" },
+  warning: { icon: TriangleAlert, className: "text-on-amber-container" },
+  error: { icon: CircleX, className: "text-on-error-container" },
+} as const;
+
+function SeverityIcon({ severity }: { severity: DoctorCheck["severity"] }) {
+  const { icon: Icon, className } = SEVERITY[severity] ?? SEVERITY.warning;
+  return <Icon aria-hidden className={`mt-0.5 size-[18px] shrink-0 ${className}`} />;
+}
+
+/** The check's own status word: quiet when it passes, tinted when it needs attention. */
+function CheckBadge({ check }: { check: DoctorCheck }) {
+  const tone =
+    check.severity === "ok"
+      ? "border border-divider bg-surface-inset text-on-surface-variant"
+      : check.severity === "warning"
+        ? "bg-amber-container text-on-amber-container"
+        : "bg-error-container text-on-error-container";
+  return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${tone}`}>{check.badge}</span>;
+}
+
+const GROUP_GLYPH: Partial<Record<LanguageId, CellLanguage>> = { python: "python", rust: "rust", typescript: "ts", go: "go" };
 
 const GROUP_ORDER: LanguageId[] = ["python", "rust", "typescript", "go"];
 
@@ -85,81 +109,76 @@ export function DoctorView({
   const transport = useTransport();
   const { t } = useI18n();
   const { run, start, cancel } = setup;
+  const issues = checks.filter((c) => c.severity !== "ok" && c.badge !== "not_applicable").length;
 
   useEffect(() => {
     onRerun();
   }, [onRerun]);
 
   return (
-    <div className="mx-auto flex flex-col gap-4" style={{ maxWidth: 920 }}>
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3">
-          <h1 className="text-[24px] leading-8 font-semibold tracking-[-0.4px] text-on-surface">
-            {t("doctor.title")}
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            onClick={() =>
-              transport.exportRedactedDoctorReport().then(
-                (path) => path && toast.success(t("doctor.reportWritten", { path })),
-                (err) => toast.error(String(err)),
-              )
-            }
-            className="h-8 rounded-full bg-surface-panel border-divider text-xs"
-          >
-            {t("doctor.exportReport")}
-          </Button>
-          <Button
-            variant="outline"
-            disabled={loading || run.running}
-            onClick={onRerun}
-            className="h-8 rounded-full bg-surface-panel border-divider text-xs"
-          >
-            {loading ? t("doctor.checking") : t("doctor.rerun")}
-          </Button>
-        </div>
-      </div>
+    <div className="mx-auto flex flex-col gap-5" style={{ maxWidth: 920 }}>
+      <PageHeader
+        icon={Stethoscope}
+        title={t("doctor.title")}
+        subtitle={
+          checks.length === 0 ? (
+            t("doctor.subtitle")
+          ) : issues === 0 ? (
+            <span className="text-on-surface-variant">{t("doctor.summaryOk", { count: checks.length })}</span>
+          ) : (
+            <span className="font-medium text-on-amber-container">{t("doctor.summaryIssues", { issues, count: checks.length })}</span>
+          )
+        }
+        actions={
+          <>
+            <Button
+              variant="outline"
+              onClick={() =>
+                transport.exportRedactedDoctorReport().then(
+                  (path) => path && toast.success(t("doctor.reportWritten", { path })),
+                  (err) => toast.error(String(err)),
+                )
+              }
+              className={PAGE_BUTTON}
+            >
+              <Download aria-hidden className="size-3.5" />
+              {t("doctor.exportReport")}
+            </Button>
+            <Button variant="outline" disabled={loading || run.running} onClick={onRerun} className={PAGE_BUTTON}>
+              <RefreshCw aria-hidden className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+              {loading ? t("doctor.checking") : t("doctor.rerun")}
+            </Button>
+          </>
+        }
+      />
 
       {groupChecks(checks.filter((c) => !isLinuxCheck(c))).map(({ language, checks: group }) => (
         <section
           key={language ?? "other"}
           aria-label={language ? LANGUAGE_NAMES[language] : t("doctor.otherChecks")}
-          className="rounded-card bg-surface-card border border-divider cell-elevation divide-y divide-divider overflow-hidden"
+          className="divide-y divide-divider overflow-hidden rounded-card border border-divider bg-surface-card cell-elevation"
         >
-          {language && (
-            <div className="px-4 py-2.5 flex items-center justify-between gap-3 bg-surface-panel">
-              <h2 className="text-[13px] font-semibold text-on-surface">{LANGUAGE_NAMES[language]}</h2>
-            </div>
-          )}
+          <div className="flex items-center gap-3 px-5 py-3.5">
+            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-divider bg-surface-inset text-on-surface-variant">
+              {language && GROUP_GLYPH[language] ? <LanguageGlyph language={GROUP_GLYPH[language]!} size={16} /> : <Wrench className="size-4" />}
+            </span>
+            <h2 className="flex-1 text-[14px] font-semibold text-on-surface">{language ? LANGUAGE_NAMES[language] : t("doctor.otherChecks")}</h2>
+            <span className="font-mono text-[12px] tabular-nums text-on-surface-muted">
+              {group.filter((c) => c.severity === "ok").length}/{group.length}
+            </span>
+          </div>
           {group.map((check) => (
-            <div
-              key={check.id}
-              className="px-4 py-3 flex items-center justify-between gap-3 flex-wrap"
-            >
-              <div className="flex flex-col gap-0.5 min-w-0">
-                <span className="font-mono text-xs font-medium text-on-surface">
-                  {check.title}
-                </span>
-                <span className="font-mono text-[11px] text-on-surface-muted truncate" title={check.detail}>
+            <div key={check.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3.5 pr-5 pl-5">
+              <SeverityIcon severity={check.severity} />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-[13px] font-medium text-on-surface">{check.title}</span>
+                <span className="truncate text-[12px] text-on-surface-muted" title={check.detail}>
                   {check.detail}
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
-                    check.severity === "ok"
-                      ? "bg-emerald-container text-on-emerald-container"
-                      : check.severity === "warning"
-                        ? "bg-amber-container text-on-amber-container"
-                        : "bg-error-container text-on-error-container"
-                  }`}
-                >
-                  {check.badge}
-                </span>
+              <div className="flex shrink-0 items-center gap-2">
+                <CheckBadge check={check} />
 
                 {check.severity !== "ok" && check.fix_steps && check.fix_steps.length > 0 && (
                   <>
@@ -174,7 +193,7 @@ export function DoctorView({
                       aria-label={t("doctor.configureCheck", { title: check.title })}
                       aria-describedby={check.requires ? `${check.id}-requires` : undefined}
                       onClick={() => void start([{ owner: check.id, steps: check.fix_steps ?? [] }])}
-                      className="h-6 rounded-full bg-surface-panel border-divider text-[11px] px-2.5"
+                      className="h-7 rounded-full border-divider bg-surface-inset px-3 text-[12px]"
                     >
                       {t("doctor.configure")}
                     </Button>
@@ -188,7 +207,7 @@ export function DoctorView({
                         <Button
                           variant="outline"
                           size="xs"
-                          className="h-6 gap-1 rounded-full border-divider bg-surface-panel px-2.5 text-[11px]"
+                          className="h-7 gap-1 rounded-full border-divider bg-surface-inset px-3 text-[12px]"
                         />
                       }
                     >

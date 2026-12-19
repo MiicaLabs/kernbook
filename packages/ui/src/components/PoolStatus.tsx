@@ -1,3 +1,4 @@
+import { Flame } from "lucide-react";
 import { useI18n, type TranslationKey } from "../i18n";
 import type { KernelTimingReport, PoolStateDto } from "../ports";
 import { Badge } from "../primitives/badge";
@@ -23,22 +24,25 @@ export function PoolStatus({ pool, timing }: { pool: PoolStateDto; timing: Kerne
   const slot = pool.rust;
   const badge = BADGE[slot.state];
   return (
-    <article className="rounded-card bg-surface-card border border-divider cell-elevation p-4 flex flex-col gap-3">
-      <div className="flex items-center gap-2 flex-wrap">
-        <h2 className="text-[18px] font-semibold tracking-[-0.2px] text-on-surface">{t("pool.title")}</h2>
+    <article className="flex flex-col gap-4 rounded-card border border-divider bg-surface-card p-5 cell-elevation">
+      <div className="flex flex-wrap items-center gap-3">
+        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-divider bg-surface-inset text-on-terracotta-container">
+          <Flame className="size-5" />
+        </span>
+        <h2 className="text-[14px] font-semibold text-on-surface">{t("pool.title")}</h2>
         <Badge
           variant="outline"
           data-testid="pool-state-badge"
           data-state={slot.state}
-          className={`h-auto border-divider px-2.5 py-0.5 font-mono text-[11px] font-normal ${badge.className}`}
+          className={`h-auto rounded-full border-divider px-2.5 py-0.5 text-[11px] font-medium ${badge.className}`}
         >
           {t(badge.label)}
         </Badge>
         {slot.state === "disabled" && (
-          <span className="text-[12px] text-on-surface-variant">{t(DISABLED_REASON[slot.reason])}</span>
+          <span className="text-[13px] text-on-surface-muted">{t(DISABLED_REASON[slot.reason])}</span>
         )}
       </div>
-      <dl className="grid grid-cols-3 gap-3 text-[12px]">
+      <dl className="grid grid-cols-3 gap-2">
         <Metric label={t("pool.spawnToReady")} value={ms(timing?.spawn_to_ready_ms)} />
         <Metric label={t("pool.warmupCell")} value={ms(timing?.warmup_cell_ms)} />
         <Metric
@@ -60,11 +64,11 @@ export function PoolStatus({ pool, timing }: { pool: PoolStateDto; timing: Kerne
 
 function Metric({ label, value, note, testId }: { label: string; value: string; note?: string | null; testId?: string }) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-on-surface-variant">{label}</dt>
-      <dd data-testid={testId} className="font-mono tabular-nums text-on-surface">
+    <div className="flex flex-col gap-1 rounded-xl border border-divider bg-surface-inset px-3.5 py-3">
+      <dt className="text-[12px] text-on-surface-muted">{label}</dt>
+      <dd data-testid={testId} className="font-mono text-[16px] font-medium tabular-nums text-on-surface">
         {value}
-        {note && <span className="ml-1.5 text-on-surface-variant">({note})</span>}
+        {note && <span className="ml-1.5 font-sans text-[12px] font-normal text-on-surface-variant">({note})</span>}
       </dd>
     </div>
   );
