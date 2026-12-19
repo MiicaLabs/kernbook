@@ -35,11 +35,15 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
             const rect = props.clientRect?.();
             if (!renderer || !rect) return;
             const reference = { getBoundingClientRect: () => rect };
-            void computePosition(reference, renderer.element, {
-              strategy: "fixed",
-              placement: "bottom-start",
-              middleware: [offset(6), flip(), shift({ padding: 8 })],
-            }).then(({ x, y }) => Object.assign(renderer?.element.style ?? {}, { left: `${x}px`, top: `${y}px` }));
+            const element = renderer.element;
+            // Measured on the next frame, once React has drawn the items: an empty menu never needs to flip up.
+            requestAnimationFrame(() =>
+              void computePosition(reference, element, {
+                strategy: "fixed",
+                placement: "bottom-start",
+                middleware: [offset(6), flip(), shift({ padding: 8 })],
+              }).then(({ x, y }) => Object.assign(element.style, { left: `${x}px`, top: `${y}px` })),
+            );
           };
 
           return {
