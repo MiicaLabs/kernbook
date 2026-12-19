@@ -1,6 +1,6 @@
-//! Live M2 gate: real background processes next to a real `evcxr_jupyter` kernel, plus the workspace watcher
+//! Live check: real background processes next to a real `evcxr_jupyter` kernel, plus the workspace watcher
 //! and the saved `.md`. Ignored by default; run with
-//! `cargo test -p kernbook-runtime --no-default-features --test m2_integration -- --ignored --nocapture --test-threads=1`.
+//! `cargo test -p kernbook-runtime --no-default-features --test background_integration -- --ignored --nocapture --test-threads=1`.
 //! Needs `python3` and `evcxr_jupyter` and a Rust toolchain on `PATH` or in `~/.cargo/bin`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -189,7 +189,7 @@ async fn background_server_does_not_block_the_notebook_kernel_and_restarts_clean
     let kernel = pool
         .acquire(AcquireRequest {
             language: "rust".into(),
-            notebook_id: "m2-integration".into(),
+            notebook_id: "background-integration".into(),
             env: Vec::new(),
         })
         .await

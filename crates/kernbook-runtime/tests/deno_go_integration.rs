@@ -1,6 +1,6 @@
-//! Live M4 gate: the Deno (`deno jupyter`) and Go (`gonb`) kernels, and Deno and Go background tasks, as real
+//! Live check: the Deno (`deno jupyter`) and Go (`gonb`) kernels, and Deno and Go background tasks, as real
 //! processes. Ignored by default; run with
-//! `cargo test -p kernbook-runtime --test m4_integration -- --ignored --test-threads=1 --nocapture`.
+//! `cargo test -p kernbook-runtime --test deno_go_integration -- --ignored --test-threads=1 --nocapture`.
 //! Needs `deno` (1.37 or newer), `go`, and `gonb`, `goimports` and `gopls` on `PATH` or in `~/go/bin`.
 //! Kernel processes are told apart by the connection file in their command line, background processes by the
 //! `kernbook-bg-` scratch folder in theirs, so a Deno or Go process the developer runs elsewhere is never judged.
@@ -28,7 +28,7 @@ use tokio::sync::Mutex as AsyncMutex;
 static SERIAL: AsyncMutex<()> = AsyncMutex::const_new(());
 
 /// A value only the test knows; it must reach the program's environment and nothing else.
-const SECRET: &str = "kb-m4-secret-7f3a9c1e5d";
+const SECRET: &str = "kb-live-secret-7f3a9c1e5d";
 
 type Events = Arc<Mutex<Vec<(Instant, BackgroundTaskEvent)>>>;
 
@@ -564,7 +564,7 @@ async fn deno_background_server_is_reachable_restarts_cleanly_and_leaves_nothing
     assert!(reply.contains("hello from deno"), "reply: {reply}");
     assert!(http_get(port).contains("hello from deno"));
     assert_eq!(running_pid(&actor, &key), Some(first_pid));
-    wait_log(&events, "secret_len=23").await;
+    wait_log(&events, &format!("secret_len={}", SECRET.len())).await;
     assert_secret_only_in_environment(ws.path());
     kernel.stop().await;
 
@@ -687,7 +687,7 @@ async fn go_background_server_builds_is_reachable_restarts_cleanly_and_leaves_no
     let first_pid = running_pid(&actor, &key).expect("the task is not Running");
     let reply = http_get(port);
     assert!(reply.contains("hello from go"), "reply: {reply}");
-    wait_log(&events, "secret_len= 23").await;
+    wait_log(&events, &format!("secret_len= {}", SECRET.len())).await;
     assert_secret_only_in_environment(ws.path());
 
     // Restart on a fixed port: the old binary is gone before the new one binds.
