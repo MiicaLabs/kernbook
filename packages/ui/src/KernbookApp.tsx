@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import {
   ChevronDown,
   Cpu,
@@ -75,6 +75,7 @@ import type {
 import { Badge } from "./primitives/badge";
 import { Button } from "./primitives/button";
 import { Kbd } from "./primitives/kbd";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./primitives/tooltip";
 import { Toaster } from "./primitives/sonner";
 import { DoctorView } from "./views/DoctorView";
 import { NotebookView, type NewCellKind } from "./views/NotebookView";
@@ -135,6 +136,19 @@ async function loadUserPreferences(transport: KernbookTransport): Promise<UserPr
   if (!themeStore.chosen()) return migrated;
   const mode = themeStore.mode();
   return { ...migrated, themeMode: mode === "system" ? "auto" : mode };
+}
+
+/** The themed tooltip of a title bar button: its name and shortcut, under the button. */
+function ShortcutTip({ label, keys, children }: { label: string; keys: string; children: ReactElement }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children} />
+      <TooltipContent side="bottom">
+        {label}
+        <Kbd>{keys}</Kbd>
+      </TooltipContent>
+    </Tooltip>
+  );
 }
 
 export function KernbookApp({ transport }: { transport: KernbookTransport }) {
@@ -898,34 +912,37 @@ function KernbookShell({
               >
                 {dirty || !doc.path ? t("app.unsaved") : t("app.savedState")}
               </Badge>
-              <Button
-                variant="outline"
-                disabled={!dirty && !!doc.path}
-                onClick={() => void save()}
-                title={t("app.saveShortcut", { shortcut: shortcutLabel("save") })}
-                aria-label={t("app.save")}
-                className="h-auto rounded-full border-divider bg-surface-inset px-3 py-1 text-xs text-on-surface hover:border-outline hover:bg-surface-inset"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline">{t("app.save")}</span>
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() => void save(true)}
-                title={t("app.saveAsShortcut", { shortcut: shortcutLabel("saveAs") })}
-                className="hidden h-auto rounded-full px-2.5 py-1 text-xs text-on-surface-variant hover:bg-surface-hover hover:text-on-surface xl:inline-flex"
-              >
-                {t("app.saveAs")}
-              </Button>
+              <ShortcutTip label={t("app.save")} keys={shortcutLabel("save")}>
+                <Button
+                  variant="outline"
+                  disabled={!dirty && !!doc.path}
+                  onClick={() => void save()}
+                  aria-label={t("app.save")}
+                  className="h-7 rounded-full border-divider bg-surface-inset px-3 text-xs text-on-surface hover:border-outline hover:bg-surface-inset"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span className="hidden lg:inline">{t("app.save")}</span>
+                </Button>
+              </ShortcutTip>
+              <ShortcutTip label={t("app.saveAs")} keys={shortcutLabel("saveAs")}>
+                <Button
+                  variant="ghost"
+                  onClick={() => void save(true)}
+                  className="hidden h-7 rounded-full px-2.5 text-xs text-on-surface-variant hover:bg-surface-hover hover:text-on-surface xl:inline-flex"
+                >
+                  {t("app.saveAs")}
+                </Button>
+              </ShortcutTip>
             </>
           )}
 
-          <div className="flex items-center">
+          {/* One pill split in two: both halves share its height, and a thin line separates them. */}
+          <div className="flex h-7 items-stretch overflow-hidden rounded-full bg-primary">
           <Button
             disabled={!trusted}
             aria-label={runningAll ? t("app.stop") : t("app.runAllCells")}
             onClick={runningAll ? interrupt : () => void runAll()}
-            className="h-auto rounded-l-full rounded-r-none bg-primary py-1 pr-2 pl-3 text-xs text-on-primary hover:bg-primary hover:opacity-90"
+            className="h-full rounded-none bg-primary pr-2.5 pl-3 text-xs text-on-primary hover:bg-primary hover:opacity-90"
           >
             {runningAll ? (
               <Square className="w-3.5 h-3.5" />
@@ -940,7 +957,7 @@ function KernbookShell({
             <DropdownMenuTrigger
               disabled={!trusted || runningAll}
               aria-label={t("app.runOptions")}
-              className="inline-flex h-[26px] items-center rounded-r-full border-l border-on-primary/25 bg-primary px-1.5 text-on-primary hover:opacity-90 disabled:opacity-50"
+              className="inline-flex h-full items-center border-l border-on-primary/30 bg-primary pr-2 pl-1.5 text-on-primary outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-on-primary/60 focus-visible:ring-inset disabled:opacity-50"
             >
               <ChevronDown className="size-3.5" />
             </DropdownMenuTrigger>

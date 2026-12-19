@@ -683,8 +683,6 @@ export const en = {
   "app.unsaved": "Unsaved",
   "app.savedState": "Saved",
   "app.save": "Save",
-  "app.saveShortcut": "Save ({shortcut})",
-  "app.saveAsShortcut": "Save As… ({shortcut})",
   "app.saveAs": "Save As…",
   "app.stop": "Stop",
   "app.runAllCells": "Run all cells",

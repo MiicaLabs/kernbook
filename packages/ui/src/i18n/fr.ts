@@ -684,8 +684,6 @@ export const fr = {
   "app.unsaved": "Non enregistré",
   "app.savedState": "Enregistré",
   "app.save": "Enregistrer",
-  "app.saveShortcut": "Enregistrer ({shortcut})",
-  "app.saveAsShortcut": "Enregistrer sous… ({shortcut})",
   "app.saveAs": "Enregistrer sous…",
   "app.stop": "Arrêter",
   "app.runAllCells": "Exécuter toutes les cellules",

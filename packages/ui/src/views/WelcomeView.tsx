@@ -246,8 +246,9 @@ function ActionRow({
       <span className="flex size-[30px] shrink-0 items-center justify-center rounded-lg border border-divider bg-surface-inset text-primary [&_svg]:size-4">
         {icon}
       </span>
-      <span className="flex-1 text-[13px] font-medium text-on-surface">{label}</span>
-      {children}
+      {/* Long labels wrap so the hint beside them stays inside the card. */}
+      <span className="min-w-0 flex-1 text-[13px] leading-snug font-medium whitespace-normal text-on-surface">{label}</span>
+      <span className="shrink-0">{children}</span>
     </Button>
   );
 }
