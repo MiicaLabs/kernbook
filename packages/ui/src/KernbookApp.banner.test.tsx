@@ -22,7 +22,7 @@ const withWorkspace = (workspace_dir: string, extra: Partial<KernbookTransport> 
   ...extra,
 });
 
-const SETUP_TITLE = "Welcome to kernbook";
+const SETUP_TITLE = "Plain Markdown notebooks that actually run.";
 
 describe("Restricted Mode banner", () => {
   it("is not shown while no folder is open, including on the first-launch screen", async () => {

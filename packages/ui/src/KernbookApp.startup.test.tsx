@@ -23,7 +23,7 @@ const withWorkspace = (workspace_dir: string, extra: Partial<KernbookTransport> 
 });
 
 const HOME_TITLE = "Pick up where you left off";
-const SETUP_TITLE = "Welcome to kernbook";
+const SETUP_TITLE = "Plain Markdown notebooks that actually run.";
 
 describe("startup", () => {
   it("shows only a loading state until the host has answered, then the right screen", async () => {

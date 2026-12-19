@@ -78,33 +78,22 @@ describe("Configure in Environment Doctor", () => {
     expect(within(rust).getAllByText(/^(Verified|Installed|Ready)$/)).toHaveLength(4);
   }, 30000);
 
-  it("from the welcome screen, gives each Rust item its own steps and log on its own row", async () => {
+  it("from onboarding, sets up Rust in place and shows it ready without leaving the step", async () => {
     const fresh: KernbookTransport = {
       ...mockTransport,
       getRuntimeStatus: async () => ({ ...(await mockTransport.getRuntimeStatus()), workspace_dir: "" }),
       getOnboardingCompleted: async () => false,
     };
     render(<KernbookApp transport={fresh} />);
-    await screen.findByText("Welcome to kernbook");
-    // Rust is the second language still missing once Python is ready.
-    const configure = await screen.findAllByRole("button", { name: "Configure" });
-    fireEvent.click(configure[configure.length - 1]);
+    await screen.findByText("Plain Markdown notebooks that actually run.");
+    fireEvent.click(screen.getByRole("button", { name: "Get started" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Check your languages" });
 
-    const rust = await screen.findByRole("region", { name: "Rust" });
-    const rowOf = (title: string) => screen.getByText(title, { selector: "span" }).closest("div.flex-wrap") as HTMLElement;
-    await waitFor(() => expect(within(rust).getAllByRole("group", { name: "Setup progress" }).length).toBe(3), {
-      timeout: 3000,
-    });
-    expect(within(rowOf("rustc not found")).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(rowOf("rust-src component")).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(rowOf("evcxr_jupyter")).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(rowOf("rustc not found")).getByText("Install the Rust toolchain")).toBeTruthy();
-    expect(within(rowOf("evcxr_jupyter")).getByText("Register the Rust kernel")).toBeTruthy();
-
-    // Every drawer closes once its item is ready.
-    await waitFor(() => expect(within(rust).queryByRole("group", { name: "Setup progress" })).toBeNull(), {
-      timeout: 15000,
-    });
-    expect(within(rust).getAllByText(/^(Verified|Installed|Ready)$/)).toHaveLength(4);
+    const rustRow = () => screen.getByText("evcxr").closest("li") as HTMLElement;
+    fireEvent.click(await within(rustRow()).findByRole("button", { name: "Auto-Configure" }));
+    expect(await within(rustRow()).findByText("Configuring…")).toBeTruthy();
+    await waitFor(() => expect(within(rustRow()).getByText("Ready")).toBeTruthy(), { timeout: 15000 });
+    expect(screen.getByRole("heading", { name: "Check your languages" })).toBeTruthy();
   }, 30000);
 });

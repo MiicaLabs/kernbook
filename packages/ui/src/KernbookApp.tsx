@@ -81,7 +81,7 @@ import { Toaster } from "./primitives/sonner";
 import { DoctorView } from "./views/DoctorView";
 import { GitView } from "./views/GitView";
 import { NotebookView, type NewCellKind } from "./views/NotebookView";
-import { OnboardingView, type WorkspaceChoice } from "./views/OnboardingView";
+import { OnboardingView, type OnboardingFinish } from "./views/OnboardingView";
 import { RuntimesView } from "./views/RuntimesView";
 import { SecretsView } from "./views/SecretsView";
 import { SettingsView } from "./views/SettingsView";
@@ -497,29 +497,24 @@ function KernbookShell({
   const markOnboarded = () => void transport.setOnboardingCompleted().catch(() => {});
   const openStarter = () =>
     discardable(() => void guard(transport.createStarterWorkspace(false).then(showOpened)));
-  const continueOnboarding = (choice: WorkspaceChoice, trust: boolean) => {
-    if (choice === "open") {
-      return void guard(
-        transport.openFolderDialog().then((dir) => {
-          if (!dir) return;
-          markOnboarded();
-          setRoute("welcome");
-          return Promise.all([refreshFiles(), refreshStatus()]);
-        }),
-      );
-    }
+  // The last onboarding step: creates the chosen notebook (never over an existing file) and opens it.
+  const finishOnboarding = ({ template, inWorkspace, trust }: OnboardingFinish) =>
     discardable(
       () =>
         void guard(
-          transport.createStarterWorkspace(trust).then(async (opened) => {
+          transport.createStarterWorkspace(trust && !inWorkspace, template, inWorkspace).then(async (opened) => {
             markOnboarded();
             showOpened(opened);
             const after = await transport.getRuntimeStatus();
-            if (trust && !after.trusted) toast.info(t("app.openedRestricted"));
+            if (trust && !inWorkspace && !after.trusted) toast.info(t("app.openedRestricted"));
           }),
         ),
     );
-  };
+  const pickOnboardingFolder = () =>
+    transport.openFolderDialog().then(async (dir) => {
+      if (dir) await Promise.all([refreshFiles(), refreshStatus()]);
+      return dir;
+    });
   const openFolder = () =>
     guard(
       transport.openFolderDialog().then((dir) => {
@@ -820,21 +815,18 @@ function KernbookShell({
     if (items.length > 0) void setup.start(items);
     setRoute("doctor");
   };
+  // Onboarding keeps its own screen: the run's progress and log show on the language's row.
+  const setUpLanguageInPlace = (id: LanguageId) => {
+    const items = languageItems(checks, id);
+    if (items.length > 0) void setup.start(items);
+    else setRoute("doctor");
+  };
   const languages = languageStatuses({
     kernels,
     checks,
     checking,
     configuring: setup.run.running ? setup.run.language : null,
   });
-  // A setup that stopped or was cancelled stays visible on the onboarding screen.
-  const setupNotice = (() => {
-    const { running, outcome, language, logs } = setup.run;
-    if (running || (outcome !== "failed" && outcome !== "cancelled")) return null;
-    const name = languages.find((l) => l.id === language)?.name ?? "Setup";
-    return outcome === "cancelled"
-      ? { message: `${name} setup was cancelled.` }
-      : { message: `${name} setup stopped on an error.`, detail: logs.at(-1)?.text };
-  })();
   const isNotebook = view === "notebook";
   const showInspector = isNotebook && rightOpen;
   // Nothing to browse or run yet: the file list and the status bar would only be noise.
@@ -1294,11 +1286,18 @@ function KernbookShell({
           {view === "onboarding" && (
             <OnboardingView
               statuses={languages}
-              notice={setupNotice}
-              onOpenDoctor={() => setRoute("doctor")}
+              checks={checks}
+              checking={checking}
+              setupRun={setup.run}
               onCheck={recheckEnvironment}
-              onSetUp={setUpLanguage}
-              onContinue={continueOnboarding}
+              onSetUp={setUpLanguageInPlace}
+              onOpenDoctor={() => setRoute("doctor")}
+              prefs={userPrefs}
+              onUpdatePrefs={updateUserPrefs}
+              defaultFolder={defaultFolder}
+              onChangeFolder={() => void chooseDefaultFolder()}
+              onPickFolder={pickOnboardingFolder}
+              onFinish={finishOnboarding}
               paletteShortcut={shortcutLabel("palette")}
             />
           )}
