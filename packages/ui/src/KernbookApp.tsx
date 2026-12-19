@@ -83,6 +83,7 @@ import { GitView } from "./views/GitView";
 import { NotebookView, type NewCellKind } from "./views/NotebookView";
 import { OnboardingView, type OnboardingFinish } from "./views/OnboardingView";
 import { RuntimesView } from "./views/RuntimesView";
+import { RuntimeChecklist } from "./components/onboarding/RuntimeChecklist";
 import { SecretsView } from "./views/SecretsView";
 import { SettingsView } from "./views/SettingsView";
 import { GitSyncTrigger } from "./components/git/GitSyncTrigger";
@@ -1263,6 +1264,17 @@ function KernbookShell({
           {view === "runtimes" && (
             <RuntimesView
               trusted={trusted}
+              checklist={
+                <RuntimeChecklist
+                  statuses={languages}
+                  checks={checks}
+                  checking={checking}
+                  setupRun={setup.run}
+                  onCheck={recheckEnvironment}
+                  onSetUp={setUpLanguageInPlace}
+                  onOpenDoctor={() => setRoute("doctor")}
+                />
+              }
               onKernelChange={() => {
                 // A kernel started or restarted now has the current secrets; a stopped one has none.
                 setSecretsStale(false);

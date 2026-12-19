@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Copy, Cpu, Play, RefreshCw, RotateCcw, Square } from "lucide-react";
 import { toast } from "sonner";
 import { PoolStatus } from "../components/PoolStatus";
@@ -47,7 +47,16 @@ function GuidedRuntime({ check: reported }: { check: DoctorCheck }) {
 
 const ROW_BUTTON = "h-8 gap-1.5 rounded-full px-3.5 text-[12px]";
 
-export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; onKernelChange: () => void }) {
+export function RuntimesView({
+  trusted,
+  onKernelChange,
+  checklist,
+}: {
+  trusted: boolean;
+  onKernelChange: () => void;
+  /** Every language with its status and Auto-Configure, the same list as onboarding. */
+  checklist?: ReactNode;
+}) {
   const transport = useTransport();
   const { t } = useI18n();
   const [kernels, setKernels] = useState<KernelDescriptor[] | null>(null);
@@ -102,6 +111,13 @@ export function RuntimesView({ trusted, onKernelChange }: { trusted: boolean; on
           </Button>
         }
       />
+
+      {checklist && (
+        <section aria-label={t("runtimes.setupTitle")} className="flex flex-col gap-2">
+          <h2 className="px-1 text-[11px] font-medium tracking-wide text-on-surface-muted uppercase">{t("runtimes.setupTitle")}</h2>
+          {checklist}
+        </section>
+      )}
 
       {pool && <PoolStatus pool={pool} timing={timing} />}
 
