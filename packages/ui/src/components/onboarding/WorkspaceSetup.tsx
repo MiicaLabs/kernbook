@@ -1,6 +1,7 @@
 import { FolderOpen, FolderPlus, Github } from "lucide-react";
 import { useI18n } from "../../i18n";
 import type { ThemeModeSetting, ThemePreset, UserPreferences } from "../../ports";
+import { Badge } from "../../primitives/badge";
 import { Button } from "../../primitives/button";
 import { Switch } from "../../primitives/switch";
 import { ToggleGroup, ToggleGroupItem } from "../../primitives/toggle-group";
@@ -76,10 +77,10 @@ export function WorkspaceSetup({
           >
             <PathChip path={openedFolder ?? t("onboarding.chooseFolder")} muted={!openedFolder} />
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span className="inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-container px-2.5 text-xs font-medium text-on-amber-container">
+              <Badge className="h-[22px] gap-1.5 rounded-full bg-amber-container px-2.5 text-on-amber-container">
                 <span className="size-1.5 rounded-full bg-amber" />
                 {t("onboarding.restrictedMode")}
-              </span>
+              </Badge>
               <p className="text-[11px] text-on-surface-muted">{t("onboarding.locked")}</p>
             </div>
           </ChoiceCard>

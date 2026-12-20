@@ -11,6 +11,7 @@ import { CircleCheck, CircleX, Copy, Download, RefreshCw, Stethoscope, Terminal,
 import type { CellLanguage } from "../components/CodeCell";
 import { LanguageGlyph } from "../components/LanguageGlyph";
 import { PAGE_BUTTON, PageHeader } from "../components/RuntimeRow";
+import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
 import {
   Popover,
@@ -73,11 +74,11 @@ function SeverityIcon({ severity }: { severity: DoctorCheck["severity"] }) {
 function CheckBadge({ check }: { check: DoctorCheck }) {
   const tone =
     check.severity === "ok"
-      ? "border border-divider bg-surface-inset text-on-surface-variant"
+      ? "border-divider bg-surface-inset text-on-surface-variant"
       : check.severity === "warning"
         ? "bg-amber-container text-on-amber-container"
         : "bg-error-container text-on-error-container";
-  return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${tone}`}>{check.badge}</span>;
+  return <Badge className={`h-auto rounded-full px-2.5 text-[11px] ${tone}`}>{check.badge}</Badge>;
 }
 
 const GROUP_GLYPH: Partial<Record<LanguageId, CellLanguage>> = { python: "python", rust: "rust", typescript: "ts", go: "go" };

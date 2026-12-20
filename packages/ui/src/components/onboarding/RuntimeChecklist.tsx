@@ -6,6 +6,7 @@ import { useI18n, type TranslationKey } from "../../i18n";
 import { LANGUAGE_NAMES, type LanguageId, type LanguageState, type LanguageStatus } from "../../lib/language-status";
 import { cn } from "../../lib/utils";
 import type { DoctorCheck } from "../../ports";
+import { Badge } from "../../primitives/badge";
 import { Button } from "../../primitives/button";
 import { LanguageGlyph } from "../LanguageGlyph";
 import { EASE, gsap, reducedMotion, useGSAP } from "./motion";
@@ -115,14 +116,14 @@ export function RuntimeChecklist({
               <div className="flex items-center gap-3">
                 <LanguageGlyph language={cell.language} size={18} />
                 <p className="min-w-0 flex-1 text-[13px] font-medium text-on-surface">{LANGUAGE_NAMES[id]}</p>
-                <span className="inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-full bg-surface-inset px-2.5 text-xs font-medium text-on-surface-variant">
+                <Badge className="h-[22px] gap-1.5 rounded-full bg-surface-inset px-2.5 text-on-surface-variant">
                   {state === "checking" || state === "configuring" ? (
                     <Loader2 aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
                   ) : (
                     <span className={cn("size-1.5 rounded-full", DOT[state])} />
                   )}
                   {t(LABEL[state])}
-                </span>
+                </Badge>
                 {state === "missing" && (canConfigure || !install) && id !== "sql" && (
                   <Button size="sm" disabled={setupRun.running} onClick={() => onSetUp(id)} className="h-7 rounded-full px-3 text-xs">
                     {t("onboarding.runtimes.autoConfigure")}
