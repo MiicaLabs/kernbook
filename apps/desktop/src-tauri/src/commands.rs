@@ -247,6 +247,17 @@ pub struct RecentNotebookEntry {
     pub last_opened_at: i64,
 }
 
+/// Refuses `action` in Restricted Mode, where nothing may start or run the workspace's code.
+fn require_trust(trusted: &AtomicBool, action: &str) -> Result<(), String> {
+    if trusted.load(Ordering::Relaxed) {
+        Ok(())
+    } else {
+        Err(format!(
+            "workspace is in Restricted Mode: trust it to {action}"
+        ))
+    }
+}
+
 /// Whether `dir` is `root` or one of its subfolders; `root` is already canonical.
 fn is_inside(root: &Path, dir: &Path) -> bool {
     std::fs::canonicalize(dir).is_ok_and(|dir| dir.starts_with(root))
@@ -1224,9 +1235,7 @@ pub async fn cmd_execute_cell(
     cell_index: Option<i64>,
     on_event: Channel<ExecutionEvent>,
 ) -> Result<(), String> {
-    if !state.trusted.load(Ordering::Relaxed) {
-        return Err("workspace is in Restricted Mode: trust it to run code".into());
-    }
+    require_trust(&state.trusted, "run code")?;
     let mut events = RunEvents::default();
     // A closed channel means the webview went away; the run still finishes.
     let mut forward = |event: ExecutionEvent| {
@@ -1283,9 +1292,7 @@ pub async fn cmd_execute_cell(
 /// Starts the `name` kernel, replacing any other running kernel.
 #[tauri::command]
 pub async fn cmd_start_kernel(state: State<'_, AppState>, name: String) -> Result<(), String> {
-    if !state.trusted.load(Ordering::Relaxed) {
-        return Err("workspace is in Restricted Mode: trust it to start a kernel".into());
-    }
+    require_trust(&state.trusted, "start a kernel")?;
     ready_session(&state, &name, "").await.map(|_| ())
 }
 
@@ -1326,6 +1333,8 @@ pub async fn cmd_restart_kernel(state: State<'_, AppState>) -> Result<(), String
         .as_ref()
         .map(|s| s.name.clone())
         .ok_or("no kernel is running")?;
+    // A kernel kept from a trusted folder must not be started again in an untrusted one.
+    require_trust(&state.trusted, "restart the kernel")?;
     state.sql.reset().await;
     stop_active_session(&state).await;
     ready_session(&state, &name, "").await.map(|_| ())
@@ -1335,9 +1344,7 @@ pub async fn cmd_restart_kernel(state: State<'_, AppState>) -> Result<(), String
 /// A kernel that is starting or running a cell is skipped rather than waited for or interrupted.
 #[tauri::command]
 pub async fn cmd_list_variables(state: State<'_, AppState>) -> Result<Vec<VariableInfo>, String> {
-    if !state.trusted.load(Ordering::Relaxed) {
-        return Err("workspace is in Restricted Mode: trust it to inspect variables".into());
-    }
+    require_trust(&state.trusted, "inspect variables")?;
     let mut variables = state.sql.list_variables().await.unwrap_or_else(|e| {
         tracing::warn!("could not list SQL tables: {e}");
         Vec::new()
@@ -1575,6 +1582,17 @@ pub async fn cmd_create_starter_workspace(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restricted_mode_refuses_with_the_action_named() {
+        let trusted = AtomicBool::new(false);
+        assert_eq!(
+            require_trust(&trusted, "restart the kernel"),
+            Err("workspace is in Restricted Mode: trust it to restart the kernel".into())
+        );
+        trusted.store(true, Ordering::Relaxed);
+        assert_eq!(require_trust(&trusted, "restart the kernel"), Ok(()));
+    }
 
     #[test]
     fn run_events_stop_buffering_past_the_cache_limit() {
