@@ -738,7 +738,7 @@ fn csp_still_only_allows_the_tauri_ipc_for_connections() -> TestResult {
     // The update check and Git sync run in the Rust backend, so the webview gains no network permission.
     assert_eq!(
         csp,
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src ipc: http://ipc.localhost"
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
     );
     let connect = csp
         .split(';')
