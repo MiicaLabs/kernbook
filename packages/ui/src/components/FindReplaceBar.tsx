@@ -7,7 +7,10 @@ import { Input } from "../primitives/input";
 
 type SearchCell = { id: string; source: string; readonly?: boolean };
 
-/** Paints every rendered occurrence of `query` in the notebook cells, and the current one more strongly; returns a cleanup. */
+/**
+ * Paints every rendered occurrence of `query` in the cells' sources, and the current one more strongly; returns a
+ * cleanup. Outputs are skipped, as the search covers sources only.
+ */
 export function highlightMatches(query: string, caseSensitive: boolean, currentCell: string | null, nth: number) {
   if (!query || typeof CSS === "undefined" || !("highlights" in CSS)) return () => {};
   const needle = caseSensitive ? query : query.toLowerCase();
@@ -15,7 +18,9 @@ export function highlightMatches(query: string, caseSensitive: boolean, currentC
   const current: Range[] = [];
   for (const cell of document.querySelectorAll<HTMLElement>("[data-cell-id]")) {
     let seen = 0;
-    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => (node.parentElement?.closest("[data-cell-output]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const text = caseSensitive ? node.nodeValue ?? "" : (node.nodeValue ?? "").toLowerCase();
       for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length)) {

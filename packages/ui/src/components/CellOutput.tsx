@@ -138,7 +138,7 @@ export function CellOutput({
   };
 
   return (
-    <section aria-label={t("output.title")} className="flex flex-col gap-1">
+    <section data-cell-output aria-label={t("output.title")} className="flex flex-col gap-1">
       <header className="flex items-center justify-between gap-3 text-[11px] select-none">
         <div className="flex items-center gap-2">
           <Button
