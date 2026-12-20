@@ -27,7 +27,6 @@ import { BrandMonogram } from "./components/BrandMonogram";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CommandPalette } from "./components/CommandPalette";
 import { InspectorDrawer } from "./components/InspectorDrawer";
-import { NotebookTitleBar } from "./components/NotebookTitleBar";
 import { FindReplaceBar } from "./components/FindReplaceBar";
 import { StatusBar } from "./components/StatusBar";
 import { KernelUsageMeter } from "./components/KernelUsageMeter";
@@ -729,24 +728,6 @@ function KernbookShell({
     setRoute("settings");
   };
 
-  const favorites = userPrefs.favoriteNotebooks;
-  const toggleFavorite = (path: string) =>
-    updateUserPrefs({
-      favoriteNotebooks: favorites.includes(path) ? favorites.filter((p) => p !== path) : [...favorites, path],
-    });
-  const renameOpenNotebook = async (newName: string) => {
-    if (!doc?.path) return;
-    const from = doc.path;
-    try {
-      const to = await transport.renameNotebook(from, newName);
-      setDoc((d) => (d && d.path === from ? { ...d, path: to } : d));
-      if (favorites.includes(from)) updateUserPrefs({ favoriteNotebooks: favorites.map((p) => (p === from ? to : p)) });
-      void refreshFiles();
-    } catch (err) {
-      toast.error(String(err));
-      throw err;
-    }
-  };
 
   const [findMode, setFindMode] = useState<"find" | "replace" | null>(null);
   const [lastRun, setLastRun] = useState<{ at: Date; ok: boolean } | null>(null);
@@ -1217,26 +1198,17 @@ function KernbookShell({
           {/* Stays mounted behind other views so cell outputs survive navigation. */}
           {doc && (
             <div hidden={view !== "notebook"}>
-              {/* Pinned to the top of the scroll pane; the negative margins cancel main's padding so nothing shows above it. */}
-              <div className="sticky -top-5 z-20 -mx-6 -mt-5 bg-surface px-6 pt-5 pb-4">
+              {/* The find bar is pinned to the top of the scroll pane; the negative margins cancel main's padding so nothing shows above it. */}
               {findMode && (
-                <FindReplaceBar
-                  cells={doc.cells.map((c) => ({ id: c.id, source: c.source, readonly: c.kind === "code" && c.readonly }))}
-                  withReplace={findMode === "replace"}
-                  onReplace={(id, source) => handleUpdateCell(id, { source })}
-                  onClose={() => setFindMode(null)}
-                />
+                <div className="sticky -top-5 z-20 -mx-6 -mt-5 bg-surface px-6 pt-5 pb-4">
+                  <FindReplaceBar
+                    cells={doc.cells.map((c) => ({ id: c.id, source: c.source, readonly: c.kind === "code" && c.readonly }))}
+                    withReplace={findMode === "replace"}
+                    onReplace={(id, source) => handleUpdateCell(id, { source })}
+                    onClose={() => setFindMode(null)}
+                  />
+                </div>
               )}
-              <NotebookTitleBar
-                key={doc.path}
-                name={basename(doc.path) || t("app.untitled")}
-                saved={!!doc.path}
-                dirty={dirty}
-                favorite={favorites.includes(doc.path)}
-                onToggleFavorite={() => toggleFavorite(doc.path)}
-                onRename={renameOpenNotebook}
-              />
-              </div>
               <NotebookView
                 trusted={trusted}
                 doc={doc}
