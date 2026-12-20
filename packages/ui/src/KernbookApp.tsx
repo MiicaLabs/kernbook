@@ -360,12 +360,14 @@ function KernbookShell({
     void refreshKernels();
   }, [refreshChecks, refreshKernels]);
 
-  // After Auto-Configure, re-run Doctor and the kernel status (Runtimes re-discovers kernels when opened).
+  // After Auto-Configure, re-run Doctor, the kernel status and the pool's Rust check, so every page shows the new state.
   const afterSetup = useCallback(() => {
     refreshChecks();
     void refreshKernels();
     void refreshStatus();
-  }, [refreshChecks, refreshKernels, refreshStatus]);
+    const languages = [...new Set(docRef.current?.cells.flatMap((c) => (c.kind === "code" ? [c.language] : [])) ?? [])];
+    void transport.triggerPostPaintPrewarm(languages).catch(() => {});
+  }, [transport, refreshChecks, refreshKernels, refreshStatus]);
   const setup = useAutoConfigure(afterSetup);
 
   useEffect(() => {
