@@ -121,7 +121,7 @@ fn read_level(dir: &Path) -> Result<Vec<TreeNode>> {
     Ok(nodes)
 }
 
-/// Creates a folder, or a notebook (`.md` appended when missing) holding a title cell, inside `parent`.
+/// Creates a folder, or a notebook (`.md` appended when missing) holding a title with a short note and an empty code cell, inside `parent`.
 pub fn create_entry(
     root: &Path,
     parent: &Path,
@@ -146,10 +146,22 @@ pub fn create_entry(
                 path: target.to_string_lossy().into_owned(),
                 default_kernel: "rust".into(),
                 crates: Vec::new(),
-                cells: vec![Cell::Markdown {
-                    id: uuid::Uuid::new_v4().to_string(),
-                    source: format!("# {title}"),
-                }],
+                cells: vec![
+                    Cell::Markdown {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        source: format!(
+                            "# {title}\n\nWrite notes in Markdown here, and run code in the cell below."
+                        ),
+                    },
+                    Cell::Code {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        language: "rust".into(),
+                        source: String::new(),
+                        execution_count: None,
+                        pin: None,
+                        readonly: false,
+                    },
+                ],
             };
             let mut file = fs::OpenOptions::new()
                 .write(true)
@@ -277,7 +289,7 @@ mod tests {
             "idea.md",
             &fs::read_to_string(&path).unwrap(),
         );
-        assert_eq!(doc.cells.len(), 1);
+        assert_eq!(doc.cells.len(), 2);
         let again = create_entry(&root, &root, "idea.md", EntryKind::Notebook, &g);
         assert!(again.is_err(), "never overwrites");
         let folder = create_entry(&root, &root, "sub", EntryKind::Folder, &g).unwrap();
