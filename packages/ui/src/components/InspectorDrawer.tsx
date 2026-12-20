@@ -16,7 +16,8 @@ export function scrollToOutlineItem(id: string) {
   const [cellId, heading] = id.split(":");
   const cell = document.querySelector(`[data-cell-id="${CSS.escape(cellId)}"]`);
   const target = heading === undefined ? cell : (cell?.querySelectorAll("h1, h2, h3")[Number(heading)] ?? cell);
-  target?.scrollIntoView({ block: "start" });
+  // Centered, as the pinned bar does: "start" would slide the target under the sticky notebook title.
+  target?.scrollIntoView({ block: "center" });
 }
 
 export interface CrateEntry {
