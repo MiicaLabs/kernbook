@@ -35,8 +35,13 @@ fn replace_quit_item(app: &tauri::App) -> tauri::Result<()> {
         && let Some(quit) = app_menu.items()?.pop()
     {
         app_menu.remove(&quit)?;
-        let title = format!("Quit {}", app.package_info().name);
-        app_menu.append(&MenuItem::with_id(app, "quit", title, true, Some("Cmd+Q"))?)?;
+        app_menu.append(&MenuItem::with_id(
+            app,
+            "quit",
+            "Quit Kernbook",
+            true,
+            Some("Cmd+Q"),
+        )?)?;
     }
     app.set_menu(menu)?;
     app.on_menu_event(|app, event| {
