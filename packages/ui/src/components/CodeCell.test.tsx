@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockTransport, TransportProvider } from "../context/transport-context";
 import { RuntimeMissingError, type MissingRuntime } from "../ports";
-import { CodeCell, isInterrupt, kernelNameFor, type CellLanguage } from "./CodeCell";
+import { CodeCell, isInterrupt, kernelNameFor, OUTPUT_LINE_LIMIT, type CellLanguage } from "./CodeCell";
 
 afterEach(cleanup);
 
@@ -183,5 +183,19 @@ describe("cell gutter", () => {
     const output = await screen.findByTestId("cell-output");
     await waitFor(() => expect(output.textContent).toMatch(/✓ 0.14 s/));
     expect(document.body.textContent).not.toMatch(/\[\d+\]/);
+  });
+});
+
+describe("endless output", () => {
+  it("keeps only the latest lines past the limit", async () => {
+    const executeCell = vi.fn(async (_kernel: string, _code: string, onEvent: (ev: never) => void) => {
+      const chunk = (text: string) => onEvent({ type: "stream", stream: "stdout", text } as never);
+      chunk(`${Array.from({ length: OUTPUT_LINE_LIMIT }, (_, i) => `line ${i}`).join("\n")}\n`);
+      chunk("last\n");
+    });
+    renderCell("python", executeCell as unknown as typeof mockTransport.executeCell);
+    fireEvent.click(screen.getByTestId("cell-run"));
+    const total = OUTPUT_LINE_LIMIT.toLocaleString();
+    await screen.findByText(`${total} / ${total}`);
   });
 });

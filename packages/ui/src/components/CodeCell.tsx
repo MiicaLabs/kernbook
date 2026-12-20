@@ -46,6 +46,8 @@ import { useMirror } from "../stores/mirrorStore";
 // Kernels color their output with ANSI escape codes, which the panel shows as plain text.
 const ANSI = new RegExp("\\u001b\\[[0-9;?]*[ -/]*[@-~]", "g");
 const stripAnsi = (text: string) => text.replace(ANSI, "");
+// A cell that prints without end keeps only its latest lines, so the panel and each update stay bounded.
+export const OUTPUT_LINE_LIMIT = 50_000;
 
 export type CellLanguage = "rust" | "python" | "sql" | "ts" | "js" | "go";
 
@@ -205,7 +207,7 @@ export function CodeCell({
     if (ev.type === "stream") {
       const incoming = stripAnsi(ev.text).replace(/\n$/, "").split("\n");
       const setLines = ev.stream === "stderr" ? setStderrLines : setOutputLines;
-      setLines((prev) => [...prev, ...incoming]);
+      setLines((prev) => prev.concat(incoming).slice(-OUTPUT_LINE_LIMIT));
     } else if (ev.type === "execute_result") {
       const plain = ev.data["text/plain"];
       setResultText(stripAnsi(typeof plain === "string" ? plain : JSON.stringify(ev.data)));
