@@ -1,11 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Braces, ChevronUp, Megaphone, ScrollText } from "lucide-react";
-import changelog from "../../../../CHANGELOG.md?raw";
-import { useTransport } from "../context/transport-context";
 import { useI18n } from "../i18n";
-import { releaseNotes } from "../lib/release-notes";
 import { Button } from "../primitives/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../primitives/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,7 +12,7 @@ import {
 } from "../primitives/dropdown-menu";
 import type { CellLanguage } from "./CodeCell";
 import { LanguageGlyph } from "./LanguageGlyph";
-import { StaticMarkdown } from "./markdown/StaticMarkdown";
+import { ReleaseNotesSheet } from "./ReleaseNotesSheet";
 
 /** Kernels a notebook can default to, as the `kernelspec` name the `.md` front matter stores. */
 const KERNELS: { name: string; language: CellLanguage; label: string }[] = [
@@ -59,13 +55,7 @@ export function StatusBar({
   onShowLogs: () => void;
 }) {
   const { t, locale } = useI18n();
-  const transport = useTransport();
   const [notesOpen, setNotesOpen] = useState(false);
-  const [version, setVersion] = useState<string | null>(null);
-  useEffect(() => {
-    transport.getAppVersion().then(setVersion, () => setVersion(null));
-  }, [transport]);
-  const notes = releaseNotes(changelog, version);
   const active = activeKernel ? kernelOf(activeKernel) : null;
 
   return (
@@ -125,21 +115,7 @@ export function StatusBar({
         </Button>
       </div>
 
-      <Dialog open={notesOpen} onOpenChange={setNotesOpen}>
-        {/* A drawer on the right edge: the dialog's centering is replaced, its focus trap and Escape are kept. */}
-        <DialogContent
-          closeLabel={t("common.close")}
-          className="top-0 right-0 left-auto h-[calc(100vh/var(--qs-ui-zoom))] max-h-none w-[420px] max-w-[90vw] translate-x-0 translate-y-0 content-start overflow-y-auto rounded-none rounded-l-3xl border-l border-divider bg-surface-panel p-6 sm:max-w-[420px] data-open:slide-in-from-right-8 data-open:zoom-in-100 data-closed:zoom-out-100"
-        >
-          <DialogHeader>
-            <DialogTitle className="text-[20px] font-semibold tracking-[-0.01em]">{t("status.releaseNotes")}</DialogTitle>
-            {notes && <p className="font-mono text-[13px] text-on-surface-muted">Kernbook {notes.version}</p>}
-          </DialogHeader>
-          <div className="text-[14px] text-on-surface-variant">
-            {notes ? <StaticMarkdown source={notes.body} /> : <p>{t("status.noReleaseNotes")}</p>}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ReleaseNotesSheet open={notesOpen} onOpenChange={setNotesOpen} />
     </footer>
   );
 }
