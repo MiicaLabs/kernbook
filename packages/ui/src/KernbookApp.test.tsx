@@ -113,8 +113,9 @@ describe("auto-save", () => {
   it("writes the notebook once the edits pause in a trusted workspace", async () => {
     const saveNotebook = await open(true);
     expect(saveNotebook).not.toHaveBeenCalled();
+    await screen.findByText("Unsaved");
     await waitFor(() => expect(saveNotebook).toHaveBeenCalledTimes(1), { timeout: 4000 });
-    await waitFor(() => expect(screen.getByText("Saved")).toBeTruthy());
+    await waitFor(() => expect(screen.queryByText("Unsaved")).toBeNull());
   });
 
   it("leaves the notebook unsaved in a restricted workspace", async () => {

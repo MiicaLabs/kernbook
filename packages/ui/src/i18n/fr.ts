@@ -750,7 +750,6 @@ export const fr = {
   "app.searchLabel": "Rechercher des carnets ou des commandes",
   "app.noKernel": "Aucun noyau",
   "app.unsaved": "Non enregistré",
-  "app.savedState": "Enregistré",
   "app.save": "Enregistrer",
   "app.saveAs": "Enregistrer sous…",
   "app.stop": "Arrêter",

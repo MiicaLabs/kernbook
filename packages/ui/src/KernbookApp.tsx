@@ -976,15 +976,11 @@ function KernbookShell({
 
           {doc && (
             <>
-              <Badge
-                className={`hidden h-auto px-2.5 py-1 text-[11px] xl:inline-flex ${
-                  dirty || !doc.path
-                    ? "bg-amber-container text-on-amber-container"
-                    : "bg-emerald-container text-on-emerald-container"
-                }`}
-              >
-                {dirty || !doc.path ? t("app.unsaved") : t("app.savedState")}
-              </Badge>
+              {(dirty || !doc.path) && (
+                <Badge className="hidden h-auto bg-amber-container px-2.5 py-1 text-[11px] text-on-amber-container xl:inline-flex">
+                  {t("app.unsaved")}
+                </Badge>
+              )}
               <ShortcutTip label={t("app.save")} keys={shortcutLabel("save")}>
                 <Button
                   variant="outline"

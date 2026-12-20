@@ -749,7 +749,6 @@ export const en = {
   "app.searchLabel": "Search notebooks or commands",
   "app.noKernel": "No kernel",
   "app.unsaved": "Unsaved",
-  "app.savedState": "Saved",
   "app.save": "Save",
   "app.saveAs": "Save As…",
   "app.stop": "Stop",
