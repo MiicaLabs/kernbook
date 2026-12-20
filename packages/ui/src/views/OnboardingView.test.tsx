@@ -92,17 +92,16 @@ describe("OnboardingView", () => {
     expect(screen.getByText("Aucune IA")).toBeTruthy();
   });
 
-  it("lists four chapters and jumps to the one clicked, with a still card while no clip is bundled", () => {
+  it("lists four chapters and jumps to the one clicked", () => {
     show();
     goTo(2);
     const list = screen.getByRole("button", { name: /side by side in one \.md file/ }).closest("ol") as HTMLElement;
     expect(within(list).getAllByRole("button")).toHaveLength(4);
-    expect(document.querySelector("video")).toBeNull();
-    const git = within(list).getByRole("button", { name: /Git diffs show only your edits/ });
-    fireEvent.click(git);
-    expect(git.getAttribute("aria-current")).toBe("step");
-    expect(screen.getByRole("img", { name: /Git diffs show only your edits/ })).toBeTruthy();
-    expect(document.querySelector("[aria-live=polite]")?.textContent).toMatch(/Git diffs show only your edits/);
+    const palette = within(list).getByRole("button", { name: /command palette runs cells/ });
+    fireEvent.click(palette);
+    expect(palette.getAttribute("aria-current")).toBe("step");
+    expect(screen.getByRole("img", { name: /command palette runs cells/ })).toBeTruthy();
+    expect(document.querySelector("[aria-live=polite]")?.textContent).toMatch(/command palette runs cells/);
   });
 
   it("checks the runtimes live and sets up any missing one without leaving the step", () => {

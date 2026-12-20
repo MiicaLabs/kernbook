@@ -2,8 +2,8 @@ import { BotOff, ChevronLeft, EyeOff, FileText } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { IntroScene } from "../components/onboarding/IntroScene";
 import { EASE, gsap, reducedMotion, useGSAP } from "../components/onboarding/motion";
-import { CHAPTERS } from "../components/onboarding/demo-video";
-import { DemoVideoScene, type DemoVideoHandle } from "../components/onboarding/DemoVideoScene";
+import { CHAPTERS } from "../components/onboarding/chapters";
+import { ChapterScene, type ChapterSceneHandle } from "../components/onboarding/ChapterScene";
 import { RuntimeChecklist } from "../components/onboarding/RuntimeChecklist";
 import { StarterPicker } from "../components/onboarding/StarterPicker";
 import { WorkspaceSetup, type WorkspaceChoice } from "../components/onboarding/WorkspaceSetup";
@@ -85,7 +85,7 @@ export function OnboardingView({
   const [openedFolder, setOpenedFolder] = useState<string | null>(null);
   const [template, setTemplate] = useState<StarterTemplate>("welcome");
   const [announced, setAnnounced] = useState("");
-  const scene = useRef<DemoVideoHandle>(null);
+  const scene = useRef<ChapterSceneHandle>(null);
   const root = useRef<HTMLDivElement>(null);
   const indicator = useRef<HTMLSpanElement>(null);
   const shown = useRef(0);
@@ -107,14 +107,16 @@ export function OnboardingView({
     { scope: root, dependencies: [index] },
   );
 
-  // Step 2's accent bar glides to the active chapter.
+  // Step 2's highlight glides to the active chapter. Its height is animated rather than scaled, so the rounded corners
+  // and the accent line along them keep their shape.
   useGSAP(
     () => {
       const item = root.current?.querySelector<HTMLElement>(`[data-chapter="${chapter}"]`);
       if (!item || !indicator.current) return;
       gsap.to(indicator.current, {
         y: item.offsetTop,
-        scaleY: item.offsetHeight,
+        scaleY: 1, // drops the stretch a hot-reloaded page still holds from the previous scale-based highlight
+        height: item.offsetHeight,
         duration: reducedMotion() ? 0 : 0.22,
         ease: EASE,
         overwrite: "auto",
@@ -145,7 +147,7 @@ export function OnboardingView({
 
   const scenes: Record<Step, ReactNode> = {
     intro: <IntroScene />,
-    flow: <DemoVideoScene ref={scene} chapter={chapter} onChapter={setChapter} />,
+    flow: <ChapterScene ref={scene} chapter={chapter} onChapter={setChapter} />,
     runtimes: (
       <RuntimeChecklist
         statuses={statuses}
@@ -175,15 +177,18 @@ export function OnboardingView({
 
   return (
     <div ref={root} className="h-full overflow-y-auto">
-      <div className="mx-auto grid min-h-full max-w-[1240px] grid-cols-1 gap-6 p-6 lg:grid-cols-2 lg:grid-rows-[1fr_auto]">
-        <section
-          key={`scene-${step}`}
-          className="ob-step flex min-h-[420px] p-2"
-        >
+      {/* Step 2's tour takes the whole left half of the window, top to bottom; the other scenes sit in a centred grid. */}
+      <div
+        className={cn(
+          "grid min-h-full grid-cols-1 lg:grid-cols-2 lg:grid-rows-[1fr_auto]",
+          step === "flow" ? "gap-y-6" : "mx-auto max-w-[1240px] gap-6 p-6",
+        )}
+      >
+        <section key={`scene-${step}`} className={cn("ob-step flex min-h-[420px]", step === "flow" ? "lg:row-span-2" : "p-2")}>
           {scenes[step]}
         </section>
 
-        <section className="flex min-h-[420px] flex-col gap-6 py-2 lg:px-6">
+        <section className={cn("flex min-h-[420px] flex-col gap-6 py-2 lg:px-6", step === "flow" && "px-6 lg:px-12")}>
           {/* Back and progress sit right above the copy; the language switch lives in the title bar. */}
           <div className="flex flex-1 flex-col justify-center gap-8">
             <div className="flex items-center gap-4">
@@ -225,7 +230,11 @@ export function OnboardingView({
 
               {step === "flow" && (
                 <ol className="ob-step relative flex flex-col gap-1">
-                  <span ref={indicator} aria-hidden className="absolute top-0 left-0 h-px w-0.5 origin-top rounded-full bg-primary" />
+                  <span
+                    ref={indicator}
+                    aria-hidden
+                    className="absolute inset-x-0 top-0 h-0 rounded-lg border-l-2 border-primary bg-surface-inset"
+                  />
                   {CHAPTERS.map(({ title }, i) => (
                     <li key={title} data-chapter={i}>
                       <button
@@ -236,8 +245,8 @@ export function OnboardingView({
                           setAnnounced(t(title));
                         }}
                         className={cn(
-                          "flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left text-[15px] leading-6 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                          chapter === i ? "bg-surface-inset font-medium text-on-surface" : "text-on-surface-muted hover:text-on-surface-variant",
+                          "relative flex w-full cursor-pointer items-baseline gap-3 rounded-lg px-3 py-2 text-left text-[15px] leading-6 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                          chapter === i ? "font-medium text-on-surface" : "text-on-surface-muted hover:text-on-surface-variant",
                         )}
                       >
                         <span className="font-mono text-[11px] text-on-surface-muted">{i + 1}</span>
@@ -247,7 +256,7 @@ export function OnboardingView({
                   ))}
                 </ol>
               )}
-              {/* Only a chosen chapter is announced: the clip itself would speak every few seconds. */}
+              {/* Only a chosen chapter is announced: the tour itself would speak every few seconds. */}
               <p aria-live="polite" className="sr-only">
                 {step === "flow" ? announced : ""}
               </p>
@@ -263,7 +272,7 @@ export function OnboardingView({
 
         </section>
 
-        <ul className="col-span-full flex flex-wrap justify-center gap-2">
+        <ul className={cn("col-span-full flex flex-wrap justify-center gap-2", step === "flow" && "px-6 pb-6 lg:col-span-1")}>
           {FOOTER.map(({ label, icon: Icon }) => (
             <li
               key={label}
