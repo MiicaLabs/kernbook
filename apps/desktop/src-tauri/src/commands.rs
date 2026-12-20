@@ -109,6 +109,19 @@ impl AppState {
         self.pool.set_trusted(trusted).await;
     }
 
+    /// Makes the folder of an opened or saved notebook the workspace, unless the notebook already lives
+    /// inside the current workspace (a subfolder keeps the root, its trust and its session).
+    async fn enter_folder_of(&self, file: &Path) {
+        let Some(parent) = file.parent() else { return };
+        if let Some(root) = self.workspace()
+            && is_inside(&root, parent)
+        {
+            return;
+        }
+        self.remember(Some(parent), None).await;
+        self.set_workspace(parent.to_path_buf()).await;
+    }
+
     /// Watches `dir` in place of the previous folder; a folder that cannot be watched only loses live refresh.
     fn watch(&self, dir: &Path) {
         let mut slot = self.watcher.lock().unwrap_or_else(|e| e.into_inner());
@@ -232,6 +245,11 @@ pub struct RecentNotebookEntry {
     /// The notebook's folder, with the home directory shown as `~`.
     pub dir: String,
     pub last_opened_at: i64,
+}
+
+/// Whether `dir` is `root` or one of its subfolders; `root` is already canonical.
+fn is_inside(root: &Path, dir: &Path) -> bool {
+    std::fs::canonicalize(dir).is_ok_and(|dir| dir.starts_with(root))
 }
 
 /// The canonical form of `path`, which is the key of the output cache and the recent list.
@@ -701,10 +719,8 @@ pub async fn cmd_load_notebook(
         return Err("only .md notebooks can be opened for now".into());
     }
     let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
-    if let Some(parent) = file.parent() {
-        state.set_workspace(parent.to_path_buf()).await;
-    }
-    state.remember(file.parent(), Some(&file)).await;
+    state.enter_folder_of(&file).await;
+    state.remember(None, Some(&file)).await;
     let doc = parse_markdown_notebook(path.as_str(), &text);
     let mut cached_outputs = Vec::new();
     if let Some(key) = canonical(&path) {
@@ -738,10 +754,8 @@ pub async fn cmd_save_notebook(
     }
     kernbook_storage::fs::write_atomic(&file, &serialize_markdown_notebook(&doc))
         .map_err(|e| e.to_string())?;
-    if let Some(parent) = file.parent() {
-        state.set_workspace(parent.to_path_buf()).await;
-    }
-    state.remember(file.parent(), Some(&file)).await;
+    state.enter_folder_of(&file).await;
+    state.remember(None, Some(&file)).await;
     if let Some(key) = canonical(&file.to_string_lossy()) {
         state.record_recent(&key).await;
     }
@@ -1531,6 +1545,19 @@ pub async fn cmd_create_starter_workspace(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_subfolder_of_the_workspace_is_inside_it() -> std::io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let root = std::fs::canonicalize(tmp.path())?;
+        let sub = root.join("demo");
+        std::fs::create_dir(&sub)?;
+        assert!(is_inside(&root, &root));
+        assert!(is_inside(&root, &sub));
+        assert!(!is_inside(&sub, &root));
+        assert!(!is_inside(&root, &root.join("missing")));
+        Ok(())
+    }
 
     #[test]
     fn a_kernel_that_is_not_installed_is_reported_by_language() {
