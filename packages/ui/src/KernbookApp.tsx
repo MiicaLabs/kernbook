@@ -28,7 +28,6 @@ import { CommandPalette } from "./components/CommandPalette";
 import { InspectorDrawer } from "./components/InspectorDrawer";
 import { FindReplaceBar } from "./components/FindReplaceBar";
 import { StatusBar } from "./components/StatusBar";
-import { KernelUsageMeter } from "./components/KernelUsageMeter";
 import { ResizeHandle } from "./components/ResizeHandle";
 import { DraftNotice } from "./components/DraftNotice";
 import { RestrictedBanner } from "./components/RestrictedBanner";
@@ -945,7 +944,6 @@ function KernbookShell({
               <Search className="w-4 h-4" />
             </Button>
           )}
-          {isNotebook && <KernelUsageMeter running={!!status?.kernel_ready && !!status.active_kernel} />}
           {isNotebook && (
             <>
 

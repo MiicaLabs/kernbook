@@ -91,12 +91,6 @@ export type Cell =
 
 export type PinMode = "shortcut" | "background";
 
-/** A sample of what the active kernel costs: resident memory, and CPU in percent of one core. */
-export interface KernelUsage {
-  rss_bytes: number;
-  cpu_percent: number;
-}
-
 /** A node of the workspace folder tree. Paths are absolute and inside the workspace root. */
 export type WorkspaceTreeNode =
   | { kind: "dir"; name: string; path: string; children: WorkspaceTreeNode[] }
@@ -558,8 +552,6 @@ export interface KernbookTransport {
   /** Forgets the cached run of a cell. */
   clearCellOutput(notebookPath: string, cellIndex: number): Promise<void>;
   interruptKernel(): Promise<void>;
-  /** Memory and CPU of the active kernel process tree; null when no kernel runs. */
-  kernelUsage(): Promise<KernelUsage | null>;
   startKernel(name: string): Promise<void>;
   restartKernel(): Promise<void>;
   /**

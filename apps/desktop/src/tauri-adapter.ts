@@ -198,7 +198,6 @@ export const tauriTransport: KernbookTransport = {
   clearCellOutput: (notebookPath, cellIndex) =>
     invoke("cmd_clear_cell_output", { notebookPath, cellIndex }),
   interruptKernel: () => invoke("cmd_interrupt_kernel"),
-  kernelUsage: () => invoke("cmd_kernel_usage"),
   startKernel: (name) =>
     invoke<void>("cmd_start_kernel", { name }).catch((err) => {
       throw asRunError(err);
