@@ -34,6 +34,8 @@ export interface WorkspaceTreeProps {
   onRename: (path: string, newName: string, kind: "dir" | "file") => Done;
   onMove: (path: string, newParent: string) => Done;
   onDelete: (path: string) => Done;
+  /** Renames the workspace's display name (the heading); the folder itself stays where it is. Without it the heading menu has no Rename. */
+  onRenameRoot?: (name: string) => Done;
   /** Opens the inline name input for a new notebook or folder, inside the selected folder or at the root. */
   createRequest?: { kind: WorkspaceEntryKind; id: number } | null;
   /** Called once a `createRequest` has been taken, so a remount does not replay it. */
@@ -171,6 +173,7 @@ export function WorkspaceTree({
   onRename,
   onMove,
   onDelete,
+  onRenameRoot,
   createRequest,
   onCreateRequestHandled,
   favorites = [],
@@ -193,6 +196,8 @@ export function WorkspaceTree({
 
   const [active, setActive] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [renamingRoot, setRenamingRoot] = useState(false);
+  const rootName = label || (root.split("/").filter(Boolean).pop() ?? t("tree.files"));
   const [creating, setCreating] = useState<{ parent: string; kind: WorkspaceEntryKind } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<WorkspaceTreeNode | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -313,11 +318,56 @@ export function WorkspaceTree({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workspace-tree-panel">
-      <div className="px-3 pt-3 pb-1.5" title={description ? `${description}\n${root}` : root}>
-        <h2 className="truncate text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
-          <span className="sr-only">{t("tree.filesLabel")}</span>
-          {label || (root.split("/").filter(Boolean).pop() ?? t("tree.files"))}
-        </h2>
+      <div className="group/root flex items-center gap-1 px-3 pt-3 pb-1.5" title={description ? `${description}\n${root}` : root}>
+        {renamingRoot ? (
+          <NameInput
+            initial={rootName}
+            label={t("tree.rename", { name: rootName })}
+            testId="tree-root-rename-input"
+            problem={() => null}
+            onCancel={() => setRenamingRoot(false)}
+            onCommit={(name) => {
+              setRenamingRoot(false);
+              if (name !== rootName) void onRenameRoot?.(name);
+            }}
+          />
+        ) : (
+          <h2 className="min-w-0 flex-1 truncate text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
+            <span className="sr-only">{t("tree.filesLabel")}</span>
+            {rootName}
+          </h2>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            data-testid="tree-root-menu"
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t("tree.actionsFor", { name: rootName })}
+                className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover/root:opacity-100 data-popup-open:opacity-100"
+              />
+            }
+          >
+            <MoreHorizontal className="size-3.5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem data-testid="tree-root-menu-new-notebook" onClick={() => startCreate("notebook", root)}>
+              {t("tree.newNotebook")}
+            </DropdownMenuItem>
+            <DropdownMenuItem data-testid="tree-root-menu-new-folder" onClick={() => startCreate("folder", root)}>
+              {t("tree.newFolder")}
+            </DropdownMenuItem>
+            {onRenameRoot && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem data-testid="tree-root-menu-rename" onClick={() => setRenamingRoot(true)}>
+                  {t("tree.renameAction")}
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <div

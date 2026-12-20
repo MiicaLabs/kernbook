@@ -237,3 +237,41 @@ describe("the favorite entry of the file menu", () => {
     expect(screen.queryByTestId("tree-menu-favorite")).toBeNull();
   });
 });
+
+describe("the menu of the workspace heading", () => {
+  const openRootMenu = (extra = {}) => {
+    const h = handlers();
+    render(<WorkspaceTree root={ROOT} tree={tree} selectedPath={null} {...h} {...extra} />);
+    fireEvent.pointerDown(screen.getByTestId("tree-root-menu"), { button: 0 });
+    fireEvent.click(screen.getByTestId("tree-root-menu"));
+    return h;
+  };
+
+  it("creates a notebook or a folder at the root and offers no Move to or Delete", async () => {
+    const h = openRootMenu({ onRenameRoot: vi.fn() });
+    expect(await screen.findByTestId("tree-root-menu-new-folder")).toBeTruthy();
+    expect(screen.queryByTestId("tree-menu-move")).toBeNull();
+    expect(screen.queryByTestId("tree-menu-delete")).toBeNull();
+    fireEvent.click(screen.getByTestId("tree-root-menu-new-notebook"));
+    const input = await screen.findByTestId("tree-new-notebook-input");
+    fireEvent.change(input, { target: { value: "n" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(h.onCreate).toHaveBeenCalledWith(ROOT, "n", "notebook");
+  });
+
+  it("renames the workspace through the heading's input", async () => {
+    const onRenameRoot = vi.fn();
+    openRootMenu({ onRenameRoot });
+    fireEvent.click(await screen.findByTestId("tree-root-menu-rename"));
+    const input = await screen.findByTestId("tree-root-rename-input");
+    fireEvent.change(input, { target: { value: "Team notes" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onRenameRoot).toHaveBeenCalledWith("Team notes");
+  });
+
+  it("has no Rename without a rename handler", async () => {
+    openRootMenu();
+    await screen.findByTestId("tree-root-menu-new-folder");
+    expect(screen.queryByTestId("tree-root-menu-rename")).toBeNull();
+  });
+});

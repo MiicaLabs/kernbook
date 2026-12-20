@@ -23,6 +23,7 @@ export const en = {
   "tree.newNotebook": "New notebook",
   "tree.newFolder": "New folder…",
   "tree.renameAction": "Rename",
+  "tree.renameWorkspaceFailed": "The workspace name was not saved: the .kernbook file has errors. Fix them in Settings.",
   "tree.favorite": "Add to favorites",
   "tree.unfavorite": "Remove from favorites",
   "tree.moveTo": "Move to…",

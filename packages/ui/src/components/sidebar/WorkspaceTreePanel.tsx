@@ -18,6 +18,7 @@ export function WorkspaceTreePanel({
   onOpen,
   onPathChanged,
   onDeleted,
+  onRenameRoot,
   createRequest,
   onCreateRequestHandled,
   favorites,
@@ -33,6 +34,7 @@ export function WorkspaceTreePanel({
   onOpen: (path: string) => void;
   onPathChanged?: (from: string, to: string) => void;
   onDeleted?: (path: string) => void;
+  onRenameRoot?: (name: string) => void;
   createRequest?: { kind: "notebook" | "folder"; id: number } | null;
   onCreateRequestHandled?: () => void;
   favorites?: readonly string[];
@@ -82,6 +84,7 @@ export function WorkspaceTreePanel({
         onCreateRequestHandled={onCreateRequestHandled}
         favorites={favorites}
         onToggleFavorite={onToggleFavorite}
+        onRenameRoot={onRenameRoot}
         onCreate={(parent, name, kind) =>
           attempt(async () => {
             const path = await transport.createWorkspaceEntry(parent, name, kind);

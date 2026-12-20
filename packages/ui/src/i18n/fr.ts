@@ -24,6 +24,7 @@ export const fr = {
   "tree.newNotebook": "Nouveau carnet",
   "tree.newFolder": "Nouveau dossier…",
   "tree.renameAction": "Renommer",
+  "tree.renameWorkspaceFailed": "Le nom de l’espace de travail n’a pas été enregistré : le fichier .kernbook contient des erreurs. Corrigez-les dans les Réglages.",
   "tree.favorite": "Ajouter aux favoris",
   "tree.unfavorite": "Retirer des favoris",
   "tree.moveTo": "Déplacer vers…",

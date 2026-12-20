@@ -1,3 +1,15 @@
+import type { ManifestLanguage, WorkspaceManifest } from "../ports";
+
+export const MANIFEST_LANGUAGES: ManifestLanguage[] = ["rust", "python", "sql", "ts", "js", "go"];
+
+/** A manifest with nothing set: every runtime enabled, no name, no ignored path. */
+export const emptyManifest = (): WorkspaceManifest => ({
+  schema_version: 1,
+  workspace: { name: null, description: null, default_language: null, ignore_paths: [] },
+  runtimes: { enabled: [...MANIFEST_LANGUAGES] },
+  sync: { default_branch: null, auto_fetch: false },
+});
+
 /** Normalizes a manifest `ignore_paths` entry: no leading `./`, no trailing slash. */
 const clean = (entry: string) => entry.replace(/^\.\//, "").replace(/\/+$/, "");
 

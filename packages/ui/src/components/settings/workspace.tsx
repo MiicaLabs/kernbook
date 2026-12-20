@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useTransport } from "../../context/transport-context";
 import { useI18n } from "../../i18n";
 import { formatBytes } from "../../lib/format-bytes";
+import { emptyManifest, MANIFEST_LANGUAGES } from "../../lib/manifest-filter";
 import type { CacheStats, ManifestDiagnostic, ManifestLanguage, WorkspaceManifest } from "../../ports";
 import { Button } from "../../primitives/button";
 import { Input } from "../../primitives/input";
@@ -14,15 +15,7 @@ import { Field, InsetRow, PILL_BUTTON, Segmented, useSettings, type SettingsSect
 
 const INPUT = "h-9 rounded-xl bg-surface-inset text-[13px]";
 
-const LANGUAGES: ManifestLanguage[] = ["rust", "python", "sql", "ts", "js", "go"];
 const LANGUAGE_LABEL = { rust: "lang.rust", python: "lang.python", sql: "lang.sql", ts: "lang.ts", js: "lang.js", go: "lang.go" } as const;
-
-const emptyManifest = (): WorkspaceManifest => ({
-  schema_version: 1,
-  workspace: { name: null, description: null, default_language: null, ignore_paths: [] },
-  runtimes: { enabled: [...LANGUAGES] },
-  sync: { default_branch: null, auto_fetch: false },
-});
 
 const blankToNull = (text: string) => (text.trim() === "" ? null : text.trim());
 
@@ -153,7 +146,7 @@ function ManifestEditor() {
           onChange={(value) => edit({ default_language: value === "" ? null : (value as ManifestLanguage) })}
           options={[
             { value: "", label: t("settings.manifest.noDefault") },
-            ...LANGUAGES.map((l) => ({ value: l as string, label: t(LANGUAGE_LABEL[l]), icon: <LanguageGlyph language={l} size={13} /> })),
+            ...MANIFEST_LANGUAGES.map((l) => ({ value: l as string, label: t(LANGUAGE_LABEL[l]), icon: <LanguageGlyph language={l} size={13} /> })),
           ]}
         />
         <Issues diagnostics={diagnostics} field="workspace.default_language" />

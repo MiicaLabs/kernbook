@@ -97,11 +97,12 @@ function TreeWithLocale() {
 }
 
 describe("workspace tree header and inline creation", () => {
-  it("has no creation button in the workspace header", () => {
+  it("has only the actions menu button in the workspace header", () => {
     render(<WorkspaceTree root="/w" tree={tree} selectedPath={null} onOpen={() => {}} onCreate={() => {}} onRename={() => {}} onMove={() => {}} onDelete={() => {}} />);
     const panel = screen.getByTestId("workspace-tree-panel");
     const heading = panel.querySelector("h2") as HTMLElement;
-    expect(heading.parentElement?.querySelectorAll("button")).toHaveLength(0);
+    const buttons = Array.from(heading.parentElement?.querySelectorAll("button") ?? []);
+    expect(buttons.map((b) => b.dataset.testid)).toEqual(["tree-root-menu"]);
   });
 
   it("localizes the inline placeholder and keeps the typed name and focus when the language switches", () => {

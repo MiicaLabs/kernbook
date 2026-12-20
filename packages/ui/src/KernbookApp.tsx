@@ -92,7 +92,7 @@ import { SidebarHeader } from "./components/sidebar/SidebarHeader";
 import { FavoritesList } from "./components/sidebar/FavoritesList";
 import { I18nProvider, translate, useI18n } from "./i18n";
 import { PreferencesProvider } from "./lib/preferences-context";
-import { isIgnored } from "./lib/manifest-filter";
+import { emptyManifest, isIgnored } from "./lib/manifest-filter";
 import { defaultUserPreferences, parseUserPreferences } from "./lib/preferences";
 import { followPreferences } from "./theme/apply";
 import { currentPlatform } from "./lib/platform";
@@ -436,6 +436,19 @@ function KernbookShell({
       live = false;
     };
   }, [transport, manifestRoot, route]);
+  // The workspace's display name lives in `.kernbook`; the folder keeps its name on disk. A manifest that
+  // exists but cannot be read is never overwritten.
+  const renameWorkspace = (name: string) =>
+    guard(
+      transport.readWorkspaceManifest().then(async (read) => {
+        if (read && !read.manifest) return toast.error(t("tree.renameWorkspaceFailed"));
+        const base = read?.manifest ?? emptyManifest();
+        const next = { ...base, workspace: { ...base.workspace, name } };
+        const result = await transport.writeWorkspaceManifest(next);
+        if (result.ok) setManifest(next);
+        else toast.error(t("tree.renameWorkspaceFailed"));
+      }),
+    );
   const ignorePaths = manifest?.workspace.ignore_paths ?? [];
   const visibleFiles = files.filter((f) => !isIgnored(manifestRoot, f.path, ignorePaths));
   // The manifest's default language wins over the personal one inside its folder.
@@ -1134,6 +1147,7 @@ function KernbookShell({
                       createRequest={treeRequest}
                       favorites={userPrefs.favoriteNotebooks}
                       onToggleFavorite={toggleFavorite}
+                      onRenameRoot={(name) => void renameWorkspace(name)}
                       onCreateRequestHandled={() => setTreeRequest(null)}
                       onPathChanged={(from, to) => {
                         // The open notebook follows its file; its cells and unsaved edits are untouched.
