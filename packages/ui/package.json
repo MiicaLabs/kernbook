@@ -26,8 +26,6 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@floating-ui/dom": "^1.8.0",
-    "@fontsource/inter": "^5.1.1",
-    "@fontsource/jetbrains-mono": "^5.1.1",
     "@gsap/react": "^2.1.2",
     "@lezer/highlight": "^1.2.5",
     "@tanstack/react-virtual": "^3.13.0",
