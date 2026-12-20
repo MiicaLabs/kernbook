@@ -51,6 +51,8 @@ export function RuntimeChecklist({
   onSetUp,
   onOpenDoctor,
   className,
+  pendingOnly = false,
+  title,
 }: {
   statuses: LanguageStatus[];
   checks: DoctorCheck[];
@@ -61,6 +63,10 @@ export function RuntimeChecklist({
   onOpenDoctor: () => void;
   /** Overrides the onboarding width, for a host page that lays it out itself. */
   className?: string;
+  /** Lists only the runtimes still to set up; a row stays while it configures, and nothing renders once all are ready. */
+  pendingOnly?: boolean;
+  /** A heading above the rows, shown with them. */
+  title?: string;
 }) {
   const { t } = useI18n();
   const [logOpen, setLogOpen] = useState(false);
@@ -87,19 +93,26 @@ export function RuntimeChecklist({
       () => {},
     );
 
+  const rows = RUNTIMES.map((cell) => {
+    const id = ROW_LANGUAGE[cell.language];
+    const guided = GUIDED_CHECKS[id];
+    const ownRun = setupRun.language === id;
+    const state: LanguageState =
+      ownRun && setupRun.running
+        ? "configuring"
+        : guided
+          ? guidedState(guided, checks, checking)
+          : (statuses.find((s) => s.id === id)?.state ?? "ready");
+    return { cell, id, ownRun, state };
+  });
+  const shown = pendingOnly ? rows.filter((row) => row.state !== "ready") : rows;
+  if (shown.length === 0) return null;
+
   return (
     <div ref={scope} className={cn("m-auto flex w-full max-w-[460px] flex-col gap-3", className)}>
+      {title && <h2 className="px-1 text-[11px] font-medium tracking-wide text-on-surface-muted uppercase">{title}</h2>}
       <ul className="flex flex-col gap-2">
-        {RUNTIMES.map((cell) => {
-          const id = ROW_LANGUAGE[cell.language];
-          const guided = GUIDED_CHECKS[id];
-          const ownRun = setupRun.language === id;
-          const state: LanguageState =
-            ownRun && setupRun.running
-              ? "configuring"
-              : guided
-                ? guidedState(guided, checks, checking)
-                : (statuses.find((s) => s.id === id)?.state ?? "ready");
+        {shown.map(({ cell, id, ownRun, state }) => {
           const canConfigure = languageItems(checks, id).length > 0;
           const failed = ownRun && !setupRun.running && (setupRun.outcome === "failed" || setupRun.outcome === "cancelled");
           const install = checks.find((c) => c.language === id && c.severity !== "ok" && c.remediation_cmd)?.remediation_cmd;

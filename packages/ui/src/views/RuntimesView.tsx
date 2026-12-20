@@ -113,12 +113,7 @@ export function RuntimesView({
         }
       />
 
-      {checklist && (
-        <section aria-label={t("runtimes.setupTitle")} className="flex flex-col gap-2">
-          <h2 className="px-1 text-[11px] font-medium tracking-wide text-on-surface-muted uppercase">{t("runtimes.setupTitle")}</h2>
-          {checklist}
-        </section>
-      )}
+      {checklist}
 
       {pool && <PoolStatus pool={pool} timing={timing} />}
 
