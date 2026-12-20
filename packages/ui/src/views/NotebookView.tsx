@@ -43,12 +43,12 @@ export const insertKinds = (codeLanguage: CellLanguage): { kind: NewCellKind; la
 ];
 
 /** The "+ Code" / "+ Notes" row under a cell: it shows while the cell above is hovered or focused, or always when `always`. */
-function InsertRow({ onInsert, always = false, className = "" }: { onInsert: (kind: NewCellKind) => void; always?: boolean; className?: string }) {
+function InsertRow({ onInsert, always = false }: { onInsert: (kind: NewCellKind) => void; always?: boolean }) {
   const { t } = useI18n();
   const { defaultCellLanguage } = usePreferences();
   return (
     // The negative margin lays the row over the gaps around it, so a hidden row costs almost no height.
-    <div role="group" className={`group relative z-10 -my-2 flex items-center gap-3 py-0.5 select-none ${className}`} aria-label={t("insert.ariaLabel")}>
+    <div role="group" className="group relative z-10 -my-2 flex items-center gap-3 py-0.5 select-none" aria-label={t("insert.ariaLabel")}>
       <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity" />
       {/* Shown on hover and keyboard focus only; once visible the pills are fully opaque for 4.5:1 contrast. */}
       <div
@@ -191,8 +191,8 @@ export function NotebookView({
       className="mx-auto flex flex-col gap-[var(--qs-density-gap)]"
       style={{ maxWidth: fullWidth ? "100%" : 860 }}
     >
-      {/* The list gap and the first cell's own top padding would leave a blank band under this row. */}
-      <InsertRow onInsert={(kind) => insert(-1, kind)} always className="-mb-3" />
+      {/* Only an empty notebook shows this row; otherwise the first cell starts the page. */}
+      {doc.cells.length === 0 && <InsertRow onInsert={(kind) => insert(-1, kind)} always />}
 
       <SortableCellList ids={doc.cells.map((c) => c.id)} onReorder={onReorder}>
       {(id, { handle }) => {
