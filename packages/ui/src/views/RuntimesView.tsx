@@ -50,13 +50,13 @@ const ROW_BUTTON = "h-8 gap-1.5 rounded-full px-3.5 text-[12px]";
 export function RuntimesView({
   trusted,
   onKernelChange,
-  checks = [],
+  checks,
   checklist,
 }: {
   trusted: boolean;
   onKernelChange: () => void;
   /** The app's Doctor checks, so the toolchains follow Auto-Configure without a run of their own. */
-  checks?: DoctorCheck[];
+  checks: DoctorCheck[];
   /** Every language with its status and Auto-Configure, the same list as onboarding. */
   checklist?: ReactNode;
 }) {
@@ -79,9 +79,10 @@ export function RuntimesView({
     setSqlReady(status.sql_ready);
   }, [transport]);
 
+  // Read again whenever the app's checks change, so a kernel set up by Auto-Configure shows at once.
   useEffect(() => {
     load().catch((err) => toast.error(String(err)));
-  }, [load]);
+  }, [load, checks]);
 
   // Runs a kernel action for `name`, then reloads this view and the shell's status.
   const act = async (name: string, action: () => Promise<void>) => {

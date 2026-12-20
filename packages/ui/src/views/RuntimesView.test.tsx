@@ -15,6 +15,20 @@ const renderWith = (transport: KernbookTransport, trusted = true, checks: Doctor
   );
 
 describe("RuntimesView", () => {
+  it("reads the kernels again when the app's checks change, as after an Auto-Configure run", async () => {
+    const discoverKernels = vi.fn(async () => []);
+    const transport = { ...mockTransport, discoverKernels };
+    const view = (checks: DoctorCheck[]) => (
+      <TransportProvider transport={transport}>
+        <RuntimesView trusted onKernelChange={() => {}} checks={checks} />
+      </TransportProvider>
+    );
+    const { rerender } = render(view([]));
+    await waitFor(() => expect(discoverKernels).toHaveBeenCalledTimes(1));
+    rerender(view([]));
+    await waitFor(() => expect(discoverKernels).toHaveBeenCalledTimes(2));
+  });
+
   it("does not claim that no kernel exists while it is still looking", async () => {
     let release: (kernels: KernelDescriptor[]) => void = () => {};
     renderWith({ ...mockTransport, discoverKernels: () => new Promise((resolve) => (release = resolve)) });
