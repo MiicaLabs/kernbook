@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockTransport, resetMockSetup } from "./context/transport-context";
 import { KernbookApp } from "./KernbookApp";
 import type { KernbookTransport } from "./ports";
@@ -47,6 +47,17 @@ describe("Configure in Environment Doctor", () => {
     });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Configure Python kernel" })).toBeNull());
     expect(within(screen.getByRole("region", { name: "Python" })).getByText("Ready")).toBeTruthy();
+  }, 20000);
+
+  it("re-checks the kernel pool once a setup run finishes", async () => {
+    const triggerPostPaintPrewarm = vi.fn().mockResolvedValue(undefined);
+    render(<KernbookApp transport={{ ...mockTransport, triggerPostPaintPrewarm }} />);
+    // The pre-warm the app asks for on its own after the first paint comes first.
+    await waitFor(() => expect(triggerPostPaintPrewarm).toHaveBeenCalledTimes(1), { timeout: 4000 });
+    fireEvent.click(await screen.findByRole("button", { name: /Doctor/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Configure Python kernel" }));
+    await waitFor(() => expect(triggerPostPaintPrewarm).toHaveBeenCalledTimes(2), { timeout: 10000 });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Configure Python kernel" })).toBeNull());
   }, 20000);
 
   it("configures Rust one item at a time: rust-src waits for rustc, and nothing chains", async () => {
