@@ -275,3 +275,17 @@ describe("the menu of the workspace heading", () => {
     expect(screen.queryByTestId("tree-root-menu-rename")).toBeNull();
   });
 });
+
+describe("the Move to submenu", () => {
+  it("lists every folder in tree order, with the current one shown but disabled", async () => {
+    render(<WorkspaceTree root={ROOT} tree={tree} selectedPath={null} {...handlers()} />);
+    fireEvent.contextMenu(screen.getAllByRole("treeitem")[1]);
+    const trigger = await screen.findByTestId("tree-menu-move");
+    fireEvent.click(trigger);
+    const items = await screen.findAllByRole("menuitem", { name: /^(w|docs|deep)$/ });
+    expect(items.map((i) => i.textContent)).toEqual(["w", "docs", "deep"]);
+    expect(items.map((i) => i.getAttribute("aria-disabled") === "true" || i.hasAttribute("data-disabled"))).toEqual([true, false, false]);
+    const indent = (i: HTMLElement) => Number.parseInt(i.style.paddingLeft, 10);
+    expect(indent(items[0]) < indent(items[1]) && indent(items[1]) < indent(items[2])).toBe(true);
+  });
+});

@@ -98,8 +98,15 @@ function flatten(nodes: WorkspaceTreeNode[], open: ReadonlySet<string>, parent: 
   ]);
 }
 
-function folders(nodes: WorkspaceTreeNode[]): WorkspaceTreeNode[] {
-  return nodes.flatMap((n) => (n.kind === "dir" ? [n, ...folders(n.children)] : []));
+interface FolderRow {
+  name: string;
+  path: string;
+  depth: number;
+}
+
+/** Every folder in tree order with its depth, so a menu can draw the same hierarchy as the sidebar. */
+function folderRows(nodes: WorkspaceTreeNode[], depth = 1): FolderRow[] {
+  return nodes.flatMap((n) => (n.kind === "dir" ? [{ name: n.name, path: n.path, depth }, ...folderRows(n.children, depth + 1)] : []));
 }
 
 /** A single-line name editor used for rename and create; Enter commits, Escape or blur cancels. */
@@ -183,7 +190,7 @@ export function WorkspaceTree({
   const expanded = useExpandedPaths(root);
   const open = useMemo(() => new Set(expanded), [expanded]);
   const rows = useMemo(() => flatten(tree, open, root), [tree, open, root]);
-  const allFolders = useMemo(() => folders(tree), [tree]);
+  const allFolders = useMemo(() => folderRows(tree), [tree]);
 
   // `self` is the entry being renamed, which may keep its own name.
   // Compared without case: the default macOS and Windows file systems treat `A.md` and `a.md` as one file.
@@ -232,10 +239,12 @@ export function WorkspaceTree({
 
   const toggle = (path: string) => workspaceTreeStore.toggle(root, path);
 
+  // The whole folder tree, root first. The current folder and the entry's own subtree stay in place but cannot be chosen.
   const moveTargets = (node: WorkspaceTreeNode) =>
-    [{ name: t("tree.workspaceRoot"), path: root }, ...allFolders].filter(
-      (f) => f.path !== dirname(node.path) && !inside(f.path, node.path),
-    );
+    [{ name: rootName, path: root, depth: 0 }, ...allFolders].map((f) => ({
+      ...f,
+      disabled: f.path === dirname(node.path) || inside(f.path, node.path),
+    }));
 
   const canDrop = (target: string) => {
     const from = dragged.current;
@@ -516,11 +525,17 @@ export function WorkspaceTree({
                       <DropdownMenuSubTrigger data-testid="tree-menu-move">{t("tree.moveTo")}</DropdownMenuSubTrigger>
                       <DropdownMenuSubContent className="max-h-64 w-52">
                         {moveTargets(node).map((f) => (
-                          <DropdownMenuItem key={f.path} onClick={() => void onMove(node.path, f.path)}>
+                          <DropdownMenuItem
+                            key={f.path}
+                            disabled={f.disabled}
+                            onClick={() => void onMove(node.path, f.path)}
+                            style={{ paddingLeft: 8 + f.depth * 14 }}
+                          >
+                            <Folder aria-hidden className="size-3.5 shrink-0" />
                             <span className="truncate">{f.name}</span>
                           </DropdownMenuItem>
                         ))}
-                        {moveTargets(node).length === 0 && <DropdownMenuItem disabled>{t("tree.noOtherFolder")}</DropdownMenuItem>}
+                        {moveTargets(node).every((f) => f.disabled) && <DropdownMenuItem disabled>{t("tree.noOtherFolder")}</DropdownMenuItem>}
                       </DropdownMenuSubContent>
                     </DropdownMenuSub>
                     <DropdownMenuSeparator />
