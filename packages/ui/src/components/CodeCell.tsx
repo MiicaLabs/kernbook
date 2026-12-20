@@ -511,6 +511,7 @@ export function CodeCell({
           </header>
 
           <CodeMirror
+            data-cell-source
             value={cell.code}
             autoFocus={autoFocus}
             onChange={onEditorChange}

@@ -38,11 +38,11 @@ describe("FindReplaceBar", () => {
 });
 
 describe("highlightMatches", () => {
-  it("paints every rendered match and singles out the current one", () => {
+  it("paints the matches of cell sources only, and singles out the current one", () => {
     const sets = new Map<string, Range[]>();
     vi.stubGlobal("Highlight", class { ranges: Range[]; constructor(...r: Range[]) { this.ranges = r; } });
     Object.assign(CSS, { highlights: { set: (k: string, h: { ranges: Range[] }) => sets.set(k, h.ranges), delete: (k: string) => sets.delete(k) } });
-    document.body.innerHTML = `<div data-cell-id="a"><p>Name and name</p><section data-cell-output>name</section></div><div data-cell-id="b">name</div>`;
+    document.body.innerHTML = `<div data-cell-id="a"><span>name chip</span><p data-cell-source>Name and name</p><section data-cell-output>name</section></div><div data-cell-id="b"><div data-cell-source>name</div></div>`;
     const clear = highlightMatches("name", false, "a", 1);
     expect(sets.get("find-match")?.map((r) => r.toString())).toEqual(["Name", "name"]);
     expect(sets.get("find-current")?.map((r) => r.startOffset)).toEqual([9]);

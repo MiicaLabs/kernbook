@@ -9,7 +9,7 @@ type SearchCell = { id: string; source: string; readonly?: boolean };
 
 /**
  * Paints every rendered occurrence of `query` in the cells' sources, and the current one more strongly; returns a
- * cleanup. Outputs are skipped, as the search covers sources only.
+ * cleanup. Only the elements marked `data-cell-source` are walked, so a cell's toolbar, chips and output stay unpainted.
  */
 export function highlightMatches(query: string, caseSensitive: boolean, currentCell: string | null, nth: number) {
   if (!query || typeof CSS === "undefined" || !("highlights" in CSS)) return () => {};
@@ -18,16 +18,16 @@ export function highlightMatches(query: string, caseSensitive: boolean, currentC
   const current: Range[] = [];
   for (const cell of document.querySelectorAll<HTMLElement>("[data-cell-id]")) {
     let seen = 0;
-    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT, {
-      acceptNode: (node) => (node.parentElement?.closest("[data-cell-output]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
-    });
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const text = caseSensitive ? node.nodeValue ?? "" : (node.nodeValue ?? "").toLowerCase();
-      for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length)) {
-        const range = new Range();
-        range.setStart(node, i);
-        range.setEnd(node, i + needle.length);
-        (cell.dataset.cellId === currentCell && seen++ === nth ? current : all).push(range);
+    for (const source of cell.querySelectorAll("[data-cell-source]")) {
+      const walker = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = caseSensitive ? node.nodeValue ?? "" : (node.nodeValue ?? "").toLowerCase();
+        for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length)) {
+          const range = new Range();
+          range.setStart(node, i);
+          range.setEnd(node, i + needle.length);
+          (cell.dataset.cellId === currentCell && seen++ === nth ? current : all).push(range);
+        }
       }
     }
   }

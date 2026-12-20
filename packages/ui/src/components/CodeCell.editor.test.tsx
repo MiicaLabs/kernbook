@@ -43,3 +43,8 @@ it("keeps the editor configuration stable while the user types", () => {
   expect(last.basicSetup).toBe(first.basicSetup);
   expect(last.onChange).toBe(first.onChange);
 });
+
+it("marks the editor as the cell source for Find", () => {
+  render(cell("let a"));
+  expect(seen[0]["data-cell-source"]).toBe(true);
+});

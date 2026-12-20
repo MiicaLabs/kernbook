@@ -96,37 +96,39 @@ export function MarkdownCell({
           {dragHandle}
         </div>
       )}
-      {mode === "split" ? (
-        <SplitEditor value={source} onChange={onChange} />
-      ) : raw ? (
-        <Textarea
-          value={source}
-          placeholder={t("mdcell.rawPlaceholder")}
-          aria-label={t("mdcell.rawAriaLabel")}
-          onChange={(e) => onChange(e.target.value)}
-          className="min-h-12 font-mono text-[13px] leading-relaxed bg-surface-inset"
-        />
-      ) : active ? (
-        <Suspense fallback={preview}>
-          <RichEditor value={source} onChange={onChange} onInsertCodeCell={onInsertCodeCell} />
-        </Suspense>
-      ) : (
-        // Double click (or Enter) opens the editor, so a single click can select text or focus the cell.
-        <div
-          tabIndex={0}
-          title={t("mdcell.editHint")}
-          onDoubleClick={() => setActive(true)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && e.target === e.currentTarget) {
-              e.preventDefault();
-              setActive(true);
-            }
-          }}
-          className="cursor-text rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          {preview}
-        </div>
-      )}
+      <div data-cell-source>
+        {mode === "split" ? (
+          <SplitEditor value={source} onChange={onChange} />
+        ) : raw ? (
+          <Textarea
+            value={source}
+            placeholder={t("mdcell.rawPlaceholder")}
+            aria-label={t("mdcell.rawAriaLabel")}
+            onChange={(e) => onChange(e.target.value)}
+            className="min-h-12 font-mono text-[13px] leading-relaxed bg-surface-inset"
+          />
+        ) : active ? (
+          <Suspense fallback={preview}>
+            <RichEditor value={source} onChange={onChange} onInsertCodeCell={onInsertCodeCell} />
+          </Suspense>
+        ) : (
+          // Double click (or Enter) opens the editor, so a single click can select text or focus the cell.
+          <div
+            tabIndex={0}
+            title={t("mdcell.editHint")}
+            onDoubleClick={() => setActive(true)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && e.target === e.currentTarget) {
+                e.preventDefault();
+                setActive(true);
+              }
+            }}
+            className="cursor-text rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            {preview}
+          </div>
+        )}
+      </div>
     </section>
   );
   return <CellContextMenu actions={{ ...actions, onDelete }}>{body}</CellContextMenu>;
