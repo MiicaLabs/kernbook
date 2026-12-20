@@ -148,7 +148,7 @@ function FontFamily() {
   );
 }
 
-function Toggle({ field, testId, title }: { field: "showLineNumbers" | "wordWrap"; testId: string; title: TranslationKey }) {
+function Toggle({ field, testId, title }: { field: "showLineNumbers" | "wordWrap" | "autoSave"; testId: string; title: TranslationKey }) {
   const { t } = useI18n();
   const { prefs, onUpdate } = useSettings();
   return <Switch aria-label={t(title)} data-testid={testId} checked={prefs[field]} onCheckedChange={(checked) => onUpdate({ [field]: checked })} />;
@@ -267,6 +267,7 @@ export const editorSection: SettingsSection = {
     { id: "font", title: "settings.font.title", description: "settings.font.desc", keywords: ["settings.font.system"], rawKeywords: ["JetBrains Mono", "Fira Code", "SF Mono"], control: <FontFamily /> },
     { id: "font-size", title: "settings.fontSize.title", description: "settings.fontSize.desc", layout: "row", control: <FontSize /> },
     { id: "line-numbers", title: "settings.lineNumbers.title", description: "settings.lineNumbers.desc", layout: "row", control: <Toggle field="showLineNumbers" testId="toggle-line-numbers" title="settings.lineNumbers.title" /> },
+    { id: "auto-save", title: "settings.autoSave.title", description: "settings.autoSave.desc", layout: "row", control: <Toggle field="autoSave" testId="toggle-auto-save" title="settings.autoSave.title" /> },
     { id: "word-wrap", title: "settings.wordWrap.title", description: "settings.wordWrap.desc", layout: "row", control: <Toggle field="wordWrap" testId="toggle-word-wrap" title="settings.wordWrap.title" /> },
     { id: "tab-size", title: "settings.tabSize.title", description: "settings.tabSize.desc", layout: "row", control: <TabSize /> },
     { id: "cell-language", title: "settings.cellLanguage.title", description: "settings.cellLanguage.desc", keywords: LANGUAGES.map((l) => `lang.${l}` as const), control: <CellLanguage /> },

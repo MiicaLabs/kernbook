@@ -197,6 +197,9 @@ export function KernbookApp({ transport }: { transport: KernbookTransport }) {
   );
 }
 
+/** How long the notebook must sit unchanged before auto-save writes it. */
+const AUTOSAVE_DELAY_MS = 1500;
+
 function KernbookShell({
   userPrefs,
   updateUserPrefs,
@@ -612,6 +615,21 @@ function KernbookShell({
     },
     [doc, transport, refreshFiles, refreshStatus],
   );
+
+  // In a trusted workspace an edited notebook that has its file is written once the edits pause. A file removed
+  // from disk is left alone, since the warning asks the user to save it back on purpose.
+  const autoSave = userPrefs.autoSave;
+  useEffect(() => {
+    if (!autoSave || !trusted || !dirty || !doc?.path || !files.some((f) => f.path === doc.path)) return;
+    const timer = window.setTimeout(() => {
+      transport.saveNotebook(doc).then(
+        // An edit made while writing leaves the notebook dirty, and the next pause saves it.
+        () => docRef.current === doc && setDirty(false),
+        (err) => toast.error(t("app.saveFailed", { error: String(err) })),
+      );
+    }, AUTOSAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [autoSave, trusted, dirty, doc, files, transport, t]);
 
   // Run All walks the code cells in order through the runners the cells registered.
   const runners = useRef(new Map<string, () => Promise<boolean>>());

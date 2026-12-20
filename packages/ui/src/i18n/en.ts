@@ -167,6 +167,8 @@ export const en = {
   "settings.fontSize.desc": "In pixels.",
   "settings.lineNumbers.title": "Line numbers",
   "settings.lineNumbers.desc": "Show a line number gutter in every code cell.",
+  "settings.autoSave.title": "Auto-save",
+  "settings.autoSave.desc": "Save an edited notebook a moment after you stop typing. Only in a trusted workspace.",
   "settings.wordWrap.title": "Word wrap",
   "settings.wordWrap.desc": "Wrap long lines instead of scrolling sideways.",
   "settings.tabSize.title": "Tab size",

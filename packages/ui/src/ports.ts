@@ -433,6 +433,8 @@ export interface UserPreferences {
   defaultMarkdownMode: "rich" | "raw";
   showLineNumbers: boolean;
   wordWrap: boolean;
+  /** Writes an edited notebook to its file shortly after the last edit, in a trusted workspace. */
+  autoSave: boolean;
   tabSize: 2 | 4;
   prewarmRustKernel: boolean;
   gitPullStrategy: GitPullStrategy;

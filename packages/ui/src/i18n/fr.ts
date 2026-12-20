@@ -168,6 +168,8 @@ export const fr = {
   "settings.fontSize.desc": "En pixels.",
   "settings.lineNumbers.title": "Numéros de ligne",
   "settings.lineNumbers.desc": "Affiche une gouttière de numéros de ligne dans chaque cellule de code.",
+  "settings.autoSave.title": "Enregistrement automatique",
+  "settings.autoSave.desc": "Enregistre un carnet modifié peu après la dernière frappe. Uniquement dans un espace de travail de confiance.",
   "settings.wordWrap.title": "Retour à la ligne",
   "settings.wordWrap.desc": "Replie les longues lignes au lieu de défiler horizontalement.",
   "settings.tabSize.title": "Taille de tabulation",
