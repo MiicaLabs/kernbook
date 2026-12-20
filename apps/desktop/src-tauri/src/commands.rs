@@ -12,7 +12,7 @@ use kernbook_runtime::spawner::JupyterSpawner;
 use kernbook_runtime::sql::SqlEngine;
 use kernbook_runtime::workspace::{WorkspaceTreeWatcher, shared_echo_guard};
 use kernbook_storage::cache::{
-    CachedOutput, REDACTED, RecentNotebook, redact_preview, source_hash,
+    CachedOutput, MAX_OUTPUT_BYTES, REDACTED, RecentNotebook, redact_preview, source_hash,
 };
 use kernbook_storage::db::{DbWriter, Preferences};
 use kernbook_storage::secrets::{self, KernelSecret};
@@ -258,6 +258,31 @@ fn canonical(path: &str) -> Option<String> {
     std::fs::canonicalize(path)
         .ok()
         .map(|p| p.to_string_lossy().into_owned())
+}
+
+/// The events of a run, kept for the output cache until they outgrow what the cache would store.
+#[derive(Default)]
+struct RunEvents {
+    kept: Vec<ExecutionEvent>,
+    bytes: usize,
+    oversized: bool,
+}
+
+impl RunEvents {
+    fn push(&mut self, event: &ExecutionEvent) {
+        if self.oversized || matches!(event, ExecutionEvent::Status { .. }) {
+            return;
+        }
+        let size = serde_json::to_string(event).map_or(usize::MAX, |json| json.len() + 1);
+        self.bytes = self.bytes.saturating_add(size);
+        if self.bytes > MAX_OUTPUT_BYTES {
+            // The cache refuses such a run anyway, so an endless stream stops growing this buffer.
+            self.oversized = true;
+            self.kept = Vec::new();
+        } else {
+            self.kept.push(event.clone());
+        }
+    }
 }
 
 /// The cache row for a finished run of the cell at `cell_index`. `Status` events are not worth keeping.
@@ -1202,12 +1227,10 @@ pub async fn cmd_execute_cell(
     if !state.trusted.load(Ordering::Relaxed) {
         return Err("workspace is in Restricted Mode: trust it to run code".into());
     }
-    let mut events = Vec::new();
+    let mut events = RunEvents::default();
     // A closed channel means the webview went away; the run still finishes.
     let mut forward = |event: ExecutionEvent| {
-        if !matches!(event, ExecutionEvent::Status { .. }) {
-            events.push(event.clone());
-        }
+        events.push(&event);
         on_event.send(event).unwrap_or_default();
     };
     // SQL runs in-process, but DuckDB can read local files, so it sits behind the same trust check above.
@@ -1227,7 +1250,14 @@ pub async fn cmd_execute_cell(
     .map_err(|e| e.to_string())?;
 
     if let (Some(key), Some(index)) = (notebook_path.as_deref().and_then(canonical), cell_index) {
-        match cache_row(index, &code, &events) {
+        if events.oversized {
+            // The previous run must not come back as this cell's output either.
+            if let Err(e) = state.db.clear_cell_output(&key, index).await {
+                tracing::warn!("could not clear the cell output: {e}");
+            }
+            return Ok(());
+        }
+        match cache_row(index, &code, &events.kept) {
             Ok(row) => {
                 // None (a secret could not be read) leaves the run uncached.
                 let secrets = output_secret_values(&state).await;
@@ -1545,6 +1575,29 @@ pub async fn cmd_create_starter_workspace(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn run_events_stop_buffering_past_the_cache_limit() {
+        let chunk = |text: String| ExecutionEvent::Stream {
+            stream: kernbook_core::StreamKind::Stdout,
+            text,
+        };
+        let mut events = RunEvents::default();
+        events.push(&ExecutionEvent::Status {
+            status: kernbook_core::KernelStatus::Busy,
+        });
+        events.push(&chunk("hi\n".into()));
+        assert_eq!(events.kept.len(), 1, "status events are not kept");
+
+        events.push(&chunk("x".repeat(MAX_OUTPUT_BYTES)));
+        assert!(events.oversized);
+        assert!(events.kept.is_empty());
+        events.push(&chunk("late\n".into()));
+        assert!(
+            events.kept.is_empty(),
+            "nothing is kept once the run is too big"
+        );
+    }
 
     #[test]
     fn a_subfolder_of_the_workspace_is_inside_it() -> std::io::Result<()> {
