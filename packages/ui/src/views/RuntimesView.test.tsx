@@ -7,10 +7,10 @@ import { RuntimesView } from "./RuntimesView";
 
 afterEach(cleanup);
 
-const renderWith = (transport: KernbookTransport, trusted = true) =>
+const renderWith = (transport: KernbookTransport, trusted = true, checks: DoctorCheck[] = []) =>
   render(
     <TransportProvider transport={transport}>
-      <RuntimesView trusted={trusted} onKernelChange={() => {}} />
+      <RuntimesView trusted={trusted} onKernelChange={() => {}} checks={checks} />
     </TransportProvider>,
   );
 
@@ -81,7 +81,7 @@ describe("RuntimesView Deno and Go", () => {
   });
 
   it("shows a detected Deno without install guidance", async () => {
-    renderWith({ ...mockTransport, runDoctor: async () => [check("deno_runtime", "deno 2.1.0", "typescript", "Verified")] });
+    renderWith(mockTransport, true, [check("deno_runtime", "deno 2.1.0", "typescript", "Verified")]);
     const card = await screen.findByTestId("runtime-deno_runtime");
     expect(card.textContent).toContain("deno 2.1.0");
     expect(card.textContent).toContain("Verified");
@@ -91,14 +91,11 @@ describe("RuntimesView Deno and Go", () => {
   it("shows a missing Go toolchain and GoNB with a copyable command, as a warning", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
-    renderWith({
-      ...mockTransport,
-      runDoctor: async () => [
-        check("go_toolchain", "go", "go", "Missing"),
-        check("gonb_kernel", "gonb", "go", "Missing"),
-        check("python", "ignored", "typescript", "Missing"),
-      ],
-    });
+    renderWith(mockTransport, true, [
+      check("go_toolchain", "go", "go", "Missing"),
+      check("gonb_kernel", "gonb", "go", "Missing"),
+      check("python", "ignored", "typescript", "Missing"),
+    ]);
     await screen.findByTestId("runtime-go_toolchain");
     expect(screen.queryByTestId("runtime-python")).toBeNull();
     expect(document.body.innerHTML).not.toContain("bg-error-container");
@@ -106,15 +103,4 @@ describe("RuntimesView Deno and Go", () => {
     expect(writeText).toHaveBeenCalledWith("install-gonb_kernel");
   });
 
-  it("still lists kernels when the Doctor run fails", async () => {
-    const kernel: KernelDescriptor = { name: "deno", display_name: "Deno", language: "typescript", spec_dir: "/k/deno" };
-    renderWith({
-      ...mockTransport,
-      discoverKernels: async () => [kernel],
-      runDoctor: async () => {
-        throw new Error("boom");
-      },
-    });
-    expect(await screen.findByText("Deno")).toBeTruthy();
-  });
 });

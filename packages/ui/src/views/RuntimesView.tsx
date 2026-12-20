@@ -50,10 +50,13 @@ const ROW_BUTTON = "h-8 gap-1.5 rounded-full px-3.5 text-[12px]";
 export function RuntimesView({
   trusted,
   onKernelChange,
+  checks = [],
   checklist,
 }: {
   trusted: boolean;
   onKernelChange: () => void;
+  /** The app's Doctor checks, so the toolchains follow Auto-Configure without a run of their own. */
+  checks?: DoctorCheck[];
   /** Every language with its status and Auto-Configure, the same list as onboarding. */
   checklist?: ReactNode;
 }) {
@@ -63,8 +66,8 @@ export function RuntimesView({
   const [active, setActive] = useState<string | null>(null);
   const [sqlReady, setSqlReady] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
-  const [guided, setGuided] = useState<DoctorCheck[]>([]);
   const { pool, timing } = usePoolState();
+  const guided = checks.filter((c) => GUIDED_CHECKS.includes(c.id));
 
   const load = useCallback(async () => {
     const [found, status] = await Promise.all([
@@ -74,9 +77,6 @@ export function RuntimesView({
     setKernels(found);
     setActive(status.active_kernel);
     setSqlReady(status.sql_ready);
-    // A failing Doctor run must not hide the kernels, so its error is ignored here.
-    const checks = await transport.runDoctor().catch(() => []);
-    setGuided(checks.filter((c) => GUIDED_CHECKS.includes(c.id)));
   }, [transport]);
 
   useEffect(() => {

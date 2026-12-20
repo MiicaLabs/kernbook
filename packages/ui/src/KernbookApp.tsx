@@ -1264,6 +1264,7 @@ function KernbookShell({
           {view === "runtimes" && (
             <RuntimesView
               trusted={trusted}
+              checks={checks}
               checklist={
                 <RuntimeChecklist
                   statuses={languages}
