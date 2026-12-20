@@ -743,7 +743,6 @@ export const en = {
   "app.cellLabel": "Cell {n} • {language}",
   "app.workspace": "Workspace",
   "app.untitled": "Untitled",
-  "app.back": "Back",
   "app.toggleSidebar": "Toggle workspace sidebar",
   "app.searchPlaceholder": "Search notebooks or commands...",
   "app.searchLabel": "Search notebooks or commands",

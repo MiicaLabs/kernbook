@@ -84,7 +84,7 @@ describe("scroll position", () => {
     const { container } = render(
       <KernbookApp transport={{ ...withWorkspace("/w"), restoreSession: async () => notebook }} />,
     );
-    const back = (await screen.findByTestId("nav-back")) as HTMLButtonElement;
+    await screen.findByRole("button", { name: /^Doctor/ });
     await waitFor(() => expect(container.querySelector("main [data-cell-id]")).toBeTruthy());
 
     // jsdom does no layout, so the scroll container gets a plain backing value.
@@ -98,7 +98,7 @@ describe("scroll position", () => {
     await screen.findByRole("heading", { level: 1, name: "Environment Doctor" });
     expect(top).toBe(0);
 
-    fireEvent.click(back);
+    fireEvent.click(screen.getAllByText("a.md")[0]);
     await waitFor(() => expect(top).toBe(240));
   });
 });

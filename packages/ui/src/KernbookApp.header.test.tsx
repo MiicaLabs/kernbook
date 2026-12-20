@@ -39,18 +39,3 @@ describe("the sidebar header", () => {
     await waitFor(() => expect(screen.queryByTestId("sidebar-new-menu")).toBeNull());
   });
 });
-
-describe("the Back button", () => {
-  it("returns through the pages visited, then disables itself", async () => {
-    render(<KernbookApp transport={withWorkspace("/Users/demo/notebooks")} />);
-    const back = (await screen.findByTestId("nav-back")) as HTMLButtonElement;
-    expect(back.disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: /^Runtimes/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Doctor/ }));
-    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("Environment Doctor");
-    fireEvent.click(back);
-    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("Runtimes");
-    fireEvent.click(back);
-    await waitFor(() => expect(back.disabled).toBe(true));
-  });
-});

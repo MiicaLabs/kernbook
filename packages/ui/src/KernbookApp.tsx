@@ -9,7 +9,6 @@ import {
   Lock,
   Moon,
   PanelLeft,
-  ArrowLeft,
   PanelRight,
   Play,
   Save,
@@ -212,19 +211,7 @@ function KernbookShell({
   const { t } = useI18n();
   const transport = useTransport();
   // The current page and the pages visited before it, newest last, for the title bar's Back button.
-  const [nav, setNav] = useState<{ route: ActiveRoute; back: ActiveRoute[] }>({ route: "welcome", back: [] });
-  const route = nav.route;
-  const setRoute = useCallback(
-    (next: ActiveRoute) =>
-      setNav((n) =>
-        n.route === next
-          ? n
-          : // Onboarding is a one-time flow: never a page to come back to.
-            { route: next, back: n.route === "onboarding" ? n.back : [...n.back.slice(-19), n.route] },
-      ),
-    [],
-  );
-  const goBack = () => setNav((n) => (n.back.length ? { route: n.back[n.back.length - 1], back: n.back.slice(0, -1) } : n));
+  const [route, setRoute] = useState<ActiveRoute>("welcome");
   // Bumped by the Git page after a commit, sync or branch switch so the title bar pill re-reads the status.
   const [gitVersion, setGitVersion] = useState(0);
   const [leftOpen, setLeftOpen] = useState(true);
@@ -916,18 +903,6 @@ function KernbookShell({
 
           {!focusView && (
             <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              data-testid="nav-back"
-              onClick={goBack}
-              disabled={nav.back.length === 0}
-              aria-label={t("app.back")}
-              title={t("app.back")}
-              className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </Button>
             <Button
               variant="ghost"
               size="icon-sm"
