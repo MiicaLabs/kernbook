@@ -9,7 +9,6 @@ export function currentPlatform(): Platform {
 }
 
 export const isLinux = () => currentPlatform() === "linux";
-export const isMac = () => currentPlatform() === "mac";
 
 /** The primary modifier: ⌘ on macOS, Ctrl on Linux. */
 export const modKey = () => (isLinux() ? "Ctrl" : "⌘");

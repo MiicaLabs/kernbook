@@ -73,10 +73,6 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-export function useTask(key: string): TaskSnapshot {
-  return useSyncExternalStore(subscribe, () => getTask(key));
-}
-
 /** Snapshot of the given cells, keyed by cell id, re-read whenever any task changes. */
 export function useTasksByCell(notebookPath: string, cellIds: string[]): Record<string, TaskSnapshot> {
   useSyncExternalStore(subscribe, () => version);

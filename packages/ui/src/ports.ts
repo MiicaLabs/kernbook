@@ -29,9 +29,6 @@ export type RichMime =
   | "image/webp"
   | "image/svg+xml";
 
-/** The wire type of a cell run's event stream; `ExecutionEvent` under the name the backend contract uses. */
-export type CellStreamEvent = ExecutionEvent;
-
 /** A language whose kernel is missing from the machine and that kernbook can set up. */
 export type MissingRuntime = "python" | "rust";
 
