@@ -50,6 +50,7 @@ export function RuntimeChecklist({
   onCheck,
   onSetUp,
   onOpenDoctor,
+  className,
 }: {
   statuses: LanguageStatus[];
   checks: DoctorCheck[];
@@ -58,6 +59,8 @@ export function RuntimeChecklist({
   onCheck: () => void;
   onSetUp: (id: LanguageId) => void;
   onOpenDoctor: () => void;
+  /** Overrides the onboarding width, for a host page that lays it out itself. */
+  className?: string;
 }) {
   const { t } = useI18n();
   const [logOpen, setLogOpen] = useState(false);
@@ -85,7 +88,7 @@ export function RuntimeChecklist({
     );
 
   return (
-    <div ref={scope} className="m-auto flex w-full max-w-[460px] flex-col gap-3">
+    <div ref={scope} className={cn("m-auto flex w-full max-w-[460px] flex-col gap-3", className)}>
       <ul className="flex flex-col gap-2">
         {RUNTIMES.map((cell) => {
           const id = ROW_LANGUAGE[cell.language];

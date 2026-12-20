@@ -1274,6 +1274,7 @@ function KernbookShell({
                   onCheck={recheckEnvironment}
                   onSetUp={setUpLanguageInPlace}
                   onOpenDoctor={() => setRoute("doctor")}
+                  className="max-w-none"
                 />
               }
               onKernelChange={() => {
