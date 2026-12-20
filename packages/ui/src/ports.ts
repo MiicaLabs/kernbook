@@ -91,12 +91,6 @@ export type Cell =
 
 export type PinMode = "shortcut" | "background";
 
-/** A sample of what the active kernel costs: resident memory, and CPU in percent of one core. */
-export interface KernelUsage {
-  rss_bytes: number;
-  cpu_percent: number;
-}
-
 /** A node of the workspace folder tree. Paths are absolute and inside the workspace root. */
 export type WorkspaceTreeNode =
   | { kind: "dir"; name: string; path: string; children: WorkspaceTreeNode[] }
@@ -558,8 +552,6 @@ export interface KernbookTransport {
   /** Forgets the cached run of a cell. */
   clearCellOutput(notebookPath: string, cellIndex: number): Promise<void>;
   interruptKernel(): Promise<void>;
-  /** Memory and CPU of the active kernel process tree; null when no kernel runs. */
-  kernelUsage(): Promise<KernelUsage | null>;
   startKernel(name: string): Promise<void>;
   restartKernel(): Promise<void>;
   /**
@@ -577,9 +569,10 @@ export interface KernbookTransport {
   /**
    * Opens the template's notebook (`welcome.md` by default) in the default folder (Settings → Storage), or in the open
    * folder with `inWorkspace`, creating it when missing; an existing file is never overwritten. With `trust`, the
-   * folder is trusted only if this call created it; a folder that already existed stays in Restricted Mode.
+   * folder is trusted only if this call created it; a folder that already existed stays in Restricted Mode. A new
+   * `welcome.md` is written in `locale` (English by default).
    */
-  createStarterWorkspace(trust: boolean, template?: StarterTemplate, inWorkspace?: boolean): Promise<OpenedNotebook>;
+  createStarterWorkspace(trust: boolean, template?: StarterTemplate, inWorkspace?: boolean, locale?: Locale): Promise<OpenedNotebook>;
   /**
    * Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel;
    * rejects with the kernel's error. Resolves to true when the kernel still holds removed crates and must restart.

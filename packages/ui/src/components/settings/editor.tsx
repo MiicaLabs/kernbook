@@ -11,7 +11,8 @@ import { codeFontStack } from "../../theme/apply";
 import { PRESET_PALETTES, type Palette } from "../../theme/presets";
 import { cn } from "../../lib/utils";
 import { LanguageGlyph } from "../LanguageGlyph";
-import { onRadioGroupKeyDown, Segmented, useSettings, type SettingsSection } from "./kit";
+import { RadioGroup, RadioGroupCard } from "../../primitives/radio-group";
+import { Segmented, useSettings, type SettingsSection } from "./kit";
 
 type Kind = "keyword" | "type" | "function" | "number" | "string" | "comment" | "plain";
 const SAMPLE: [string, Kind][][] = [
@@ -94,29 +95,25 @@ function FontFamily() {
   const [draft, setDraft] = useState(isPreset ? "" : prefs.codeFontFamily);
   return (
     <div className="flex flex-col gap-3">
-      <div
-        role="radiogroup"
+      <RadioGroup
         aria-label={t("settings.font.title")}
         data-testid="code-font-presets"
-        onKeyDown={onRadioGroupKeyDown}
+        value={isPreset ? prefs.codeFontFamily : null}
+        onValueChange={(preset: string) => {
+          setDraft("");
+          onUpdate({ codeFontFamily: preset });
+        }}
         className="grid grid-cols-3 gap-2"
       >
         {CODE_FONT_PRESETS.map((preset) => {
           const active = prefs.codeFontFamily === preset;
           return (
-            <button
+            <RadioGroupCard
               key={preset}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              tabIndex={active || (!isPreset && preset === "system") ? 0 : -1}
+              value={preset}
               data-testid={`code-font-${preset === "system" ? "system" : preset.toLowerCase().replace(/\s+/g, "-")}`}
-              onClick={() => {
-                setDraft("");
-                onUpdate({ codeFontFamily: preset });
-              }}
               className={cn(
-                "flex flex-col gap-1.5 rounded-xl border px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary",
+                "flex flex-col gap-1.5 rounded-xl border px-3 py-2.5 text-left transition-colors",
                 active ? "border-primary bg-primary-container/40" : "border-divider hover:bg-surface-hover",
               )}
             >
@@ -127,10 +124,10 @@ function FontFamily() {
                 {preset === "system" ? t("settings.font.system") : preset}
                 {active && <Check aria-hidden className="size-3.5 text-primary" />}
               </span>
-            </button>
+            </RadioGroupCard>
           );
         })}
-      </div>
+      </RadioGroup>
       <Input
         data-testid="code-font-custom"
         aria-label={t("settings.font.custom")}

@@ -540,63 +540,11 @@ impl Session {
     /// SIGKILLs the kernel's process group: the kernel and the worker EvCxR runs cells in. Killing only the
     /// kernel would leave a busy worker running on its own. Does nothing once the kernel has been waited for,
     /// as its id may belong to another process by then.
-    /// Memory and CPU of the kernel and its helper processes, read with `ps`; `None` once it has exited.
-    pub fn usage(&self) -> Option<ProcessUsage> {
-        let pid = self.pid.filter(|_| !self.reaped.load(Ordering::Relaxed))?;
-        let mut pids = descendants(pid);
-        pids.push(pid);
-        process_usage(&pids)
-    }
-
     pub fn kill_group(&self) {
         if let Some(pid) = self.pid.filter(|_| !self.reaped.load(Ordering::Relaxed)) {
             kill_process_group(pid);
         }
     }
-}
-
-/// What a kernel costs right now: resident memory and CPU, summed over its processes.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
-pub struct ProcessUsage {
-    pub rss_bytes: u64,
-    /// Percent of one core, as `ps` reports it (above 100 on several cores).
-    pub cpu_percent: f32,
-}
-
-/// Sums `ps -o rss=,%cpu=` over `pids`; `None` when none of them is running.
-fn process_usage(pids: &[u32]) -> Option<ProcessUsage> {
-    let list = pids
-        .iter()
-        .map(u32::to_string)
-        .collect::<Vec<_>>()
-        .join(",");
-    let out = std::process::Command::new("ps")
-        .args(["-o", "rss=,%cpu=", "-p", &list])
-        .output()
-        .ok()?;
-    parse_usage(&String::from_utf8_lossy(&out.stdout))
-}
-
-/// Reads `ps` lines of `<rss KiB> <cpu %>`; a decimal comma (some locales) is accepted.
-fn parse_usage(text: &str) -> Option<ProcessUsage> {
-    let mut usage: Option<ProcessUsage> = None;
-    for line in text.lines() {
-        let mut fields = line.split_whitespace();
-        let (Some(rss), Some(cpu)) = (fields.next(), fields.next()) else {
-            continue;
-        };
-        let (Ok(rss_kib), Ok(cpu)) = (rss.parse::<u64>(), cpu.replace(',', ".").parse::<f32>())
-        else {
-            continue;
-        };
-        let total = usage.get_or_insert(ProcessUsage {
-            rss_bytes: 0,
-            cpu_percent: 0.0,
-        });
-        total.rss_bytes += rss_kib * 1024;
-        total.cpu_percent += cpu;
-    }
-    usage
 }
 
 /// Every descendant of `pid`, from one `ps` listing. Some kernels start helpers in their own process
@@ -739,20 +687,6 @@ mod tests {
             strip_cell_counters("<b>Cell[12]: Line 1 bad</b> Cell[x]: kept Cell[3] kept"),
             "<b>Line 1 bad</b> Cell[x]: kept Cell[3] kept"
         );
-    }
-
-    #[test]
-    fn usage_sums_every_process_and_skips_noise() {
-        let usage = parse_usage("  2048  1.5\n  1024 0,5\nheader\n\n");
-        assert_eq!(usage.map(|u| u.rss_bytes), Some(3072 * 1024));
-        assert!(usage.is_some_and(|u| (u.cpu_percent - 2.0).abs() < f32::EPSILON));
-        assert_eq!(parse_usage(""), None);
-    }
-
-    #[test]
-    fn usage_of_this_process_is_read_from_ps() {
-        let usage = process_usage(&[std::process::id()]);
-        assert!(usage.is_some_and(|u| u.rss_bytes > 0), "{usage:?}");
     }
 
     #[test]

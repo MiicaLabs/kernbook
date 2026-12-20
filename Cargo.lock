@@ -2484,7 +2484,7 @@ dependencies = [
 
 [[package]]
 name = "kernbook-app"
-version = "0.1.0-beta.1"
+version = "0.1.1"
 dependencies = [
  "block2",
  "kernbook-core",
@@ -2508,7 +2508,7 @@ dependencies = [
 
 [[package]]
 name = "kernbook-core"
-version = "0.1.0-beta.1"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2518,7 +2518,7 @@ dependencies = [
 
 [[package]]
 name = "kernbook-runtime"
-version = "0.1.0-beta.1"
+version = "0.1.1"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2546,7 +2546,7 @@ dependencies = [
 
 [[package]]
 name = "kernbook-storage"
-version = "0.1.0-beta.1"
+version = "0.1.1"
 dependencies = [
  "keyring",
  "rusqlite",

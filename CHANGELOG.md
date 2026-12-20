@@ -8,6 +8,52 @@ the stable `1.0.0`.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-20
+
+First stable release: five languages, Linux builds, Git sync and a new notes editor.
+
+### Added
+
+- Five local runtimes in one plain `.md` file: Rust (evcxr), Python (ipykernel through `uv`), SQL on an
+  embedded DuckDB, TypeScript and JavaScript (Deno), and Go (gonb).
+- Auto-Configure on macOS for Rust, Python, Deno and Go, with every download checked against a pinned SHA-256.
+  On Linux, the Doctor shows the command to run for anything missing.
+- Notes edited as blocks: `/` slash menu, formatting bubble, tables, checklists and callouts. Rich, Split and
+  Raw modes all save the same Markdown.
+- Sandboxed HTML and SVG outputs, background tasks with a pinned bar and live logs, and an Inspector with
+  Variables, Crates and Outline.
+- Git sync: commit, push and pull from the app, with conflict detection and **Abort sync**. Sign in with SSH,
+  the `gh` CLI or GitHub's device flow.
+- Linux x86_64 builds (`.deb` and `.AppImage`), with secrets in the Secret Service and `Ctrl` shortcuts.
+- Four themes (Miica Obsidian, Quiet Studio, Warm Paper, High Contrast) in Auto, Light and Dark; English and
+  French interface; a five-step welcome tour you can replay from Settings.
+- Find and replace across cells, favorites, a workspace folder tree, cell reordering and auto-save in trusted
+  workspaces.
+
+### Changed
+
+- The window stays hidden until the interface has painted, so the app no longer flashes on start.
+- A cell keeps its latest 50,000 output lines.
+- Runtimes, Doctor, Settings and onboarding were redesigned.
+
+### Fixed
+
+- A kernel can no longer be restarted in Restricted Mode, and trust is checked again before a task starts.
+- Stopping a kernel also stops its helper processes, and a stuck kernel no longer blocks closing the app.
+- The content security policy blocks plugins, base URLs and form posts.
+- A crafted Git username can no longer unlock the GitHub token for another host.
+- A secret cut short in a variable preview no longer shows its first characters.
+- An unclosed code fence stays as note text and survives a save.
+
+### Platform notes
+
+- macOS 13 or later, as a universal binary. Install with `brew install --cask miicalabs/tap/kernbook` or the
+  `.dmg`. Builds that are not notarized need `xattr -dr com.apple.quarantine /Applications/kernbook.app` once.
+- Linux x86_64: `sudo apt install ./kernbook_0.1.1_amd64.deb`, or make the `.AppImage` executable and run it.
+  Check downloads against `SHA256SUMS.txt`.
+- The app identifier is now `miica.kernbook.app`, so settings, recent folders and trusted folders from the beta
+  start fresh. Secrets are kept.
+
 ## [0.1.0-beta.1] - 2026-12-13
 
 First public beta.
@@ -34,5 +80,6 @@ First public beta.
   then Privacy & Security, and click **Open Anyway** next to kernbook, or run
   `xattr -dr com.apple.quarantine /Applications/kernbook.app`.
 
-[Unreleased]: https://github.com/MiicaLabs/kernbook/compare/v0.1.0-beta.1...HEAD
+[Unreleased]: https://github.com/MiicaLabs/kernbook/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/MiicaLabs/kernbook/compare/v0.1.0-beta.1...v0.1.1
 [0.1.0-beta.1]: https://github.com/MiicaLabs/kernbook/releases/tag/v0.1.0-beta.1

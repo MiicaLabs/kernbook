@@ -199,7 +199,7 @@ jobs:
         run: |
           bundle=target/universal-apple-darwin/release/bundle
           app="$bundle/macos/kernbook.app"
-          dmg=$(find "$bundle/dmg" -name '*.dmg' -type f | head -n 1)
+          dmg=$(find "$bundle/dmg" -maxdepth 1 -name 'kernbook_*.dmg' -type f | head -n 1)
           [ -d "$app" ] && [ -f "$dmg" ]
           codesign --verify --deep --strict --verbose=2 "$app"
           lipo -archs "$app/Contents/MacOS/kernbook-app"
@@ -271,8 +271,8 @@ jobs:
       - name: Verify the bundles
         run: |
           bundle=target/release/bundle
-          deb=$(find "$bundle/deb" -name '*.deb' -type f | head -n 1)
-          appimage=$(find "$bundle/appimage" -name '*.AppImage' -type f | head -n 1)
+          deb=$(find "$bundle/deb" -maxdepth 1 -name 'kernbook_*.deb' -type f | head -n 1)
+          appimage=$(find "$bundle/appimage" -maxdepth 1 -name 'kernbook_*.AppImage' -type f | head -n 1)
           [ -f "$deb" ] && [ -f "$appimage" ]
           scripts/check-release-binary.sh target/release/kernbook-app
 

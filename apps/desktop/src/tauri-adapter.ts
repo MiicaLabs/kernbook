@@ -198,7 +198,6 @@ export const tauriTransport: KernbookTransport = {
   clearCellOutput: (notebookPath, cellIndex) =>
     invoke("cmd_clear_cell_output", { notebookPath, cellIndex }),
   interruptKernel: () => invoke("cmd_interrupt_kernel"),
-  kernelUsage: () => invoke("cmd_kernel_usage"),
   startKernel: (name) =>
     invoke<void>("cmd_start_kernel", { name }).catch((err) => {
       throw asRunError(err);
@@ -210,8 +209,8 @@ export const tauriTransport: KernbookTransport = {
   setWorkspaceTrust: (trusted, confirmBroad) =>
     invoke<boolean>("cmd_trust_workspace", { trusted, confirmBroad }),
   starterExists: () => invoke<boolean>("cmd_starter_exists"),
-  createStarterWorkspace: (trust, template, inWorkspace) =>
-    invoke<OpenedNotebook>("cmd_create_starter_workspace", { trust, template, inWorkspace }),
+  createStarterWorkspace: (trust, template, inWorkspace, locale) =>
+    invoke<OpenedNotebook>("cmd_create_starter_workspace", { trust, template, inWorkspace, locale }),
   syncCrates: (crates) => invoke<boolean>("cmd_sync_crates", { crates }),
   setCloseHandler: (handler) => {
     closeHandler = handler;

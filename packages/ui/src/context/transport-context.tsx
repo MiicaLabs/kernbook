@@ -372,7 +372,6 @@ export const mockTransport: KernbookTransport = {
   },
   clearCellOutput: async () => {},
   interruptKernel: async () => {},
-  kernelUsage: async () => null,
   startKernel: async (name) => void (mockKernel = name),
   restartKernel: async () => {},
   listVariables: async () => {

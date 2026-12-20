@@ -4,7 +4,8 @@ import { useI18n } from "../../i18n";
 import type { ThemeModeSetting, ThemePreset } from "../../ports";
 import { cn } from "../../lib/utils";
 import { PRESET_PALETTES, THEME_PRESETS, type Palette } from "../../theme/presets";
-import { onRadioGroupKeyDown, Segmented, useSettings, type SettingsSection } from "./kit";
+import { RadioGroup, RadioGroupCard } from "../../primitives/radio-group";
+import { Segmented, useSettings, type SettingsSection } from "./kit";
 
 const MODE_ICONS = { auto: Monitor, light: Sun, dark: Moon } as const;
 
@@ -13,36 +14,32 @@ function ThemeModeSwitch() {
   const { t } = useI18n();
   const { prefs, onUpdate } = useSettings();
   return (
-    <div
-      role="radiogroup"
+    <RadioGroup
       aria-label={t("settings.theme.title")}
       data-testid="theme-select"
-      onKeyDown={onRadioGroupKeyDown}
-      className="flex rounded-full border border-divider bg-surface-inset p-0.5"
+      value={prefs.themeMode}
+      onValueChange={(mode: ThemeModeSetting) => onUpdate({ themeMode: mode })}
+      className="flex w-auto gap-0 rounded-full border border-divider bg-surface-inset p-0.5"
     >
       {(["auto", "light", "dark"] as ThemeModeSetting[]).map((mode) => {
         const Icon = MODE_ICONS[mode];
         const active = prefs.themeMode === mode;
         return (
-          <button
+          <RadioGroupCard
             key={mode}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            tabIndex={active ? 0 : -1}
+            value={mode}
             data-testid={`theme-mode-${mode}`}
-            onClick={() => onUpdate({ themeMode: mode })}
             className={cn(
-              "flex h-7 items-center gap-1.5 rounded-full px-3.5 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary",
+              "flex h-7 items-center gap-1.5 rounded-full px-3.5 text-[12px] transition-colors",
               active ? "bg-surface-card font-semibold text-on-surface shadow-xs" : "text-on-surface-variant hover:text-on-surface",
             )}
           >
             <Icon aria-hidden className="size-3.5" />
             {t(`settings.theme.${mode}`)}
-          </button>
+          </RadioGroupCard>
         );
       })}
-    </div>
+    </RadioGroup>
   );
 }
 
@@ -86,21 +83,22 @@ function PresetPicker() {
   const dark = useDark();
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <div role="radiogroup" aria-label={t("settings.preset.title")} onKeyDown={onRadioGroupKeyDown} className="flex flex-col gap-1">
+      <RadioGroup
+        aria-label={t("settings.preset.title")}
+        value={prefs.themePreset}
+        onValueChange={(preset: ThemePreset) => onUpdate({ themePreset: preset })}
+        className="flex flex-col gap-1"
+      >
         {THEME_PRESETS.map((preset: ThemePreset) => {
           const { light, dark: night } = PRESET_PALETTES[preset];
           const active = prefs.themePreset === preset;
           return (
-            <button
+            <RadioGroupCard
               key={preset}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              tabIndex={active ? 0 : -1}
+              value={preset}
               data-testid={`theme-preset-${preset}`}
-              onClick={() => onUpdate({ themePreset: preset })}
               className={cn(
-                "flex items-center gap-3 rounded-xl border px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary",
+                "flex items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors",
                 active ? "border-primary bg-primary-container/40" : "border-transparent hover:bg-surface-hover",
               )}
             >
@@ -115,10 +113,10 @@ function PresetPicker() {
                 <span className="block truncate text-[12px] text-on-surface-muted">{t(`settings.presetDesc.${preset}`)}</span>
               </span>
               {active && <Check aria-hidden className="size-4 shrink-0 text-primary" />}
-            </button>
+            </RadioGroupCard>
           );
         })}
-      </div>
+      </RadioGroup>
       <PresetPreview palette={PRESET_PALETTES[prefs.themePreset][dark ? "dark" : "light"]} label={t(`settings.preset.${prefs.themePreset}`)} />
     </div>
   );
