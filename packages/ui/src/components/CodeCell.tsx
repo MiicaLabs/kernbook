@@ -24,6 +24,7 @@ import { shortcutLabel } from "../lib/shortcuts";
 import {
   RuntimeMissingError,
   type CachedCellOutput,
+  type CodeLanguage,
   type ExecutionEvent,
   type MissingRuntime,
   type PinMode,
@@ -49,7 +50,7 @@ const stripAnsi = (text: string) => text.replace(ANSI, "");
 // A cell that prints without end keeps only its latest lines, so the panel and each update stay bounded.
 export const OUTPUT_LINE_LIMIT = 50_000;
 
-export type CellLanguage = "rust" | "python" | "sql" | "ts" | "js" | "go";
+export type CellLanguage = CodeLanguage;
 
 /** The kernel that runs a language; TypeScript and JavaScript share the one Deno kernel. */
 export const kernelNameFor = (language: CellLanguage) =>

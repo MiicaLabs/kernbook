@@ -2,7 +2,7 @@ import { ChevronRight, Star, FilePlus2, FileText, FolderOpen, FileUp, TriangleAl
 import type { CSSProperties, ReactNode } from "react";
 import { BrandMonogram } from "../components/BrandMonogram";
 import { LanguageGlyph } from "../components/LanguageGlyph";
-import type { CellLanguage } from "../components/CodeCell";
+import { LANGUAGE_META, type CellLanguage } from "../components/CodeCell";
 import { useI18n, type Translate } from "../i18n";
 import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
@@ -26,14 +26,7 @@ function ago(unixSeconds: number, locale: string, t: Translate): string {
 }
 
 /** The languages a notebook runs locally. */
-const RUNTIMES: { language: CellLanguage; label: string }[] = [
-  { language: "rust", label: "Rust" },
-  { language: "python", label: "Python" },
-  { language: "sql", label: "SQL" },
-  { language: "ts", label: "TypeScript" },
-  { language: "js", label: "JavaScript" },
-  { language: "go", label: "Go" },
-];
+const RUNTIMES = Object.entries(LANGUAGE_META).map(([language, { label }]) => ({ language: language as CellLanguage, label }));
 
 /** Staggers the entrance of one block of the page. */
 const reveal = (step: number) => ({ className: "welcome-reveal", style: { "--reveal-step": step } as CSSProperties });

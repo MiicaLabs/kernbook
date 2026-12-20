@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTransport } from "../../context/transport-context";
 import { useI18n, type TranslationKey } from "../../i18n";
-import { CODE_FONT_PRESETS, sanitizeCodeFontFamily } from "../../lib/preferences";
+import { CODE_FONT_PRESETS, CODE_LANGUAGES, sanitizeCodeFontFamily } from "../../lib/preferences";
 import type { CodeLanguage } from "../../ports";
 import { Input } from "../../primitives/input";
 import { Switch } from "../../primitives/switch";
@@ -182,8 +182,6 @@ function TabSize() {
   );
 }
 
-const LANGUAGES: CodeLanguage[] = ["rust", "python", "sql", "ts", "js", "go"];
-
 function CellLanguage() {
   const { t } = useI18n();
   const transport = useTransport();
@@ -201,7 +199,7 @@ function CellLanguage() {
         testId="default-cell-language"
         value={prefs.defaultCellLanguage}
         onChange={(defaultCellLanguage) => onUpdate({ defaultCellLanguage })}
-        options={LANGUAGES.map((value) => ({
+        options={CODE_LANGUAGES.map((value) => ({
           value,
           label: t(`lang.${value}`),
           testId: `default-cell-language-${value}`,
@@ -270,7 +268,7 @@ export const editorSection: SettingsSection = {
     { id: "auto-save", title: "settings.autoSave.title", description: "settings.autoSave.desc", layout: "row", control: <Toggle field="autoSave" testId="toggle-auto-save" title="settings.autoSave.title" /> },
     { id: "word-wrap", title: "settings.wordWrap.title", description: "settings.wordWrap.desc", layout: "row", control: <Toggle field="wordWrap" testId="toggle-word-wrap" title="settings.wordWrap.title" /> },
     { id: "tab-size", title: "settings.tabSize.title", description: "settings.tabSize.desc", layout: "row", control: <TabSize /> },
-    { id: "cell-language", title: "settings.cellLanguage.title", description: "settings.cellLanguage.desc", keywords: LANGUAGES.map((l) => `lang.${l}` as const), control: <CellLanguage /> },
+    { id: "cell-language", title: "settings.cellLanguage.title", description: "settings.cellLanguage.desc", keywords: CODE_LANGUAGES.map((l) => `lang.${l}` as const), control: <CellLanguage /> },
     { id: "markdown-mode", title: "settings.markdownMode.title", description: "settings.markdownMode.desc", layout: "row", keywords: ["settings.markdownMode.rich", "settings.markdownMode.raw"], control: <MarkdownMode /> },
     { id: "prewarm", title: "settings.prewarm.title", description: "settings.prewarm.desc", layout: "row", control: <Prewarm /> },
   ],

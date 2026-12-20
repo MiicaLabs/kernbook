@@ -50,7 +50,7 @@ const paths = (value: unknown) =>
 
 const THEME_MODES: readonly ThemeModeSetting[] = ["auto", "light", "dark"];
 const PRESETS: readonly ThemePreset[] = ["miica-obsidian", "quiet-studio", "warm-paper", "high-contrast"];
-const LANGUAGES: readonly CodeLanguage[] = ["rust", "python", "sql", "ts", "js", "go"];
+export const CODE_LANGUAGES: readonly CodeLanguage[] = ["rust", "python", "sql", "ts", "js", "go"];
 const STRATEGIES: readonly GitPullStrategy[] = ["ff_only", "rebase"];
 
 /**
@@ -87,7 +87,7 @@ export function parseUserPreferences(json: string | null, navigatorLanguage?: st
     contrastMode: oneOf(["system", "high", "default"], raw.contrastMode),
     codeFontFamily: fontFamily,
     codeFontSize: oneOf([13, 14, 15], raw.codeFontSize),
-    defaultCellLanguage: oneOf(LANGUAGES, raw.defaultCellLanguage),
+    defaultCellLanguage: oneOf(CODE_LANGUAGES, raw.defaultCellLanguage),
     defaultMarkdownMode: oneOf(["rich", "raw"], raw.defaultMarkdownMode),
     showLineNumbers: bool(raw.showLineNumbers),
     wordWrap: bool(raw.wordWrap),
