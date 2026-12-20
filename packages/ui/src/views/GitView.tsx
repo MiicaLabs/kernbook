@@ -129,6 +129,10 @@ export function GitView({ strategy, unsaved, onChanged, onBranchSwitched }: {
                 data-testid="git-new-branch"
                 aria-label={t("git.newBranch")}
                 placeholder={t("git.newBranch")}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
                 value={newBranch}
                 onChange={(e) => setNewBranch(e.target.value)}
                 className="h-8 bg-surface-inset font-mono text-[13px] placeholder:font-sans placeholder:text-on-surface-muted"
