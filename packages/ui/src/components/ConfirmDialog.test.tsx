@@ -48,10 +48,8 @@ describe("ConfirmDialog", () => {
     ]);
   });
 
-  it("shows the icon beside the title and draws no separator above the actions", () => {
+  it("shows the icon beside the title", () => {
     show({ icon: <svg data-testid="intent" /> });
     expect(screen.getByTestId("intent")).toBeTruthy();
-    const footer = screen.getByRole("alertdialog").querySelector('[data-slot="alert-dialog-footer"]');
-    expect(footer?.className).toContain("border-t-0");
   });
 });

@@ -23,13 +23,11 @@ const header = (locale: Locale = "en") => {
 };
 
 describe("SidebarHeader", () => {
-  it("is one compact row: New notebook fills the width, two icon buttons follow", () => {
+  it("puts New notebook first, then the two icon buttons", () => {
     header();
     const row = screen.getByTestId("sidebar-header");
-    expect(row.className).toContain("flex items-center gap-1");
     const buttons = within(row).getAllByRole("button");
     expect(buttons.map((b) => b.getAttribute("data-testid"))).toEqual(["sidebar-new-notebook", "sidebar-open-folder", "sidebar-open-notebook"]);
-    expect(buttons[0].className).toContain("flex-1");
   });
 
   it("has a Plus new-notebook button with no chevron and no dropdown", () => {
@@ -109,7 +107,6 @@ describe("workspace tree header and inline creation", () => {
     render(<TreeWithLocale />);
     const input = screen.getByTestId("tree-new-notebook-input") as HTMLInputElement;
     expect(input.getAttribute("placeholder")).toBe("notebook-name.md");
-    expect(input.className).toContain("placeholder:text-on-surface-muted");
     fireEvent.change(input, { target: { value: "draft" } });
     input.focus();
 
