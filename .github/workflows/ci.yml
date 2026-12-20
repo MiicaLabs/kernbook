@@ -12,6 +12,10 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# Jobs only read the repository; a job that needs more asks for it.
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
