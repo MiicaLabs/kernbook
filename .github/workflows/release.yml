@@ -40,7 +40,7 @@ jobs:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: A real release must run from a tag
         if: env.DRY_RUN != 'true' && github.ref_type != 'tag'
@@ -73,22 +73,24 @@ jobs:
             libsoup-3.0-dev libssl-dev libxdo-dev patchelf file xdg-utils lld
 
       # The Go runner unit tests build and run real programs with `go`.
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: stable
           cache: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           save-if: false
 
@@ -103,7 +105,7 @@ jobs:
       - name: Hygiene gates and release dependency tree
         run: scripts/check-hygiene.sh --tree
 
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
           command: check
 
@@ -129,22 +131,23 @@ jobs:
     outputs:
       signed: ${{ steps.signing.outputs.enabled }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install Rust universal macOS targets
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           save-if: false
 
@@ -170,7 +173,7 @@ jobs:
       # Signed with a Developer ID certificate and notarized by Apple (tauri reads the APPLE_* variables).
       - name: Build, sign and notarize
         if: steps.signing.outputs.enabled == 'true'
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
           KERNBOOK_GITHUB_CLIENT_ID: ${{ vars.KERNBOOK_GITHUB_CLIENT_ID }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -185,7 +188,7 @@ jobs:
       # An ad hoc signature ("-") is enough for Apple silicon to run the app after Gatekeeper is cleared.
       - name: Build (unsigned community build)
         if: steps.signing.outputs.enabled != 'true'
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
           KERNBOOK_GITHUB_CLIENT_ID: ${{ vars.KERNBOOK_GITHUB_CLIENT_ID }}
           APPLE_SIGNING_IDENTITY: "-"
@@ -208,7 +211,7 @@ jobs:
           mkdir -p dist
           cp "$dmg" dist/
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: macos
           path: dist/*.dmg
@@ -225,11 +228,11 @@ jobs:
       # lld links the large release binary faster than GNU ld.
       RUSTFLAGS: -C link-arg=-fuse-ld=lld
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
@@ -242,9 +245,11 @@ jobs:
             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
             libsoup-3.0-dev libssl-dev libxdo-dev patchelf file xdg-utils lld
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           save-if: false
 
@@ -255,7 +260,7 @@ jobs:
         run: scripts/fetch-sidecars.sh x86_64-unknown-linux-gnu
 
       - name: Build the Linux bundles
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
           KERNBOOK_GITHUB_CLIENT_ID: ${{ vars.KERNBOOK_GITHUB_CLIENT_ID }}
           # linuxdeploy is itself an AppImage, and runners have no FUSE.
@@ -288,7 +293,7 @@ jobs:
           mkdir -p dist
           cp "$deb" "$appimage" dist/
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux
           path: dist/*
@@ -303,7 +308,7 @@ jobs:
     outputs:
       released: ${{ steps.release.outputs.released }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
           merge-multiple: true
@@ -315,7 +320,7 @@ jobs:
           cat SHA256SUMS.txt
 
       # A dry run keeps the checksummed files as a workflow artifact so they can be inspected.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: env.DRY_RUN == 'true'
         with:
           name: release-files
