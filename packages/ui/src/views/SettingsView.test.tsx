@@ -115,15 +115,15 @@ describe("SettingsView navigation and search", () => {
 });
 
 describe("SettingsView appearance", () => {
-  it("keeps one tab stop per card group and moves the choice with the arrow keys", () => {
+  it("keeps one tab stop per card group and moves the choice with the arrow keys", async () => {
     const onUpdate = vi.fn();
     show(mockTransport, { onUpdate });
     const auto = screen.getByTestId("theme-mode-auto");
     const checked = auto.getAttribute("aria-checked") === "true";
     expect(auto.tabIndex).toBe(checked ? 0 : -1);
     const current = screen.getAllByRole("radio").find((r) => r.closest("[data-testid=theme-select]") && r.getAttribute("aria-checked") === "true")!;
-    current.focus();
-    fireEvent.keyDown(current, { key: "ArrowLeft" });
+    act(() => current.focus());
+    await act(async () => { fireEvent.keyDown(current, { key: "ArrowLeft" }); });
     expect(document.activeElement?.getAttribute("role")).toBe("radio");
     expect(document.activeElement).not.toBe(current);
     expect(onUpdate).toHaveBeenCalledWith({ themeMode: (document.activeElement as HTMLElement).dataset.testid?.replace("theme-mode-", "") });
