@@ -843,6 +843,8 @@ function KernbookShell({
     checking,
     configuring: setup.run.running ? setup.run.language : null,
   });
+  // The Runtimes page offers Auto-Configure only for what still needs it; a row stays while it configures.
+  const unconfigured = languages.filter((l) => l.state === "missing" || l.state === "configuring");
   const isNotebook = view === "notebook";
   const showInspector = isNotebook && rightOpen;
   // Nothing to browse or run yet: the file list and the status bar would only be noise.
@@ -1266,8 +1268,9 @@ function KernbookShell({
               trusted={trusted}
               checks={checks}
               checklist={
+                unconfigured.length > 0 && (
                 <RuntimeChecklist
-                  statuses={languages}
+                  statuses={unconfigured}
                   checks={checks}
                   checking={checking}
                   setupRun={setup.run}
@@ -1276,6 +1279,7 @@ function KernbookShell({
                   onOpenDoctor={() => setRoute("doctor")}
                   className="max-w-none"
                 />
+                )
               }
               onKernelChange={() => {
                 // A kernel started or restarted now has the current secrets; a stopped one has none.
