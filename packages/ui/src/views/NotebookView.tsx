@@ -47,7 +47,8 @@ function InsertRow({ onInsert, always = false }: { onInsert: (kind: NewCellKind)
   const { t } = useI18n();
   const { defaultCellLanguage } = usePreferences();
   return (
-    <div role="group" className="group flex items-center gap-3 py-0.5 select-none" aria-label={t("insert.ariaLabel")}>
+    // The negative margin lays the row over the gaps around it, so a hidden row costs almost no height.
+    <div role="group" className="group relative z-10 -my-2 flex items-center gap-3 py-0.5 select-none" aria-label={t("insert.ariaLabel")}>
       <div className="flex-1 h-px border-t border-divider opacity-40 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity" />
       {/* Shown on hover and keyboard focus only; once visible the pills are fully opaque for 4.5:1 contrast. */}
       <div
