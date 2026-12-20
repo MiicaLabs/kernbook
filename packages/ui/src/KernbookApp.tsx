@@ -807,9 +807,11 @@ function KernbookShell({
   // Without an open notebook the notebook route falls back to the welcome screen.
   const view: ActiveRoute = route === "notebook" && !doc ? "welcome" : route;
   // Every page opens at its top, not at the scroll position the previous page left on the shared container.
+  // The notebook stays mounted behind the other pages, so it gets back the offset it was left at.
   const mainRef = useRef<HTMLElement>(null);
+  const notebookScroll = useRef(0);
   useLayoutEffect(() => {
-    if (mainRef.current) mainRef.current.scrollTop = 0;
+    if (mainRef.current) mainRef.current.scrollTop = view === "notebook" ? notebookScroll.current : 0;
   }, [view]);
   // Configures one language, and opens Doctor where its steps and live log show; with nothing Auto-Configure
   // can run for it, Doctor still shows what is missing.
@@ -1207,7 +1209,13 @@ function KernbookShell({
           />
         )}
 
-        <main ref={mainRef} className="flex-1 bg-surface overflow-y-auto px-6 py-5">
+        <main
+          ref={mainRef}
+          onScroll={(e) => {
+            if (view === "notebook") notebookScroll.current = e.currentTarget.scrollTop;
+          }}
+          className="flex-1 bg-surface overflow-y-auto px-6 py-5"
+        >
           {/* Stays mounted behind other views so cell outputs survive navigation. */}
           {doc && (
             <div hidden={view !== "notebook"}>
