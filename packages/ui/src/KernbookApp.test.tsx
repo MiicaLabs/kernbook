@@ -34,6 +34,13 @@ describe("shell without a workspace", () => {
     await screen.findByRole("navigation", { name: "Workspace files" });
     expect(screen.getByTestId("status-bar").textContent).toContain("Release notes");
   });
+
+  it("shows the Open notebook heading only while a draft or outside file is open", async () => {
+    render(<KernbookApp transport={withWorkspace("/Users/demo/notebooks")} />);
+    await screen.findByRole("navigation", { name: "Workspace files" });
+    expect(screen.queryByRole("heading", { name: "Open notebook" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Files" })).toBeNull();
+  });
 });
 
 describe("a new notebook", () => {

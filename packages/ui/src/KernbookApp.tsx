@@ -1105,20 +1105,21 @@ function KernbookShell({
                 />
 
                 <nav aria-label={t("app.workspaceFiles")} className="flex flex-col gap-1">
-                  <h2 className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">{t("sidebar.files")}</h2>
-                  {/* A draft or a file outside the folder is not in the list: show it once, on top. */}
+                  {/* A draft or a file outside the folder is not in the tree: it gets its own titled row, only while it exists. */}
                   {doc && !visibleFiles.some((f) => f.path === doc.path) && (
-                    <NotebookRow
-                      name={basename(doc.path) || t("app.untitled")}
-                      active={view === "notebook"}
-                      open
-                      unsaved={dirty || !doc.path}
-                      onOpen={() => setRoute("notebook")}
-                      onClose={closeNotebook}
-                    />
-                  )}
-                  {visibleFiles.length === 0 && !doc && (
-                    <p className="px-1 text-xs text-on-surface-muted">{t("app.noNotebooks")}</p>
+                    <>
+                      <h2 className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
+                        {t("sidebar.openNotebook")}
+                      </h2>
+                      <NotebookRow
+                        name={basename(doc.path) || t("app.untitled")}
+                        active={view === "notebook"}
+                        open
+                        unsaved={dirty || !doc.path}
+                        onOpen={() => setRoute("notebook")}
+                        onClose={closeNotebook}
+                      />
+                    </>
                   )}
                   {status?.workspace_dir && (
                     // Remounted when the list of notebooks changes, so the app's own saves show up too.

@@ -2,7 +2,7 @@
 export const en = {
   "sidebar.newNotebook": "New notebook",
   "sidebar.favorites": "Favorites",
-  "sidebar.files": "Files",
+  "sidebar.openNotebook": "Open notebook",
   "sidebar.newNotebookIn": "New notebook ({shortcut}) in {workspace}",
   "sidebar.openFolder": "Open folder",
   "sidebar.openFolderEllipsis": "Open folder…",
@@ -768,7 +768,6 @@ export const en = {
   "app.toggleTheme": "Toggle Light and Dark mode",
   "app.toggleInspector": "Toggle right inspector",
   "app.workspaceFiles": "Workspace files",
-  "app.noNotebooks": "No notebooks in this folder.",
   "app.resizeSidebar": "Resize workspace sidebar",
   "app.resizeInspector": "Resize inspector",
   "app.openNotebookFirst": "Open a notebook first",

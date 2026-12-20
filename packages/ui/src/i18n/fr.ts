@@ -3,7 +3,7 @@ import type { TranslationKey } from "./en";
 export const fr = {
   "sidebar.newNotebook": "Nouveau carnet",
   "sidebar.favorites": "Favoris",
-  "sidebar.files": "Fichiers",
+  "sidebar.openNotebook": "Carnet ouvert",
   "sidebar.newNotebookIn": "Nouveau carnet ({shortcut}) dans {workspace}",
   "sidebar.openFolder": "Ouvrir un dossier",
   "sidebar.openFolderEllipsis": "Ouvrir un dossier…",
@@ -769,7 +769,6 @@ export const fr = {
   "app.toggleTheme": "Basculer entre clair et sombre",
   "app.toggleInspector": "Afficher ou masquer l’inspecteur",
   "app.workspaceFiles": "Fichiers de l’espace de travail",
-  "app.noNotebooks": "Aucun carnet dans ce dossier.",
   "app.resizeSidebar": "Redimensionner la barre latérale",
   "app.resizeInspector": "Redimensionner l’inspecteur",
   "app.openNotebookFirst": "Ouvrez d’abord un carnet",
