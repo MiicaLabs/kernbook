@@ -191,7 +191,7 @@ export function NotebookView({
       className="mx-auto flex flex-col gap-[var(--qs-density-gap)]"
       style={{ maxWidth: fullWidth ? "100%" : 860 }}
     >
-      <InsertRow onInsert={(kind) => insert(-1, kind)} always={doc.cells.length === 0} />
+      <InsertRow onInsert={(kind) => insert(-1, kind)} always />
 
       <SortableCellList ids={doc.cells.map((c) => c.id)} onReorder={onReorder}>
       {(id, { handle }) => {
