@@ -3,6 +3,7 @@ import { useI18n, type TranslationKey } from "../../i18n";
 import { isLinux } from "../../lib/platform";
 import { SHORTCUTS, type ShortcutId } from "../../lib/shortcuts";
 import { Kbd } from "../../primitives/kbd";
+import { Table, TableBody, TableCell, TableHead, TableRow } from "../../primitives/table";
 import { type SettingsItem, type SettingsSection } from "./kit";
 
 /** The keys of an app shortcut as separate caps: ["⇧", "⌘", "S"] on macOS, ["Ctrl", "Shift", "S"] on Linux. */
@@ -65,22 +66,22 @@ function ShortcutTable({ category }: { category: (typeof CATEGORIES)[number] }) 
   return category.rows.length === 0 ? (
     <p className="text-[13px] text-on-surface-variant">{category.note && t(category.note)}</p>
   ) : (
-    <table className="w-full border-separate border-spacing-0 overflow-hidden rounded-xl border border-divider bg-surface-inset text-[13px]">
-      <tbody>
+    <Table className="border-separate border-spacing-0 overflow-hidden rounded-xl border border-divider bg-surface-inset text-[13px]">
+      <TableBody>
         {category.rows.map((row) => (
-          <tr key={row.label} className="[&:not(:first-child)>*]:border-t [&>*]:border-divider">
-            <th scope="row" className="px-3.5 py-2.5 text-left font-normal text-on-surface">{t(row.label)}</th>
-            <td className="px-3.5 py-2.5 text-right">
+          <TableRow key={row.label} className="border-0 hover:bg-transparent [&:not(:first-child)>*]:border-t [&>*]:border-divider">
+            <TableHead scope="row" className="h-auto px-3.5 py-2.5 font-normal whitespace-normal text-on-surface">{t(row.label)}</TableHead>
+            <TableCell className="px-3.5 py-2.5 text-right">
               <span className="inline-flex gap-1">
                 {row.keys().map((cap, i) => (
                   <Kbd key={i}>{cap}</Kbd>
                 ))}
               </span>
-            </td>
-          </tr>
+            </TableCell>
+          </TableRow>
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }
 

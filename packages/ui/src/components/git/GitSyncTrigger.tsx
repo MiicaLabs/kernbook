@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { GitBranch } from "lucide-react";
 import { useI18n } from "../../i18n";
+import { Button } from "../../primitives/button";
 import type { KernbookTransport } from "../../ports";
 import { useTransport } from "../../context/transport-context";
 import { changedCount, useGitStatus } from "./use-git-status";
@@ -26,8 +27,9 @@ export function GitSyncTrigger({ transport: given, onOpen, active, refreshKey }:
   }, [refreshKey, refresh]);
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
+      size="sm"
       data-testid="git-sync-trigger"
       aria-label={t("git.trigger")}
       aria-current={active ? "page" : undefined}
@@ -35,7 +37,7 @@ export function GitSyncTrigger({ transport: given, onOpen, active, refreshKey }:
         void refresh();
         onOpen();
       }}
-      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-divider bg-surface-inset px-2.5 text-[11px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface aria-[current=page]:border-primary aria-[current=page]:text-primary"
+      className="h-7 gap-1.5 rounded-full border-divider bg-surface-inset px-2.5 text-[11px] font-normal text-on-surface-variant hover:bg-surface-hover hover:text-on-surface aria-[current=page]:border-primary aria-[current=page]:text-primary"
     >
         <GitBranch aria-hidden className="size-3.5" />
         <span>{repo ? (repo.branch ?? t("git.detached")) : t("git.triggerNoRepo")}</span>
@@ -46,6 +48,6 @@ export function GitSyncTrigger({ transport: given, onOpen, active, refreshKey }:
             {repo.behind > 0 && <span title={t("git.behind", { count: repo.behind })}>↓{repo.behind}</span>}
           </span>
         )}
-    </button>
+    </Button>
   );
 }
