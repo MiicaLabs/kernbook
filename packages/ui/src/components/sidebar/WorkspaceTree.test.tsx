@@ -210,3 +210,30 @@ describe("renaming a notebook from its row", () => {
     expect(event.defaultPrevented).toBe(true);
   });
 });
+
+describe("the favorite entry of the file menu", () => {
+  const openMenu = (favorites: string[], onToggleFavorite = vi.fn()) => {
+    render(<WorkspaceTree root={ROOT} tree={tree} selectedPath={null} {...handlers()} favorites={favorites} onToggleFavorite={onToggleFavorite} />);
+    const row = screen.getAllByRole("treeitem")[1];
+    fireEvent.contextMenu(row);
+    return onToggleFavorite;
+  };
+
+  it("stars a notebook that is not a favorite yet", async () => {
+    const toggle = openMenu([]);
+    fireEvent.click(await screen.findByTestId("tree-menu-favorite"));
+    expect(toggle).toHaveBeenCalledWith("/w/a.md");
+    expect(screen.queryByText("Add to favorites")).toBeNull();
+  });
+
+  it("offers to remove a notebook that is a favorite", async () => {
+    openMenu(["/w/a.md"]);
+    expect((await screen.findByTestId("tree-menu-favorite")).textContent).toBe("Remove from favorites");
+  });
+
+  it("is not offered on folders", () => {
+    render(<WorkspaceTree root={ROOT} tree={tree} selectedPath={null} {...handlers()} favorites={[]} onToggleFavorite={vi.fn()} />);
+    fireEvent.contextMenu(screen.getAllByRole("treeitem")[0]);
+    expect(screen.queryByTestId("tree-menu-favorite")).toBeNull();
+  });
+});

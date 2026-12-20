@@ -38,6 +38,9 @@ export interface WorkspaceTreeProps {
   createRequest?: { kind: WorkspaceEntryKind; id: number } | null;
   /** Called once a `createRequest` has been taken, so a remount does not replay it. */
   onCreateRequestHandled?: () => void;
+  /** Starred notebook paths, and the toggle behind the file menu's favorite entry. */
+  favorites?: readonly string[];
+  onToggleFavorite?: (path: string) => void;
 }
 
 interface Row {
@@ -170,6 +173,8 @@ export function WorkspaceTree({
   onDelete,
   createRequest,
   onCreateRequestHandled,
+  favorites = [],
+  onToggleFavorite,
 }: WorkspaceTreeProps) {
   const { t } = useI18n();
   const expanded = useExpandedPaths(root);
@@ -443,6 +448,11 @@ export function WorkspaceTree({
                       {t("tree.newFolder")}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
+                    {!isDir && onToggleFavorite && (
+                      <DropdownMenuItem data-testid="tree-menu-favorite" onClick={() => onToggleFavorite(node.path)}>
+                        {favorites.includes(node.path) ? t("tree.unfavorite") : t("tree.favorite")}
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem
                       data-testid={isDir ? "tree-menu-rename" : "notebook-rename-trigger"}
                       onClick={() => {

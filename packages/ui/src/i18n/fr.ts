@@ -24,6 +24,8 @@ export const fr = {
   "tree.newNotebook": "Nouveau carnet",
   "tree.newFolder": "Nouveau dossier…",
   "tree.renameAction": "Renommer",
+  "tree.favorite": "Ajouter aux favoris",
+  "tree.unfavorite": "Retirer des favoris",
   "tree.moveTo": "Déplacer vers…",
   "tree.workspaceRoot": "Racine de l’espace de travail",
   "tree.noOtherFolder": "Aucun autre dossier",

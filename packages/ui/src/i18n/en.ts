@@ -23,6 +23,8 @@ export const en = {
   "tree.newNotebook": "New notebook",
   "tree.newFolder": "New folder…",
   "tree.renameAction": "Rename",
+  "tree.favorite": "Add to favorites",
+  "tree.unfavorite": "Remove from favorites",
   "tree.moveTo": "Move to…",
   "tree.workspaceRoot": "Workspace root",
   "tree.noOtherFolder": "No other folder",

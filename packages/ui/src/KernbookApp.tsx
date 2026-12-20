@@ -729,6 +729,11 @@ function KernbookShell({
   };
 
 
+  const toggleFavorite = (path: string) => {
+    const favorites = userPrefs.favoriteNotebooks;
+    updateUserPrefs({ favoriteNotebooks: favorites.includes(path) ? favorites.filter((p) => p !== path) : [...favorites, path] });
+  };
+
   const [findMode, setFindMode] = useState<"find" | "replace" | null>(null);
   const [lastRun, setLastRun] = useState<{ at: Date; ok: boolean } | null>(null);
   // A request to show one inspector tab; `at` makes the same tab requestable twice.
@@ -1124,6 +1129,8 @@ function KernbookShell({
                       selectedPath={doc?.path ?? null}
                       onOpen={(path) => void openFile(path)}
                       createRequest={treeRequest}
+                      favorites={userPrefs.favoriteNotebooks}
+                      onToggleFavorite={toggleFavorite}
                       onCreateRequestHandled={() => setTreeRequest(null)}
                       onPathChanged={(from, to) => {
                         // The open notebook follows its file; its cells and unsaved edits are untouched.
@@ -1132,6 +1139,12 @@ function KernbookShell({
                             ? { ...d, path: to + d.path.slice(from.length) }
                             : d,
                         );
+                        // A starred notebook stays starred under its new name or folder.
+                        updateUserPrefs({
+                          favoriteNotebooks: userPrefs.favoriteNotebooks.map((p) =>
+                            p === from || p.startsWith(`${from}/`) ? to + p.slice(from.length) : p,
+                          ),
+                        });
                         void refreshFiles();
                       }}
                     />
