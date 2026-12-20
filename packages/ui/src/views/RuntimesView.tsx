@@ -5,13 +5,14 @@ import { PoolStatus } from "../components/PoolStatus";
 import { PAGE_BUTTON, PageHeader, RuntimeGlyph, RuntimeList, RuntimeRow, StatusChip } from "../components/RuntimeRow";
 import { useTransport } from "../context/transport-context";
 import { useI18n } from "../i18n";
+import { GUIDED_CHECKS } from "../hooks/use-auto-configure";
 import { usePoolState } from "../hooks/use-pool-state";
 import type { DoctorCheck, KernelDescriptor } from "../ports";
 import { localizeCheck } from "../lib/check-text";
 import { Button } from "../primitives/button";
 
 /** Doctor checks that describe the Deno (TypeScript and JavaScript) and Go runtimes; guidance only, never a blocker. */
-const GUIDED_CHECKS = ["deno_runtime", "go_toolchain", "gonb_kernel"];
+const GUIDED_IDS = Object.values(GUIDED_CHECKS).flat();
 
 function GuidedRuntime({ check: reported }: { check: DoctorCheck }) {
   const { t, locale } = useI18n();
@@ -72,7 +73,7 @@ export function RuntimesView({
   const [sqlReady, setSqlReady] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const { pool, timing } = usePoolState();
-  const guided = checks.filter((c) => GUIDED_CHECKS.includes(c.id));
+  const guided = checks.filter((c) => GUIDED_IDS.includes(c.id));
 
   // Overlapping loads can end out of order: only the latest one writes.
   const latestLoad = useRef(0);

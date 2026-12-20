@@ -17,6 +17,12 @@ export const SETUP_STEPS: Record<string, { label: TranslationKey; language: Lang
   "gonb-install": { label: "setup.steps.gonb-install", language: "go" },
 };
 
+/** Deno and Go are not in the language statuses; these Doctor checks must all pass for their cells to run. */
+export const GUIDED_CHECKS: Partial<Record<LanguageId, string[]>> = {
+  typescript: ["deno_runtime"],
+  go: ["go_toolchain", "gonb_kernel"],
+};
+
 /** What one Doctor item needs: the steps that repair it. Each step belongs to exactly one item. */
 export interface SetupItem {
   /** The id of the Doctor check whose row shows these steps. */

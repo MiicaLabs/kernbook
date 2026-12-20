@@ -1,7 +1,7 @@
 import { ChevronDown, Copy, Loader2, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { languageItems, type SetupRun } from "../../hooks/use-auto-configure";
+import { GUIDED_CHECKS, languageItems, type SetupRun } from "../../hooks/use-auto-configure";
 import { useI18n, type TranslationKey } from "../../i18n";
 import { LANGUAGE_NAMES, type LanguageId, type LanguageState, type LanguageStatus } from "../../lib/language-status";
 import { cn } from "../../lib/utils";
@@ -25,12 +25,6 @@ const DOT: Record<LanguageState, string> = {
 };
 /** The language each scene cell belongs to, so the rows keep the scene's order and logos. */
 const ROW_LANGUAGE: Record<string, LanguageId> = { rust: "rust", python: "python", sql: "sql", ts: "typescript", go: "go" };
-// Deno and Go are not in the language statuses; these Doctor checks must all pass for their cells to run.
-const GUIDED_CHECKS: Partial<Record<LanguageId, string[]>> = {
-  typescript: ["deno_runtime"],
-  go: ["go_toolchain", "gonb_kernel"],
-};
-
 function guidedState(ids: string[], checks: DoctorCheck[], checking: boolean): LanguageState {
   const found = ids.map((id) => checks.find((c) => c.id === id));
   if (found.every((c) => c?.severity === "ok")) return "ready";
