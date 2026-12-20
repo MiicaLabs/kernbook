@@ -51,6 +51,8 @@ First stable release: five languages, Linux builds, Git sync and a new notes edi
   `.dmg`. Builds that are not notarized need `xattr -dr com.apple.quarantine /Applications/kernbook.app` once.
 - Linux x86_64: `sudo apt install ./kernbook_0.1.1_amd64.deb`, or make the `.AppImage` executable and run it.
   Check downloads against `SHA256SUMS.txt`.
+- The app identifier is now `miica.kernbook.app`, so settings, recent folders and trusted folders from the beta
+  start fresh. Secrets are kept.
 
 ## [0.1.0-beta.1] - 2026-12-13
 

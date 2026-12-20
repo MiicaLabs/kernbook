@@ -49,6 +49,8 @@ Première version stable : cinq langages, des builds Linux, la synchronisation G
   `xattr -dr com.apple.quarantine /Applications/kernbook.app`.
 - Linux x86_64 : `sudo apt install ./kernbook_0.1.1_amd64.deb`, ou rendre le `.AppImage` exécutable puis
   le lancer. Vérifier les téléchargements avec `SHA256SUMS.txt`.
+- L'identifiant de l'application devient `miica.kernbook.app` : les réglages, les dossiers récents et les
+  dossiers approuvés de la bêta repartent de zéro. Les secrets sont conservés.
 
 ## [0.1.0-beta.1] - 2026-12-13
 
