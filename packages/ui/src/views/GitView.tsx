@@ -47,6 +47,11 @@ export function GitView({ strategy, unsaved, onChanged, onBranchSwitched }: {
     onChanged();
     void load();
   };
+  // The sync panel keeps its own status, so Refresh remounts it to read the working tree again.
+  const refresh = () => {
+    setPanelKey((k) => k + 1);
+    changed();
+  };
 
   const switchTo = async (name: string, create: boolean) => {
     setBusy(true);
@@ -74,7 +79,7 @@ export function GitView({ strategy, unsaved, onChanged, onBranchSwitched }: {
         title={t("git.title")}
         subtitle={current ? t("git.onBranch", { name: current }) : undefined}
         actions={
-          <Button variant="outline" size="sm" onClick={changed} className={PAGE_BUTTON}>
+          <Button variant="outline" size="sm" onClick={refresh} className={PAGE_BUTTON}>
             <RefreshCw className="size-3.5" />
             {t("git.refresh")}
           </Button>

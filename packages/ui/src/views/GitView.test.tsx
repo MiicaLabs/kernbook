@@ -23,6 +23,15 @@ const branches = async () => [
 ];
 
 describe("GitView", () => {
+  it("reads the working tree again on Refresh", async () => {
+    const gitStatus = vi.fn(mockTransport.gitStatus);
+    view({ gitStatus });
+    await waitFor(() => expect(gitStatus).toHaveBeenCalled());
+    const before = gitStatus.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(gitStatus.mock.calls.length).toBeGreaterThan(before));
+  });
+
   it("lists the history and switches branch, then asks for the notebook to be read again", async () => {
     const gitSwitchBranch = vi.fn(mockTransport.gitSwitchBranch);
     const onBranchSwitched = view({
