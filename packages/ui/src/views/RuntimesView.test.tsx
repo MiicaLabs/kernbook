@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockTransport, TransportProvider } from "../context/transport-context";
 import type { DoctorCheck, KernelDescriptor, KernbookTransport, PoolStateDto } from "../ports";
@@ -7,45 +8,69 @@ import { RuntimesView } from "./RuntimesView";
 
 afterEach(cleanup);
 
-const renderWith = (transport: KernbookTransport, trusted = true, checks: DoctorCheck[] = []) =>
-  render(
-    <TransportProvider transport={transport}>
-      <RuntimesView trusted={trusted} onKernelChange={() => {}} checks={checks} />
-    </TransportProvider>,
-  );
+const view = (
+  transport: KernbookTransport,
+  { trusted = true, checks = [], kernels = [], onDiscover = async () => {} }: Partial<ComponentProps<typeof RuntimesView>> = {},
+) => (
+  <TransportProvider transport={transport}>
+    <RuntimesView trusted={trusted} onKernelChange={() => {}} kernels={kernels} onDiscover={onDiscover} checks={checks} />
+  </TransportProvider>
+);
+
+const renderWith = (transport: KernbookTransport, props: Partial<ComponentProps<typeof RuntimesView>> = {}) =>
+  render(view(transport, props));
+
+const kernel: KernelDescriptor = { name: "python3", display_name: "Python 3", language: "python", spec_dir: "/k/python3" };
 
 describe("RuntimesView", () => {
-  it("reads the kernels again when the app's checks change, as after an Auto-Configure run", async () => {
+  it("lists the kernels the app discovered, as they change after an Auto-Configure run", async () => {
     const discoverKernels = vi.fn(async () => []);
     const transport = { ...mockTransport, discoverKernels };
-    const view = (checks: DoctorCheck[]) => (
-      <TransportProvider transport={transport}>
-        <RuntimesView trusted onKernelChange={() => {}} checks={checks} />
-      </TransportProvider>
-    );
-    const { rerender } = render(view([]));
-    await waitFor(() => expect(discoverKernels).toHaveBeenCalledTimes(1));
-    rerender(view([]));
-    await waitFor(() => expect(discoverKernels).toHaveBeenCalledTimes(2));
+    const { rerender } = renderWith(transport, { kernels: [] });
+    expect(screen.queryByText("Python 3")).toBeNull();
+    rerender(view(transport, { kernels: [kernel] }));
+    expect(screen.getByText("Python 3")).toBeTruthy();
+    expect(discoverKernels).not.toHaveBeenCalled();
   });
 
-  it("does not claim that no kernel exists while it is still looking", async () => {
-    let release: (kernels: KernelDescriptor[]) => void = () => {};
-    renderWith({ ...mockTransport, discoverKernels: () => new Promise((resolve) => (release = resolve)) });
-    await screen.findByText("Looking for kernels…");
+  it("runs the app's discovery from Discover", async () => {
+    const onDiscover = vi.fn(async () => {});
+    renderWith(mockTransport, { onDiscover });
+    fireEvent.click(await screen.findByRole("button", { name: /Discover/ }));
+    expect(onDiscover).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the newest status when an older read ends last", async () => {
+    const status = await mockTransport.getRuntimeStatus();
+    const releases: Array<() => void> = [];
+    let call = 0;
+    const getRuntimeStatus = vi.fn(
+      () =>
+        new Promise<typeof status>((resolve) => {
+          const active_kernel = call++ === 0 ? "stale-kernel" : "python3";
+          releases.push(() => resolve({ ...status, active_kernel }));
+        }),
+    );
+    renderWith({ ...mockTransport, getRuntimeStatus }, { kernels: [kernel] });
+    await waitFor(() => expect(releases).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: /Discover/ }));
+    await waitFor(() => expect(releases).toHaveLength(2));
+    await act(async () => releases[1]());
+    await waitFor(() => expect(screen.getByText("Running")).toBeTruthy());
+    await act(async () => releases[0]());
+    expect(screen.getByText("Running")).toBeTruthy();
+  });
+
+  it("does not claim that no kernel exists while it is still looking", () => {
+    const { rerender } = renderWith(mockTransport, { kernels: null });
+    expect(screen.getByText("Looking for kernels…")).toBeTruthy();
     expect(screen.queryByText(/No kernel detected/)).toBeNull();
-    release([]);
-    await waitFor(() => expect(screen.getByText(/No kernel detected/)).toBeTruthy());
+    rerender(view(mockTransport, { kernels: [] }));
+    expect(screen.getByText(/No kernel detected/)).toBeTruthy();
   });
 
   it("keeps Start disabled until the folder is trusted", async () => {
-    const kernel: KernelDescriptor = {
-      name: "python3",
-      display_name: "Python 3",
-      language: "python",
-      spec_dir: "/k/python3",
-    };
-    renderWith({ ...mockTransport, discoverKernels: async () => [kernel] }, false);
+    renderWith(mockTransport, { trusted: false, kernels: [kernel] });
     const start = await screen.findByRole("button", { name: "Start" });
     expect((start as HTMLButtonElement).disabled).toBe(true);
   });
@@ -95,7 +120,7 @@ describe("RuntimesView Deno and Go", () => {
   });
 
   it("shows a detected Deno without install guidance", async () => {
-    renderWith(mockTransport, true, [check("deno_runtime", "deno 2.1.0", "typescript", "Verified")]);
+    renderWith(mockTransport, { checks: [check("deno_runtime", "deno 2.1.0", "typescript", "Verified")] });
     const card = await screen.findByTestId("runtime-deno_runtime");
     expect(card.textContent).toContain("deno 2.1.0");
     expect(card.textContent).toContain("Verified");
@@ -105,11 +130,13 @@ describe("RuntimesView Deno and Go", () => {
   it("shows a missing Go toolchain and GoNB with a copyable command, as a warning", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
-    renderWith(mockTransport, true, [
-      check("go_toolchain", "go", "go", "Missing"),
-      check("gonb_kernel", "gonb", "go", "Missing"),
-      check("python", "ignored", "typescript", "Missing"),
-    ]);
+    renderWith(mockTransport, {
+      checks: [
+        check("go_toolchain", "go", "go", "Missing"),
+        check("gonb_kernel", "gonb", "go", "Missing"),
+        check("python", "ignored", "typescript", "Missing"),
+      ],
+    });
     await screen.findByTestId("runtime-go_toolchain");
     expect(screen.queryByTestId("runtime-python")).toBeNull();
     expect(document.body.innerHTML).not.toContain("bg-error-container");

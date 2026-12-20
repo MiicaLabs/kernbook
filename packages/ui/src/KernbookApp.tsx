@@ -1259,6 +1259,8 @@ function KernbookShell({
           {view === "runtimes" && (
             <RuntimesView
               trusted={trusted}
+              kernels={kernels}
+              onDiscover={refreshKernels}
               checks={checks}
               checklist={
                 <RuntimeChecklist

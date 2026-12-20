@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Copy, Cpu, Play, RefreshCw, RotateCcw, Square } from "lucide-react";
 import { toast } from "sonner";
 import { PoolStatus } from "../components/PoolStatus";
@@ -50,11 +50,17 @@ const ROW_BUTTON = "h-8 gap-1.5 rounded-full px-3.5 text-[12px]";
 export function RuntimesView({
   trusted,
   onKernelChange,
+  kernels,
+  onDiscover,
   checks,
   checklist,
 }: {
   trusted: boolean;
   onKernelChange: () => void;
+  /** The kernels the app discovered, null until the first discovery ends; the app re-reads them after Auto-Configure. */
+  kernels: KernelDescriptor[] | null;
+  /** Runs a new kernel discovery in the app. */
+  onDiscover: () => Promise<void>;
   /** The app's Doctor checks, so the toolchains follow Auto-Configure without a run of their own. */
   checks: DoctorCheck[];
   /** Every language with its status and Auto-Configure, the same list as onboarding. */
@@ -62,27 +68,25 @@ export function RuntimesView({
 }) {
   const transport = useTransport();
   const { t } = useI18n();
-  const [kernels, setKernels] = useState<KernelDescriptor[] | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [sqlReady, setSqlReady] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const { pool, timing } = usePoolState();
   const guided = checks.filter((c) => GUIDED_CHECKS.includes(c.id));
 
+  // Overlapping loads can end out of order: only the latest one writes.
+  const latestLoad = useRef(0);
   const load = useCallback(async () => {
-    const [found, status] = await Promise.all([
-      transport.discoverKernels(),
-      transport.getRuntimeStatus(),
-    ]);
-    setKernels(found);
+    const id = ++latestLoad.current;
+    const status = await transport.getRuntimeStatus();
+    if (id !== latestLoad.current) return;
     setActive(status.active_kernel);
     setSqlReady(status.sql_ready);
   }, [transport]);
 
-  // Read again whenever the app's checks change, so a kernel set up by Auto-Configure shows at once.
   useEffect(() => {
     load().catch((err) => toast.error(String(err)));
-  }, [load, checks]);
+  }, [load]);
 
   // Runs a kernel action for `name`, then reloads this view and the shell's status.
   const act = async (name: string, action: () => Promise<void>) => {
@@ -97,7 +101,7 @@ export function RuntimesView({
     onKernelChange();
   };
 
-  const discover = () => load().catch((err) => toast.error(String(err)));
+  const discover = () => Promise.all([onDiscover(), load()]).catch((err) => toast.error(String(err)));
 
   return (
     <div className="mx-auto flex flex-col gap-6" style={{ maxWidth: 920 }}>
