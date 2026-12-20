@@ -35,11 +35,31 @@ describe("shell without a workspace", () => {
     expect(screen.getByTestId("status-bar").textContent).toContain("Release notes");
   });
 
-  it("shows the Open notebook heading only while a draft or outside file is open", async () => {
+  it("shows the Open notebook block only while a notebook is open", async () => {
     render(<KernbookApp transport={withWorkspace("/Users/demo/notebooks")} />);
     await screen.findByRole("navigation", { name: "Workspace files" });
     expect(screen.queryByRole("heading", { name: "Open notebook" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Files" })).toBeNull();
+  });
+
+  it("keeps the Open notebook block for a notebook that is also in the tree", async () => {
+    const base = withWorkspace("/w");
+    render(
+      <KernbookApp
+        transport={{
+          ...base,
+          restoreSession: async () => ({
+            path: "/w/a.md",
+            default_kernel: "python3",
+            crates: [],
+            cached_outputs: [],
+            cells: [{ kind: "code" as const, id: "c1", language: "python", source: "1", execution_count: null }],
+          }),
+          listWorkspaceFiles: async () => [{ name: "a.md", path: "/w/a.md", kind: "md" }],
+        }}
+      />,
+    );
+    await screen.findByRole("heading", { name: "Open notebook" });
   });
 });
 

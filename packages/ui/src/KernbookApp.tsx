@@ -1132,8 +1132,8 @@ function KernbookShell({
                 />
 
                 <nav aria-label={t("app.workspaceFiles")} className="flex flex-col gap-1">
-                  {/* A draft or a file outside the folder is not in the tree: it gets its own titled row, only while it exists. */}
-                  {doc && !visibleFiles.some((f) => f.path === doc.path) && (
+                  {/* The open notebook, a draft and a file outside the folder included, keeps its own titled row while it is open. */}
+                  {doc && (
                     <>
                       <h2 className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
                         {t("sidebar.openNotebook")}
