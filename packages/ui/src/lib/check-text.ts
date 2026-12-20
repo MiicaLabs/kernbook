@@ -1,7 +1,8 @@
 import type { DoctorCheck, Locale } from "../ports";
 
-// The runtime reports its checks in English; these phrases cover every macOS check it sends, applied in order.
-const FR_PHRASES: [string, string][] = [
+// The runtime reports its checks in English; these phrases cover every macOS check it sends. Longest first, so a
+// short phrase ("Python kernel") never rewrites part of a longer one ("No Python kernel (ipykernel) found").
+const FR_PHRASES = ([
   // Badges
   ["Needs attention", "À vérifier"],
   ["Not Registered", "Non enregistré"],
@@ -40,7 +41,7 @@ const FR_PHRASES: [string, string][] = [
   ["GitHub sign-in", "connexion GitHub"],
   ["SSH agent", "agent SSH"],
   ["Missing: ", "Manquant : "],
-];
+] as [string, string][]).sort((a, b) => b[0].length - a[0].length);
 
 const FR_BADGES: Record<string, string> = { Ready: "Prêt", Missing: "Manquant" };
 
