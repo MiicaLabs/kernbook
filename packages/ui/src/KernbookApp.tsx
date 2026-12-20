@@ -207,7 +207,7 @@ function KernbookShell({
   updateUserPrefs: (patch: Partial<UserPreferences>) => void;
   prefsLoaded: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const transport = useTransport();
   // The current page and the pages visited before it, newest last, for the title bar's Back button.
   const [route, setRoute] = useState<ActiveRoute>("welcome");
@@ -510,13 +510,13 @@ function KernbookShell({
   // A failed write only offers the setup again at the next launch.
   const markOnboarded = () => void transport.setOnboardingCompleted().catch(() => {});
   const openStarter = () =>
-    discardable(() => void guard(transport.createStarterWorkspace(false).then(showOpened)));
+    discardable(() => void guard(transport.createStarterWorkspace(false, undefined, undefined, locale).then(showOpened)));
   // The last onboarding step: creates the chosen notebook (never over an existing file) and opens it.
   const finishOnboarding = ({ template, inWorkspace, trust }: OnboardingFinish) =>
     discardable(
       () =>
         void guard(
-          transport.createStarterWorkspace(trust && !inWorkspace, template, inWorkspace).then(async (opened) => {
+          transport.createStarterWorkspace(trust && !inWorkspace, template, inWorkspace, locale).then(async (opened) => {
             markOnboarded();
             showOpened(opened);
             const after = await transport.getRuntimeStatus();

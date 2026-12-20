@@ -1491,6 +1491,7 @@ pub(crate) async fn revoke_trust(state: &AppState, background: &BackgroundTaskAc
 }
 
 const STARTER_NOTEBOOK: &str = include_str!("welcome.md");
+const STARTER_NOTEBOOK_FR: &str = include_str!("welcome.fr.md");
 const RUNBOOK_NOTEBOOK: &str = include_str!("runbook.md");
 
 /// The first notebook onboarding offers to open.
@@ -1504,8 +1505,10 @@ pub enum StarterTemplate {
 }
 
 impl StarterTemplate {
-    fn file(self) -> (&'static str, &'static str) {
+    /// The file name and content; the Welcome guide follows the interface language (`"fr"` or English).
+    fn file(self, locale: &str) -> (&'static str, &'static str) {
         match self {
+            Self::Welcome if locale == "fr" => ("welcome.md", STARTER_NOTEBOOK_FR),
             Self::Welcome => ("welcome.md", STARTER_NOTEBOOK),
             Self::Runbook => ("runbook.md", RUNBOOK_NOTEBOOK),
             Self::Blank => ("untitled.md", "# Untitled\n"),
@@ -1514,9 +1517,13 @@ impl StarterTemplate {
 }
 
 /// Writes the template's file in `dir` unless it already exists; returns its path and whether `dir` existed before.
-fn ensure_starter(dir: &Path, template: StarterTemplate) -> std::io::Result<(PathBuf, bool)> {
+fn ensure_starter(
+    dir: &Path,
+    template: StarterTemplate,
+    locale: &str,
+) -> std::io::Result<(PathBuf, bool)> {
     let existed = dir.exists();
-    let (name, content) = template.file();
+    let (name, content) = template.file(locale);
     let file = dir.join(name);
     if !file.exists() {
         kernbook_storage::fs::write_atomic(&file, content)?;
@@ -1549,14 +1556,19 @@ pub async fn cmd_create_starter_workspace(
     trust: bool,
     template: Option<StarterTemplate>,
     in_workspace: Option<bool>,
+    locale: Option<String>,
 ) -> Result<OpenedNotebook, String> {
     let dir = if in_workspace.unwrap_or(false) {
         state.workspace().ok_or("No folder is open")?
     } else {
         starter_dir(&state).await?
     };
-    let (file, existed) =
-        ensure_starter(&dir, template.unwrap_or_default()).map_err(|e| e.to_string())?;
+    let (file, existed) = ensure_starter(
+        &dir,
+        template.unwrap_or_default(),
+        locale.as_deref().unwrap_or("en"),
+    )
+    .map_err(|e| e.to_string())?;
     let opened = cmd_load_notebook(state.clone(), file.to_string_lossy().into_owned()).await?;
     if trust && !existed {
         cmd_trust_workspace(state, background, true, None).await?;
@@ -1662,17 +1674,17 @@ mod tests {
         let root = tempfile::tempdir()?;
         let dir = root.path().join("Kernbook");
 
-        let (file, existed) = ensure_starter(&dir, StarterTemplate::Welcome)?;
+        let (file, existed) = ensure_starter(&dir, StarterTemplate::Welcome, "fr")?;
         assert!(!existed);
-        assert_eq!(std::fs::read_to_string(&file)?, STARTER_NOTEBOOK);
+        assert_eq!(std::fs::read_to_string(&file)?, STARTER_NOTEBOOK_FR);
 
         std::fs::write(&file, "mine")?;
-        let (_, existed) = ensure_starter(&dir, StarterTemplate::Welcome)?;
+        let (_, existed) = ensure_starter(&dir, StarterTemplate::Welcome, "en")?;
         assert!(existed);
         assert_eq!(std::fs::read_to_string(&file)?, "mine");
 
         // Another template lands next to it and leaves it alone.
-        let (runbook, _) = ensure_starter(&dir, StarterTemplate::Runbook)?;
+        let (runbook, _) = ensure_starter(&dir, StarterTemplate::Runbook, "en")?;
         assert_eq!(runbook, dir.join("runbook.md"));
         assert_eq!(std::fs::read_to_string(&file)?, "mine");
         let parsed: StarterTemplate = serde_json::from_str("\"blank\"").unwrap_or_default();
@@ -1709,6 +1721,21 @@ mod tests {
         languages.sort_unstable();
         languages.dedup();
         assert_eq!(languages, ["python", "rust", "sql"]);
+    }
+
+    #[test]
+    fn french_starter_guide_has_the_same_cells_as_the_english_one() {
+        let languages = |text| -> Vec<String> {
+            parse_markdown_notebook("welcome.md", text)
+                .cells
+                .into_iter()
+                .filter_map(|cell| match cell {
+                    Cell::Code { language, .. } => Some(language),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(languages(STARTER_NOTEBOOK_FR), languages(STARTER_NOTEBOOK));
     }
 
     #[test]

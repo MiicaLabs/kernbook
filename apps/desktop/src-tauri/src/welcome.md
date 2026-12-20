@@ -118,7 +118,7 @@ println!("Average: {average:.1}");
 
 ## 7. Languages side by side
 
-Notes, SQL, Python and Rust are equal: use whichever fits the step you are on. Each language keeps its own state, so a Python variable is not visible from SQL or Rust. To pass data between them, write it to a file in the open folder and read it back.
+Notes, SQL, Python, Rust, TypeScript, JavaScript and Go are equal: use whichever fits the step you are on. TypeScript and JavaScript run on Deno, and Go runs on gonb; **Runtimes** sets them up. Each language keeps its own state, so a Python variable is not visible from SQL or Rust. To pass data between them, write it to a file in the open folder and read it back.
 
 **Runtimes** in the sidebar shows each engine and lets you stop or restart it. A restart clears that language's variables, and you run its cells again from the top.
 

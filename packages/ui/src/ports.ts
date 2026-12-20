@@ -569,9 +569,10 @@ export interface KernbookTransport {
   /**
    * Opens the template's notebook (`welcome.md` by default) in the default folder (Settings → Storage), or in the open
    * folder with `inWorkspace`, creating it when missing; an existing file is never overwritten. With `trust`, the
-   * folder is trusted only if this call created it; a folder that already existed stays in Restricted Mode.
+   * folder is trusted only if this call created it; a folder that already existed stays in Restricted Mode. A new
+   * `welcome.md` is written in `locale` (English by default).
    */
-  createStarterWorkspace(trust: boolean, template?: StarterTemplate, inWorkspace?: boolean): Promise<OpenedNotebook>;
+  createStarterWorkspace(trust: boolean, template?: StarterTemplate, inWorkspace?: boolean, locale?: Locale): Promise<OpenedNotebook>;
   /**
    * Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel;
    * rejects with the kernel's error. Resolves to true when the kernel still holds removed crates and must restart.
