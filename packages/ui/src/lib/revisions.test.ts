@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Revision } from "../ports";
-import { defaultBase, describeChange, matchesSearch, parseChange, revisionLabel, revisionTree } from "./revisions";
+import { defaultBase, describeChange, matchesSearch, parseChange, relativeTime, revisionLabel, revisionTree } from "./revisions";
 
 const rev = (id: number, parentId: number | null, over: Partial<Revision> = {}): Revision => ({
   id,
@@ -93,5 +93,15 @@ describe("matchesSearch", () => {
     expect(matchesSearch(r, "x", "abcdef")).toBe(true);
     expect(matchesSearch(r, "x", "nothing")).toBe(false);
     expect(matchesSearch(r, "x", "  ")).toBe(true);
+  });
+});
+
+describe("relativeTime", () => {
+  it("says how long ago, in the interface language", () => {
+    const now = 1_700_000_000;
+    expect(relativeTime(now - 5, "en", now)).toBe("now");
+    expect(relativeTime(now - 300, "en", now)).toBe("5 minutes ago");
+    expect(relativeTime(now - 86400, "en", now)).toBe("yesterday");
+    expect(relativeTime(now - 7200, "fr", now)).toBe("il y a 2 heures");
   });
 });

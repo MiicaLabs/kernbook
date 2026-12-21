@@ -108,3 +108,26 @@ export function matchesSearch(revision: Revision, label: string, query: string):
   if (q === "") return true;
   return [label, revision.source, revision.gitCommitOid ?? "", String(revision.id)].some((s) => s.toLowerCase().includes(q));
 }
+
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 365 * 86400],
+  ["month", 30 * 86400],
+  ["week", 7 * 86400],
+  ["day", 86400],
+  ["hour", 3600],
+  ["minute", 60],
+];
+
+/** "5 minutes ago", "yesterday", in the interface language; under a minute reads as "now". */
+export function relativeTime(seconds: number, locale: string, now = Date.now() / 1000): string {
+  const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const delta = seconds - now;
+  for (const [unit, size] of UNITS) {
+    if (Math.abs(delta) >= size) return format.format(Math.round(delta / size), unit);
+  }
+  return format.format(0, "second");
+}
+
+/** The full date and time, for a tooltip next to a relative time. */
+export const fullDate = (seconds: number, locale: string): string =>
+  new Date(seconds * 1000).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
