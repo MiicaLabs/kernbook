@@ -78,7 +78,8 @@ import { Kbd } from "./primitives/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./primitives/tooltip";
 import { Toaster } from "./primitives/sonner";
 import { DoctorView } from "./views/DoctorView";
-import { GitView } from "./views/GitView";
+import { RevisionsView } from "./views/RevisionsView";
+import { useRevisions } from "./components/revisions/use-revisions";
 import { NotebookView, type NewCellKind } from "./views/NotebookView";
 import { OnboardingView, type OnboardingFinish } from "./views/OnboardingView";
 import { RuntimesView } from "./views/RuntimesView";
@@ -224,6 +225,11 @@ function KernbookShell({
   const [route, setRoute] = useState<ActiveRoute>("welcome");
   // Bumped by the Git page after a commit, sync or branch switch so the title bar pill re-reads the status.
   const [gitVersion, setGitVersion] = useState(0);
+  // Bumped whenever a revision may have been recorded, so the history lists read again.
+  const [revisionsVersion, setRevisionsVersion] = useState(0);
+  const bumpRevisions = () => setRevisionsVersion((v) => v + 1);
+  // The revision the Inspector asked the history page to open on.
+  const [historyTarget, setHistoryTarget] = useState<number | null>(null);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -489,6 +495,8 @@ function KernbookShell({
     setDoc(opened);
     setCachedOutputs(Object.fromEntries(cached_outputs.map((c) => [c.cell_id, c])));
     setDirty(false);
+    // Opening a notebook may have recorded a revision of what changed outside the app.
+    bumpRevisions();
     if (navigate) setRoute("notebook");
     void refreshFiles();
     void refreshStatus();
@@ -520,6 +528,15 @@ function KernbookShell({
       },
     );
   };
+  // Makes the notebook file hold a revision, then shows the notebook as it now is.
+  const handleRestoreRevision = async (revisionId: number) => {
+    if (!doc?.path) return;
+    const opened = await transport.restoreRevision(doc.path, revisionId);
+    showOpened(opened, false);
+    bumpRevisions();
+    toast.success(t("revisions.restored", { name: basename(doc.path) }));
+  };
+  const revisions = useRevisions(doc?.path, revisionsVersion);
   const removeRecentWorkspace = (path: string) =>
     guard(transport.removeRecentWorkspace(path).then(refreshWorkspaces));
   const openWorkspace = (path: string) =>
@@ -619,6 +636,7 @@ function KernbookShell({
         if (!path) return false;
         setDoc((d) => d && { ...d, path });
         setDirty(false);
+        bumpRevisions();
         toast.success(t("app.saved", { name: basename(path) }));
         // The backend moved the workspace to the file's folder; list it again.
         await Promise.all([refreshFiles(), refreshStatus()]);
@@ -639,7 +657,10 @@ function KernbookShell({
     const timer = window.setTimeout(() => {
       transport.saveNotebook(doc).then(
         // An edit made while writing leaves the notebook dirty, and the next pause saves it.
-        () => docRef.current === doc && setDirty(false),
+        () => {
+          if (docRef.current === doc) setDirty(false);
+          bumpRevisions();
+        },
         (err) => toast.error(t("app.saveFailed", { error: String(err) })),
       );
     }, AUTOSAVE_DELAY_MS);
@@ -1086,7 +1107,7 @@ function KernbookShell({
               onChange={(locale) => updateUserPrefs({ locale })}
             />
           )}
-          {folderOpen && view !== "onboarding" && <GitSyncTrigger onOpen={() => setRoute("git")} active={view === "git"} refreshKey={gitVersion} />}
+          {folderOpen && view !== "onboarding" && <GitSyncTrigger onOpen={() => { setHistoryTarget(null); setRoute("git"); }} active={view === "git"} refreshKey={gitVersion} />}
 
           <Button
             variant="ghost"
@@ -1357,10 +1378,19 @@ function KernbookShell({
             />
           )}
           {view === "git" && (
-            <GitView
-              strategy={userPrefs.gitPullStrategy}
+            <RevisionsView
+              key={historyTarget ?? "none"}
+              notebookPath={doc?.path || null}
               unsaved={!!doc && dirty}
-              onChanged={() => setGitVersion((v) => v + 1)}
+              version={revisionsVersion}
+              initialRevisionId={historyTarget}
+              strategy={userPrefs.gitPullStrategy}
+              onRestore={handleRestoreRevision}
+              onRenamed={bumpRevisions}
+              onGitChanged={() => {
+                setGitVersion((v) => v + 1);
+                bumpRevisions();
+              }}
               onBranchSwitched={reloadAfterBranchSwitch}
             />
           )}
@@ -1443,6 +1473,17 @@ function KernbookShell({
           <InspectorDrawer
             trusted={trusted}
             packages={packagesPanel}
+            history={
+              doc.path
+                ? {
+                    revisions,
+                    onOpen: (id) => {
+                      setHistoryTarget(id);
+                      setRoute("git");
+                    },
+                  }
+                : null
+            }
             width={widths.right}
             activeCellLanguage={activeCellLanguage}
             cacheBytes={rustCache.bytes}

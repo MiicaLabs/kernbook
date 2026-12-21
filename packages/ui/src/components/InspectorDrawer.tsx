@@ -8,6 +8,7 @@ import { Card } from "../primitives/card";
 import { ScrollArea } from "../primitives/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";
 import type { VariableInfo } from "../ports";
+import { HistoryPanel, type HistoryPanelProps } from "./HistoryPanel";
 import { PackagesPanel, type PackagesPanelProps } from "./PackagesPanel";
 import { RustCacheSection } from "./RustCacheSection";
 
@@ -29,6 +30,7 @@ const ENGINES: { source: VariableInfo["source"]; label: string }[] = [
 export function InspectorDrawer({
   trusted,
   packages,
+  history = null,
   width,
   activeCellLanguage,
   cacheBytes,
@@ -42,6 +44,8 @@ export function InspectorDrawer({
   trusted: boolean;
   /** The notebook's packages; null hides the tab, as for a notebook with nothing but SQL. */
   packages: PackagesPanelProps | null;
+  /** The notebook's revisions; absent hides the tab, as for a notebook that was never saved. */
+  history?: HistoryPanelProps | null;
   /** Width in px, set by the resize handle. */
   width: number;
   /** Language of the cell being edited; the cache section only shows for Rust. */
@@ -59,6 +63,7 @@ export function InspectorDrawer({
   const { t } = useI18n();
   const mirror = useMirror();
   const showPackages = packages !== null;
+  const showHistory = history !== null;
   const [tab, setTab] = useState(showPackages ? "packages" : "variables");
   // A cell that starts mirroring brings its tab forward; one that stops gives the tab back.
   useEffect(() => {
@@ -69,9 +74,12 @@ export function InspectorDrawer({
     if (!showPackages) setTab((current) => (current === "packages" ? "variables" : current));
   }, [showPackages]);
   useEffect(() => {
+    if (!showHistory) setTab((current) => (current === "history" ? "variables" : current));
+  }, [showHistory]);
+  useEffect(() => {
     if (tabRequest) setTab(tabRequest.tab);
   }, [tabRequest]);
-  const tabCount = 2 + Number(showPackages) + Number(!!mirror.cellId);
+  const tabCount = 2 + Number(showPackages) + Number(showHistory) + Number(!!mirror.cellId);
 
   return (
     <aside
@@ -97,6 +105,11 @@ export function InspectorDrawer({
               <TabsTrigger value="outline" className="text-xs rounded-[6px]">
                 {t("inspector.outline")}
               </TabsTrigger>
+              {showHistory && (
+                <TabsTrigger value="history" className="text-xs rounded-[6px]">
+                  {t("inspector.history")}
+                </TabsTrigger>
+              )}
               {mirror.cellId && (
                 <TabsTrigger value="mirror" className="text-xs rounded-[6px]">
                   {t("inspector.mirror")}
@@ -193,6 +206,11 @@ export function InspectorDrawer({
                 </Button>
               ))}
             </TabsContent>
+            {history && (
+              <TabsContent value="history" className="mt-3">
+                <HistoryPanel {...history} />
+              </TabsContent>
+            )}
             {mirror.cellId && (
               <TabsContent value="mirror" className="mt-3 flex flex-col gap-2">
                 <div className="flex items-center justify-between">
