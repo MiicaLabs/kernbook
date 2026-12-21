@@ -140,8 +140,10 @@ fn spec(language: Language, code: String, workspace: &Path) -> TaskSpec {
         language,
         code,
         crates: Vec::new(),
+        dependencies: Vec::new(),
         workspace: workspace.to_path_buf(),
         envs: Vec::new(),
+        package_env: Vec::new(),
     }
 }
 
@@ -191,6 +193,7 @@ async fn background_server_does_not_block_the_notebook_kernel_and_restarts_clean
             language: "rust".into(),
             notebook_id: "background-integration".into(),
             env: Vec::new(),
+            extra_env: Vec::new(),
         })
         .await
         .unwrap();

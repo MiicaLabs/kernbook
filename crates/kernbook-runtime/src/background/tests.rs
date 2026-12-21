@@ -108,8 +108,10 @@ fn spec() -> TaskSpec {
         language: Language::Python,
         code: String::new(),
         crates: Vec::new(),
+        dependencies: Vec::new(),
         workspace: PathBuf::new(),
         envs: Vec::new(),
+        package_env: Vec::new(),
     }
 }
 

@@ -247,12 +247,14 @@ fn spec(language: Language, code: &str, workspace: &Path, secret: bool) -> TaskS
         language,
         code: code.into(),
         crates: Vec::new(),
+        dependencies: Vec::new(),
         workspace: workspace.to_path_buf(),
         envs: if secret {
             vec![("KB_SECRET".into(), SECRET.into())]
         } else {
             Vec::new()
         },
+        package_env: Vec::new(),
     }
 }
 

@@ -32,6 +32,7 @@ fn rust_acquire(env: Vec<(String, Zeroizing<String>)>) -> AcquireRequest {
         language: "rust".into(),
         notebook_id: "evcxr-integration".into(),
         env,
+        extra_env: Vec::new(),
     }
 }
 

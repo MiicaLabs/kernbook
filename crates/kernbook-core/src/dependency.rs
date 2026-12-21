@@ -255,6 +255,31 @@ impl Dependency {
         Ok(format!(":dep {} = {{ {} }}", self.name, parts.join(", ")))
     }
 
+    /// The `name = spec` line of a Cargo manifest `[dependencies]` section for a Rust dependency.
+    pub fn cargo_manifest_line(&self) -> Result<String, String> {
+        if self.language != DependencyLanguage::Rust {
+            return Err("only Rust dependencies have a Cargo manifest line".into());
+        }
+        self.validate()?;
+        if self.features.is_empty() && self.default_features {
+            return Ok(format!("{} = \"{}\"", self.name, self.version));
+        }
+        let mut parts = vec![format!("version = \"{}\"", self.version)];
+        if !self.default_features {
+            parts.push("default-features = false".into());
+        }
+        if !self.features.is_empty() {
+            let features = self
+                .features
+                .iter()
+                .map(|f| format!("\"{f}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            parts.push(format!("features = [{features}]"));
+        }
+        Ok(format!("{} = {{ {} }}", self.name, parts.join(", ")))
+    }
+
     /// Converts a Rust dependency to the legacy crate shape used by background cells.
     pub fn to_crate(&self) -> Result<CrateDependency, String> {
         if self.language != DependencyLanguage::Rust {
@@ -369,6 +394,24 @@ mod tests {
         );
         let python = dep(DependencyLanguage::Python, "requests", "");
         assert!(python.dep_line().is_err());
+    }
+
+    #[test]
+    fn cargo_manifest_lines_cover_features_and_default_features() {
+        let mut rust = dep(DependencyLanguage::Rust, "serde", "1");
+        assert_eq!(rust.cargo_manifest_line().unwrap(), "serde = \"1\"");
+        rust.features = vec!["derive".into()];
+        assert_eq!(
+            rust.cargo_manifest_line().unwrap(),
+            "serde = { version = \"1\", features = [\"derive\"] }"
+        );
+        rust.default_features = false;
+        assert_eq!(
+            rust.cargo_manifest_line().unwrap(),
+            "serde = { version = \"1\", default-features = false, features = [\"derive\"] }"
+        );
+        let go = dep(DependencyLanguage::Go, "github.com/google/uuid", "v1.6.0");
+        assert!(go.cargo_manifest_line().is_err());
     }
 
     #[test]

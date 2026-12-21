@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use kernbook_core::{Dependency, DependencyLanguage};
 use tokio::process::Command;
 use tokio::time::timeout;
 
@@ -94,13 +95,52 @@ fn go_mod(module: &str, version: &str, deps: &[(String, String)]) -> String {
     text
 }
 
-/// Writes `go.mod` and `main.go` into `dir`. Returns whether the module has dependencies to download.
-fn write_module(dir: &Path, module: &str, version: &str, code: &str) -> Result<bool, String> {
-    let (deps, body) = split_dependencies(code)?;
+/// What `go.mod` needs beyond the cell's own `// :dep` directives: explicit requirements and modules
+/// whose version is `latest` (resolved with `go get` in the scratch module).
+struct GoPlan {
+    downloads: bool,
+    latest: Vec<String>,
+}
+
+/// Writes `go.mod` and `main.go` into `dir`. The notebook's Go dependencies are merged with the cell's
+/// `// :dep` directives, which win on a name clash.
+fn write_module_plan(
+    dir: &Path,
+    module: &str,
+    version: &str,
+    code: &str,
+    dependencies: &[Dependency],
+) -> Result<GoPlan, String> {
+    let (mut deps, body) = split_dependencies(code)?;
+    let mut latest = Vec::new();
+    for dep in dependencies
+        .iter()
+        .filter(|d| d.language == DependencyLanguage::Go)
+    {
+        dep.validate()?;
+        let name = dep.effective_name().to_owned();
+        if deps.iter().any(|(existing, _)| *existing == name) {
+            continue;
+        }
+        if dep.version.is_empty() || dep.version == "latest" {
+            latest.push(name);
+        } else {
+            deps.push((name, dep.version.clone()));
+        }
+    }
     std::fs::write(dir.join("go.mod"), go_mod(module, version, &deps))
         .map_err(|e| e.to_string())?;
     std::fs::write(dir.join("main.go"), main_source(&body)).map_err(|e| e.to_string())?;
-    Ok(!deps.is_empty())
+    Ok(GoPlan {
+        downloads: !deps.is_empty() || !latest.is_empty(),
+        latest,
+    })
+}
+
+/// The legacy helper: whether the module has dependencies to download.
+#[cfg(test)]
+fn write_module(dir: &Path, module: &str, version: &str, code: &str) -> Result<bool, String> {
+    write_module_plan(dir, module, version, code, &[]).map(|plan| plan.downloads)
 }
 
 fn go_command(go: Option<&Path>) -> Command {
@@ -128,12 +168,14 @@ async fn build(
     scratch: &ScratchDir,
     binary: &Path,
     downloads: bool,
+    package_env: &[(String, String)],
 ) -> Result<(), String> {
     let mut cmd = go_command(go);
     cmd.args(["build", "-o"])
         .arg(binary)
         .arg(".")
-        .current_dir(&scratch.0);
+        .current_dir(&scratch.0)
+        .envs(package_env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
     if downloads {
         // go.sum does not exist yet: let the build record the checksums of the requirements.
         cmd.env("GOFLAGS", "-mod=mod");
@@ -168,6 +210,50 @@ async fn build(
     Ok(())
 }
 
+/// Resolves `module@latest` requirements inside the scratch module, using the notebook's isolated Go
+/// caches; `go get` rewrites `go.mod` and `go.sum` with the version it picked.
+async fn go_get_latest(
+    go: Option<&Path>,
+    ctx: &LaunchContext,
+    dir: &Path,
+    modules: &[String],
+    package_env: &[(String, String)],
+) -> Result<(), String> {
+    let mut cmd = go_command(go);
+    cmd.arg("get")
+        .args(modules.iter().map(|m| format!("{m}@latest")))
+        .current_dir(dir)
+        .envs(package_env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+    let mut get = spawn_group(cmd, ())?;
+    let mut tail = VecDeque::new();
+    let mut note = |line: LogLine| {
+        if tail.len() == BUILD_TAIL_LINES {
+            tail.pop_front();
+        }
+        tail.push_back(line.text);
+    };
+    let terminate = get.terminate;
+    let code = loop {
+        tokio::select! {
+            biased;
+            () = ctx.cancel.notified() => {
+                terminate().await;
+                return Err("build cancelled".into());
+            }
+            Some(line) = get.lines.recv() => note(line),
+            code = wait_exit(&mut get.exit) => break code,
+        }
+    };
+    while let Ok(line) = get.lines.try_recv() {
+        note(line);
+    }
+    if code != Some(0) {
+        let tail: Vec<String> = tail.into_iter().collect();
+        return Err(format!("go get failed:\n{}", tail.join("\n")));
+    }
+    Ok(())
+}
+
 async fn go_version(go: Option<&Path>) -> Result<String, String> {
     let out = go_command(go)
         .arg("version")
@@ -192,13 +278,32 @@ async fn launch(
     let output = ScratchDir::create().map_err(|e| e.to_string())?;
     let binary = output.0.join("cell");
     let module = format!("kbg_{}", uuid::Uuid::new_v4().simple());
-    let downloads = write_module(&scratch.0, &module, &version, &spec.code)?;
+    let plan = write_module_plan(
+        &scratch.0,
+        &module,
+        &version,
+        &spec.code,
+        &spec.dependencies,
+    )?;
     fix_imports(&scratch.0).await;
-    build(go, &ctx, &scratch, &binary, downloads).await?;
+    if !plan.latest.is_empty() {
+        go_get_latest(go, &ctx, &scratch.0, &plan.latest, &spec.package_env).await?;
+    }
+    build(
+        go,
+        &ctx,
+        &scratch,
+        &binary,
+        plan.downloads,
+        &spec.package_env,
+    )
+    .await?;
     drop(scratch);
     (ctx.report)(BackgroundTaskState::Starting);
     let mut cmd = Command::new(binary);
-    cmd.current_dir(&spec.workspace).envs(spec.envs);
+    cmd.current_dir(&spec.workspace)
+        .envs(spec.envs)
+        .envs(spec.package_env);
     spawn_group(cmd, output)
 }
 
@@ -252,8 +357,10 @@ mod tests {
             language: Language::Go,
             code: code.into(),
             crates: Vec::new(),
+            dependencies: Vec::new(),
             workspace: workspace.to_path_buf(),
             envs,
+            package_env: Vec::new(),
         }
     }
 

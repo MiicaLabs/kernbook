@@ -5,7 +5,9 @@ use super::{
     BackgroundRunner, BackgroundTaskState, BoxFuture, Language, LaunchContext, RunningProcess,
     TaskSpec,
 };
-use crate::{deno, toolpath};
+use std::path::PathBuf;
+
+use crate::{deno, packages, toolpath};
 
 pub struct DenoRunner;
 
@@ -26,7 +28,19 @@ impl BackgroundRunner for DenoRunner {
     ) -> BoxFuture<Result<RunningProcess, String>> {
         Box::pin(async move {
             (ctx.report)(BackgroundTaskState::Starting);
-            let scratch = ScratchDir::create().map_err(|e| e.to_string())?;
+            // Deno looks for `deno.json` and `node_modules` from the script's folder, so with notebook packages
+            // the script sits in their folder; the process still runs in the workspace.
+            let js_dir = spec
+                .package_env
+                .iter()
+                .find(|(k, _)| k == packages::JS_DIR_ENV)
+                .map(|(_, v)| PathBuf::from(v))
+                .filter(|dir| dir.is_dir());
+            let scratch = match &js_dir {
+                Some(dir) => ScratchDir::create_in(dir),
+                None => ScratchDir::create(),
+            }
+            .map_err(|e| e.to_string())?;
             let script = scratch.0.join(script_name(spec.language));
             std::fs::write(&script, &spec.code).map_err(|e| e.to_string())?;
             let mut cmd = toolpath::command("deno");
@@ -36,7 +50,7 @@ impl BackgroundRunner for DenoRunner {
             if let Some(dir) = deno::managed_deno_dir() {
                 cmd.env("DENO_DIR", dir);
             }
-            cmd.envs(spec.envs);
+            cmd.envs(spec.envs).envs(spec.package_env);
             spawn_group(cmd, scratch)
         })
     }
@@ -70,8 +84,10 @@ mod tests {
             code: "const n: number = 1; console.log('secret=' + Deno.env.get('KB_SECRET') + n);"
                 .into(),
             crates: vec![],
+            dependencies: vec![],
             workspace: dir.path().to_path_buf(),
             envs: vec![("KB_SECRET".into(), "s3cr3t".into())],
+            package_env: vec![],
         };
         let ctx = LaunchContext {
             report: Arc::new(|_| {}),
