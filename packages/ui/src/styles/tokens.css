@@ -585,3 +585,12 @@ html:not(.dark) .welcome-glow { opacity: 0.12; }
   font-size: 11px;
   line-height: 18px;
 }
+
+/* A short code to read aloud or type elsewhere: the GitHub device code. */
+@utility type-code-display {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+}

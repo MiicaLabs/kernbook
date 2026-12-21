@@ -17,6 +17,18 @@ const KIT_VARIANTS = {
     className:
       "border-divider bg-surface-card font-normal text-on-surface hover:bg-surface-hover aria-expanded:bg-surface-hover dark:border-divider dark:bg-surface-card dark:hover:bg-surface-hover",
   },
+  /** The same control on the panel surface: banners and the cell insert bar. */
+  "surface-panel": {
+    base: "outline",
+    className:
+      "border-divider bg-surface-panel font-normal text-on-surface hover:bg-surface-hover aria-expanded:bg-surface-hover dark:border-divider dark:bg-surface-panel dark:hover:bg-surface-hover",
+  },
+  /** The same control on the inset surface: rows of a list, the title bar. */
+  "surface-inset": {
+    base: "outline",
+    className:
+      "border-divider bg-surface-inset font-normal text-on-surface hover:bg-surface-hover aria-expanded:bg-surface-hover dark:border-divider dark:bg-surface-inset dark:hover:bg-surface-hover",
+  },
   /** A borderless control that stays in the background until hovered: toolbars, the status bar, list rows. */
   quiet: {
     base: "ghost",
@@ -30,9 +42,13 @@ const KIT_SIZES = {
   chip: "h-5 gap-1.5 rounded-full px-2 type-caption [&_svg:not([class*='size-'])]:size-3",
   "pill-xs": "h-6 gap-1 rounded-full px-2.5 type-caption [&_svg:not([class*='size-'])]:size-3",
   "pill-sm": "h-7 gap-1 rounded-full px-3 type-caption [&_svg:not([class*='size-'])]:size-3.5",
+  /** Title bar and toolbar pills: the pill-sm height with label-sized text. */
+  toolbar: "h-7 gap-1.5 rounded-full px-3 type-label [&_svg:not([class*='size-'])]:size-3.5",
   pill: "h-8 gap-1.5 rounded-full px-3.5 type-label [&_svg:not([class*='size-'])]:size-3.5",
   "pill-lg": "h-9 gap-2 rounded-full px-4 type-body",
   "pill-xl": "h-10 gap-2 rounded-full px-6 type-body-lg",
+  /** A square toolbar icon button with small corners: the title bar's panel and theme toggles. */
+  "icon-toolbar": "size-7 rounded-sm [&_svg:not([class*='size-'])]:size-4",
   "icon-chip": "size-5 rounded-full [&_svg:not([class*='size-'])]:size-3",
 } as const;
 

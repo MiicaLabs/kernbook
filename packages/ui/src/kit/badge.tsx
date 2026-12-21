@@ -30,6 +30,8 @@ const kitBadge = cva("", {
       sm: "h-auto px-1.5 py-0 type-caption",
       /** Caption-sized with room, for page headers and banners. */
       md: "h-5.5 gap-1.5 px-2.5 type-caption",
+      /** Label-sized, for onboarding and settings statuses. */
+      lg: "h-5.5 gap-1.5 px-2.5 type-label",
     },
   },
   compoundVariants: [

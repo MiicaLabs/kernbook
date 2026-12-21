@@ -18,6 +18,7 @@ export const TYPE_SCALE = [
   "prose",
   "code",
   "log",
+  "code-display",
 ] as const;
 
 // `type-*` sets the font size, so a later one replaces a primitive's `text-sm` instead of fighting it in the cascade.
