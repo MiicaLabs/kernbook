@@ -1,4 +1,12 @@
-import type { CodeLanguage, GitPullStrategy, Locale, ThemeModeSetting, ThemePreset, UserPreferences } from "../ports";
+import type {
+  CodeLanguage,
+  GitPullStrategy,
+  JsPackageManager,
+  Locale,
+  ThemeModeSetting,
+  ThemePreset,
+  UserPreferences,
+} from "../ports";
 
 export const CODE_FONT_PRESETS = ["system", "JetBrains Mono", "Fira Code"] as const;
 const MAX_FONT_LENGTH = 40;
@@ -33,6 +41,7 @@ export function defaultUserPreferences(navigatorLanguage?: string | null): UserP
     tabSize: 4,
     prewarmRustKernel: true,
     gitPullStrategy: "ff_only",
+    jsPackageManager: "pnpm",
     checkForUpdatesOnStartup: true,
     favoriteNotebooks: [],
   };
@@ -52,6 +61,7 @@ const THEME_MODES: readonly ThemeModeSetting[] = ["auto", "light", "dark"];
 const PRESETS: readonly ThemePreset[] = ["miica-obsidian", "quiet-studio", "warm-paper", "high-contrast"];
 export const CODE_LANGUAGES: readonly CodeLanguage[] = ["rust", "python", "sql", "ts", "js", "go"];
 const STRATEGIES: readonly GitPullStrategy[] = ["ff_only", "rebase"];
+export const JS_PACKAGE_MANAGERS: readonly JsPackageManager[] = ["pnpm", "npm", "bun", "deno"];
 
 /**
  * Merges the saved document over the defaults, field by field: a value of the wrong type or outside its
@@ -95,6 +105,7 @@ export function parseUserPreferences(json: string | null, navigatorLanguage?: st
     tabSize: oneOf([2, 4], raw.tabSize),
     prewarmRustKernel: bool(raw.prewarmRustKernel),
     gitPullStrategy: oneOf(STRATEGIES, raw.gitPullStrategy),
+    jsPackageManager: oneOf(JS_PACKAGE_MANAGERS, raw.jsPackageManager),
     checkForUpdatesOnStartup: bool(raw.checkForUpdatesOnStartup),
     favoriteNotebooks: paths(raw.favoriteNotebooks),
   };

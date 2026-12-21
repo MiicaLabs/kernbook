@@ -418,7 +418,9 @@ export const mockTransport: KernbookTransport = {
       cells: [{ kind: "markdown", id: "w1", source: template === "welcome" ? "# Welcome to kernbook" : `# ${name}` }],
     };
   },
-  syncCrates: async () => false,
+  syncDependencies: async () => ({ restartRequired: false, statuses: [] }),
+  getDependencyStatus: async () => [],
+  onDependencyStatusChanged: () => () => {},
   setCloseHandler: () => {},
   quitApp: async () => {},
   autoConfigure: async (steps, onEvent) => {

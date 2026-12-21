@@ -12,10 +12,7 @@ afterEach(cleanup);
 const drawer = (props: { activeCellLanguage?: string; cacheBytes: number; onClearCache?: () => void }) => (
   <InspectorDrawer
     trusted
-    showCrates={false}
-    crates={[]}
-    onAddCrate={() => {}}
-    onRemoveCrate={() => {}}
+    packages={null}
     width={270}
     onClearCache={() => {}}
     variables={[]}

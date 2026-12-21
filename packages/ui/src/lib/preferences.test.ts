@@ -42,6 +42,12 @@ describe("parseUserPreferences", () => {
     expect(prefs.themePreset).toBe("quiet-studio");
   });
 
+  it("defaults the JavaScript package manager to pnpm and keeps only known managers", () => {
+    expect(defaultUserPreferences("en").jsPackageManager).toBe("pnpm");
+    expect(parseUserPreferences(JSON.stringify({ jsPackageManager: "bun" })).jsPackageManager).toBe("bun");
+    expect(parseUserPreferences(JSON.stringify({ jsPackageManager: "yarn" })).jsPackageManager).toBe("pnpm");
+  });
+
   it("keeps favorites as distinct path strings", () => {
     expect(parseUserPreferences(JSON.stringify({ favoriteNotebooks: ["/a.md", 3, "", "/a.md", "/b.md"] })).favoriteNotebooks).toEqual(["/a.md", "/b.md"]);
     expect(parseUserPreferences(JSON.stringify({ favoriteNotebooks: "/a.md" })).favoriteNotebooks).toEqual([]);

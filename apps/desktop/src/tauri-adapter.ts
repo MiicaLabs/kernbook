@@ -9,7 +9,10 @@ import {
   type BackgroundTaskEvent,
   type BackgroundTaskInfo,
   type CacheStats,
+  type DependencyStatusEvent,
+  type DependencySyncResult,
   type DoctorCheck,
+  type EcosystemStatus,
   type ExecutionEvent,
   type GitBranchInfo,
   type GitCommitResult,
@@ -211,7 +214,18 @@ export const tauriTransport: KernbookTransport = {
   starterExists: () => invoke<boolean>("cmd_starter_exists"),
   createStarterWorkspace: (trust, template, inWorkspace, locale) =>
     invoke<OpenedNotebook>("cmd_create_starter_workspace", { trust, template, inWorkspace, locale }),
-  syncCrates: (crates) => invoke<boolean>("cmd_sync_crates", { crates }),
+  syncDependencies: (notebookPath, dependencies, jsPackageManager, force = false) =>
+    invoke<DependencySyncResult>("cmd_sync_dependencies", {
+      notebookPath,
+      dependencies,
+      jsPackageManager,
+      force,
+    }),
+  getDependencyStatus: () => invoke<EcosystemStatus[]>("cmd_get_dependency_status"),
+  onDependencyStatusChanged: (cb) => {
+    const unlisten = listen<DependencyStatusEvent>("dependency-status-changed", (event) => cb(event.payload));
+    return () => void unlisten.then((off) => off());
+  },
   setCloseHandler: (handler) => {
     closeHandler = handler;
     if (closeListening) return;

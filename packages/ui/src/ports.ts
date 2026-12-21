@@ -130,10 +130,60 @@ export interface CrateDependency {
   features: string[];
 }
 
+/** The languages a notebook dependency can belong to; `js` and `ts` share the JavaScript packages. */
+export type DependencyLanguage = "rust" | "python" | "js" | "ts" | "go";
+
+/** One notebook dependency: a Rust crate, a Python or JavaScript package, or a Go module. */
+export interface Dependency {
+  language: DependencyLanguage;
+  name: string;
+  version: string;
+  /** Rust only. */
+  features?: string[];
+  /** Rust only; absent means the crate's default features are on. */
+  defaultFeatures?: boolean;
+  /** Python only: `requests[socks]`. */
+  extras?: string[];
+  /** JavaScript only: a custom registry URL. */
+  registry?: string | null;
+  /** Go only: the module path, which may stand in for `name`. */
+  module?: string | null;
+}
+
+/** The package manager that installs JavaScript and TypeScript packages. */
+export type JsPackageManager = "pnpm" | "npm" | "bun" | "deno";
+
+/** The package worlds the host installs for a notebook. */
+export type PackageEcosystem = "python" | "js" | "go" | "rust";
+
+export type InstallState = "idle" | "installing" | "ready" | "error";
+
+/** How one ecosystem's packages stand: idle, installing, ready or failed (with the installer's log). */
+export interface EcosystemStatus {
+  ecosystem: PackageEcosystem;
+  state: InstallState;
+  message?: string | null;
+  log: string[];
+}
+
+export interface DependencySyncResult {
+  /** The Rust kernel still holds crates that were removed, so it must restart. */
+  restartRequired: boolean;
+  statuses: EcosystemStatus[];
+}
+
+export interface DependencyStatusEvent {
+  notebookPath: string;
+  statuses: EcosystemStatus[];
+}
+
 export interface NotebookDocument {
   path: string;
   default_kernel: string;
+  /** The Rust entries of `dependencies`, kept for background tasks and older documents. */
   crates: CrateDependency[];
+  /** Every dependency of the notebook; absent in documents saved before polyglot packages. */
+  dependencies?: Dependency[];
   cells: Cell[];
 }
 
@@ -429,6 +479,8 @@ export interface UserPreferences {
   tabSize: 2 | 4;
   prewarmRustKernel: boolean;
   gitPullStrategy: GitPullStrategy;
+  /** Installs JavaScript and TypeScript packages; `pnpm` unless changed. */
+  jsPackageManager: JsPackageManager;
   checkForUpdatesOnStartup: boolean;
   /** Absolute paths of the starred notebooks, pinned on top of Welcome and the sidebar, in starring order. */
   favoriteNotebooks: string[];
@@ -575,10 +627,20 @@ export interface KernbookTransport {
    */
   createStarterWorkspace(trust: boolean, template?: StarterTemplate, inWorkspace?: boolean, locale?: Locale): Promise<OpenedNotebook>;
   /**
-   * Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel;
-   * rejects with the kernel's error. Resolves to true when the kernel still holds removed crates and must restart.
+   * Makes `dependencies` the notebook's packages. Rust crates load into the running Rust kernel (rejects with its
+   * error); Python, JavaScript/TypeScript and Go packages install in the background with the chosen manager, only
+   * in a trusted workspace. `force` reinstalls an unchanged manifest (Retry). Progress comes through
+   * `onDependencyStatusChanged`.
    */
-  syncCrates(crates: CrateDependency[]): Promise<boolean>;
+  syncDependencies(
+    notebookPath: string,
+    dependencies: Dependency[],
+    jsPackageManager: JsPackageManager,
+    force?: boolean,
+  ): Promise<DependencySyncResult>;
+  getDependencyStatus(): Promise<EcosystemStatus[]>;
+  /** Calls `cb` when an ecosystem's install state changes. Returns the unsubscribe function. */
+  onDependencyStatusChanged(cb: (event: DependencyStatusEvent) => void): () => void;
 
   /** While set, closing the window calls `handler` instead of closing; call `quitApp` to close for real. */
   setCloseHandler(handler: (() => void) | null): void;

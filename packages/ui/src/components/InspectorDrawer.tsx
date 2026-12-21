@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { mirrorStore, useMirror } from "../stores/mirrorStore";
-import { Lock, Plus, RefreshCw, X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
 import { Card } from "../primitives/card";
-import { Input } from "../primitives/input";
 import { ScrollArea } from "../primitives/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";
 import type { VariableInfo } from "../ports";
+import { PackagesPanel, type PackagesPanelProps } from "./PackagesPanel";
 import { RustCacheSection } from "./RustCacheSection";
 
 /** Scrolls to an outline entry: a code cell id, or `<cell id>:<n>` for the nth heading of a note. */
@@ -20,13 +20,6 @@ export function scrollToOutlineItem(id: string) {
   target?.scrollIntoView({ block: "center" });
 }
 
-export interface CrateEntry {
-  name: string;
-  version: string;
-  features: string[];
-  compiling?: boolean;
-}
-
 const ENGINES: { source: VariableInfo["source"]; label: string }[] = [
   { source: "duckdb", label: "SQL" },
   { source: "rust", label: "Rust" },
@@ -35,10 +28,7 @@ const ENGINES: { source: VariableInfo["source"]; label: string }[] = [
 
 export function InspectorDrawer({
   trusted,
-  showCrates,
-  crates,
-  onAddCrate,
-  onRemoveCrate,
+  packages,
   width,
   activeCellLanguage,
   cacheBytes,
@@ -50,12 +40,8 @@ export function InspectorDrawer({
   tabRequest = null,
 }: {
   trusted: boolean;
-  /** Crates only apply to Rust cells, so the panel is hidden for a notebook without any. */
-  showCrates: boolean;
-  crates: CrateEntry[];
-  /** `name` or `name@version`. */
-  onAddCrate: (spec: string) => void;
-  onRemoveCrate: (name: string) => void;
+  /** The notebook's packages; null hides the tab, as for a notebook with nothing but SQL. */
+  packages: PackagesPanelProps | null;
   /** Width in px, set by the resize handle. */
   width: number;
   /** Language of the cell being edited; the cache section only shows for Rust. */
@@ -71,28 +57,21 @@ export function InspectorDrawer({
   tabRequest?: { tab: string; at: number } | null;
 }) {
   const { t } = useI18n();
-  const [crateInput, setCrateInput] = useState("");
   const mirror = useMirror();
-  const [tab, setTab] = useState(showCrates ? "crates" : "variables");
+  const showPackages = packages !== null;
+  const [tab, setTab] = useState(showPackages ? "packages" : "variables");
   // A cell that starts mirroring brings its tab forward; one that stops gives the tab back.
   useEffect(() => {
     if (mirror.cellId) setTab("mirror");
     else setTab((current) => (current === "mirror" ? "variables" : current));
   }, [mirror.cellId]);
   useEffect(() => {
-    if (!showCrates) setTab((current) => (current === "crates" ? "variables" : current));
-  }, [showCrates]);
+    if (!showPackages) setTab((current) => (current === "packages" ? "variables" : current));
+  }, [showPackages]);
   useEffect(() => {
     if (tabRequest) setTab(tabRequest.tab);
   }, [tabRequest]);
-  const tabCount = 2 + Number(showCrates) + Number(!!mirror.cellId);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!trusted || !crateInput.trim()) return;
-    onAddCrate(crateInput.trim());
-    setCrateInput("");
-  };
+  const tabCount = 2 + Number(showPackages) + Number(!!mirror.cellId);
 
   return (
     <aside
@@ -107,9 +86,9 @@ export function InspectorDrawer({
               style={{ gridTemplateColumns: `repeat(${tabCount}, minmax(0, 1fr))` }}
               className={`w-full grid bg-surface-inset border border-divider p-1 rounded-[10px]`}
             >
-              {showCrates && (
-                <TabsTrigger value="crates" className="text-xs rounded-[6px]">
-                  {t("inspector.crates")}
+              {showPackages && (
+                <TabsTrigger value="packages" className="text-xs rounded-[6px]">
+                  {t("inspector.packages")}
                 </TabsTrigger>
               )}
               <TabsTrigger value="variables" className="text-xs rounded-[6px]">
@@ -125,71 +104,11 @@ export function InspectorDrawer({
               )}
             </TabsList>
 
-            {showCrates && <TabsContent value="crates" className="mt-3 flex flex-col gap-3">
-              <form
-                onSubmit={handleSubmit}
-                className="flex items-center gap-2 px-3 py-1 rounded-full bg-surface-inset border border-divider focus-within:border-primary/60"
-              >
-                {trusted ? (
-                  <Plus className="w-3.5 h-3.5 text-primary shrink-0" />
-                ) : (
-                  <Lock className="w-3.5 h-3.5 text-on-surface-muted shrink-0" />
-                )}
-                <Input
-                  value={crateInput}
-                  onChange={(e) => setCrateInput(e.target.value)}
-                  disabled={!trusted}
-                  placeholder={trusted ? t("inspector.addCrate") : t("inspector.addCratePaused")}
-                  aria-label={t("inspector.addCrateLabel")}
-                  className="h-6 border-0 bg-transparent p-0 text-[13px] shadow-none focus-visible:ring-0"
-                />
-              </form>
-
-              <div className="flex flex-col gap-2">
-                {crates.map((crate) => (
-                  <Card
-                    key={crate.name}
-                    size="sm"
-                    className="rounded-[10px] gap-1.5 p-3 ring-0 border border-divider bg-surface-card"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[14px] font-medium text-on-surface">
-                        {crate.name}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`font-mono text-[11px] tabular-nums ${
-                            crate.compiling ? "text-amber" : "text-on-surface-variant"
-                          }`}
-                        >
-                          {crate.version}
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          onClick={() => onRemoveCrate(crate.name)}
-                          aria-label={t("inspector.removeCrate", { name: crate.name })}
-                          className="size-4 text-on-surface-muted hover:bg-transparent hover:text-primary"
-                        >
-                          <X className="size-3" />
-                        </Button>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {crate.features.map((feat) => (
-                        <Badge
-                          key={feat}
-                          variant="outline"
-                          className="h-auto border-divider bg-surface-inset font-mono text-[11px] font-normal text-on-surface-variant"
-                        >
-                          {feat}
-                        </Badge>
-                      ))}
-                    </div>
-                  </Card>
-                ))}
-              </div>
-            </TabsContent>}
+            {packages && (
+              <TabsContent value="packages" className="mt-3">
+                <PackagesPanel {...packages} />
+              </TabsContent>
+            )}
 
             <TabsContent value="variables" className="mt-3 flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">

@@ -55,8 +55,10 @@ import { useWorkspaceWatch } from "./hooks/use-workspace-watch";
 import type {
   CachedCellOutput,
   Cell,
-  CrateDependency,
+  Dependency,
+  DependencyLanguage,
   DoctorCheck,
+  EcosystemStatus,
   KernbookTransport,
   KernelDescriptor,
   NotebookDocument,
@@ -92,6 +94,15 @@ import { I18nProvider, translate, useI18n } from "./i18n";
 import { PreferencesProvider } from "./lib/preferences-context";
 import { emptyManifest, isIgnored } from "./lib/manifest-filter";
 import { defaultUserPreferences, parseUserPreferences } from "./lib/preferences";
+import {
+  DEPENDENCY_LANGUAGES,
+  hasPackageCells,
+  notebookDependencies,
+  removeDependency,
+  upsertDependency,
+  versionLabel,
+  withDependencies,
+} from "./lib/dependencies";
 import { followPreferences } from "./theme/apply";
 import { currentPlatform } from "./lib/platform";
 import { cellsToRun, type RunScope } from "./lib/run-scope";
@@ -258,6 +269,8 @@ function KernbookShell({
   // unsaved edits are left alone, except that a file removed from disk is flagged unsaved so Save restores it.
   const docRef = useRef(doc);
   docRef.current = doc;
+  const syncedPathRef = useRef<string | null>(null);
+  const [packageStatuses, setPackageStatuses] = useState<EcosystemStatus[]>([]);
   const filesRef = useRef(files);
   filesRef.current = files;
   const syncFilesFromDisk = useCallback(() => {
@@ -471,7 +484,8 @@ function KernbookShell({
 
   const showOpened = ({ cached_outputs, ...opened }: OpenedNotebook, navigate = true) => {
     clearVariables();
-    syncCrates(opened.crates).catch((err) => toast.error(String(err)));
+    syncedPathRef.current = opened.path;
+    syncDependencies(opened.path, notebookDependencies(opened)).catch((err) => toast.error(String(err)));
     setDoc(opened);
     setCachedOutputs(Object.fromEntries(cached_outputs.map((c) => [c.cell_id, c])));
     setDirty(false);
@@ -557,11 +571,13 @@ function KernbookShell({
     discardable(() => {
       clearVariables();
       void transport.stopKernel().catch(() => {});
-      syncCrates([]).catch(() => {});
+      syncedPathRef.current = "";
+      syncDependencies("", []).catch(() => {});
       setDoc({
         path: "",
         default_kernel: "rust",
         crates: [],
+        dependencies: [],
         cells: [newCell("rust")],
       });
       setCachedOutputs({});
@@ -583,7 +599,8 @@ function KernbookShell({
       clearVariables();
       void transport.stopKernel().catch(() => {});
       void transport.closeNotebook().catch(() => {});
-      syncCrates([]).catch(() => {});
+      syncedPathRef.current = null;
+      syncDependencies("", []).catch(() => {});
       setDoc(null);
       setCachedOutputs({});
       setDirty(false);
@@ -779,20 +796,21 @@ function KernbookShell({
 
   const handleDeleteCell = (id: string) => updateCells((cells) => cells.filter((c) => c.id !== id));
 
-  // Hands the notebook's crates to the host; a restart is needed once the kernel holds one that was removed.
-  const syncCrates = (crates: CrateDependency[]) =>
-    transport.syncCrates(crates).then((needsRestart) => {
-      if (needsRestart) {
-        toast.warning(t("app.restartForCrates"));
-      }
+  // Hands the notebook's packages to the host. Crates load into the Rust kernel right away and the other
+  // ecosystems install in the background; their progress arrives as status events.
+  const syncDependencies = (path: string, dependencies: Dependency[], force = false) =>
+    transport.syncDependencies(path, dependencies, userPrefs.jsPackageManager, force).then((result) => {
+      setPackageStatuses(result.statuses);
+      if (result.restartRequired) toast.warning(t("app.restartForCrates"));
     });
 
-  const changeCrates = (crates: CrateDependency[], done: string) => {
+  const changeDependencies = (dependencies: Dependency[], done: string) => {
     if (!doc) return;
-    toast.promise(syncCrates(crates), {
-      loading: t("app.updatingCrates"),
+    syncedPathRef.current = doc.path;
+    toast.promise(syncDependencies(doc.path, dependencies), {
+      loading: t("app.updatingPackages"),
       success: () => {
-        setDoc((d) => d && { ...d, crates });
+        setDoc((d) => d && withDependencies(d, dependencies));
         setDirty(true);
         return done;
       },
@@ -800,29 +818,61 @@ function KernbookShell({
     });
   };
 
-  const handleAddCrate = (spec: string) => {
+  const handleSavePackage = (entered: Dependency, replacing?: Dependency) => {
     if (!doc) return;
-    const at = spec.indexOf("@");
-    const name = (at < 0 ? spec : spec.slice(0, at)).trim();
-    const version = (at < 0 ? "" : spec.slice(at + 1)).trim() || "*";
-    const kept = doc.crates.find((c) => c.name === name);
-    if (kept?.version === version) {
-      toast.info(t("app.crateAlreadyAdded", { name }));
-      return;
-    }
-    changeCrates(
-      [...doc.crates.filter((c) => c.name !== name), { name, version, features: kept?.features ?? [] }],
-      t("app.crateAdded", { name, version }),
+    // A crate needs a version requirement; `*` means any.
+    const dependency = entered.language === "rust" && entered.version === "" ? { ...entered, version: "*" } : entered;
+    const current = notebookDependencies(doc);
+    const name = dependency.language === "go" && dependency.module ? dependency.module : dependency.name;
+    const existed = replacing !== undefined || current.some((d) => d.language === dependency.language && d.name === dependency.name);
+    changeDependencies(
+      upsertDependency(current, dependency, replacing),
+      existed ? t("app.packageUpdated", { name }) : t("app.packageAdded", { name, version: versionLabel(dependency) }),
     );
   };
 
-  const handleRemoveCrate = (name: string) =>
+  const handleRemovePackage = (dependency: Dependency) =>
     doc &&
-    changeCrates(
-      doc.crates.filter((c) => c.name !== name),
-      t("app.crateRemoved", { name }),
+    changeDependencies(
+      removeDependency(notebookDependencies(doc), dependency),
+      t("app.packageRemoved", { name: dependency.name }),
     );
 
+  // A notebook saved under a new name is another folder of packages: they install again for it.
+  useEffect(() => {
+    if (!doc || syncedPathRef.current === doc.path) return;
+    syncedPathRef.current = doc.path;
+    const dependencies = notebookDependencies(doc);
+    if (dependencies.length > 0) syncDependencies(doc.path, dependencies).catch((err) => toast.error(String(err)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new path re-syncs
+  }, [doc?.path]);
+
+  // Install progress comes from the host while the user keeps working.
+  useEffect(
+    () =>
+      transport.onDependencyStatusChanged((event) => {
+        if (event.notebookPath === docRef.current?.path) setPackageStatuses(event.statuses);
+      }),
+    [transport],
+  );
+
+  const packagesPanel = (() => {
+    if (!doc) return null;
+    const dependencies = notebookDependencies(doc);
+    if (dependencies.length === 0 && !hasPackageCells(doc)) return null;
+    const active = DEPENDENCY_LANGUAGES.find((l) => l === activeCellLanguage);
+    const fallback: DependencyLanguage = DEPENDENCY_LANGUAGES.find((l) => l === userPrefs.defaultCellLanguage) ?? "rust";
+    return {
+      trusted,
+      dependencies,
+      statuses: packageStatuses,
+      manager: userPrefs.jsPackageManager,
+      defaultLanguage: active ?? fallback,
+      onSave: handleSavePackage,
+      onRemove: handleRemovePackage,
+      onRetry: () => void syncDependencies(doc.path, dependencies, true).catch((err) => toast.error(String(err))),
+    };
+  })();
 
   // Code cells are numbered like their editors, which skip the notes.
   let codeCount = 0;
@@ -1392,12 +1442,7 @@ function KernbookShell({
         {showInspector && doc && (
           <InspectorDrawer
             trusted={trusted}
-            showCrates={
-              doc.crates.length > 0 || doc.cells.some((c) => c.kind === "code" && c.language === "rust")
-            }
-            crates={doc.crates}
-            onAddCrate={handleAddCrate}
-            onRemoveCrate={handleRemoveCrate}
+            packages={packagesPanel}
             width={widths.right}
             activeCellLanguage={activeCellLanguage}
             cacheBytes={rustCache.bytes}
