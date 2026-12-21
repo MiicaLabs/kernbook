@@ -31,6 +31,8 @@ import {
   type PoolStateDto,
   type RecentNotebook,
   type RecentWorkspace,
+  type Revision,
+  type RevisionDetail,
   type RuntimeStatusSummary,
   type RustCacheStatus,
   type SecretMeta,
@@ -222,6 +224,12 @@ export const tauriTransport: KernbookTransport = {
       force,
     }),
   getDependencyStatus: () => invoke<EcosystemStatus[]>("cmd_get_dependency_status"),
+  listRevisions: (notebookPath) => invoke<Revision[]>("cmd_list_revisions", { notebookPath }),
+  getRevision: (notebookPath, revisionId) => invoke<RevisionDetail>("cmd_get_revision", { notebookPath, revisionId }),
+  renameRevision: (notebookPath, revisionId, title) =>
+    invoke<void>("cmd_rename_revision", { notebookPath, revisionId, title }),
+  restoreRevision: (notebookPath, revisionId) =>
+    invoke<OpenedNotebook>("cmd_restore_revision", { notebookPath, revisionId }),
   onDependencyStatusChanged: (cb) => {
     const unlisten = listen<DependencyStatusEvent>("dependency-status-changed", (event) => cb(event.payload));
     return () => void unlisten.then((off) => off());

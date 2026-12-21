@@ -420,6 +420,14 @@ export const mockTransport: KernbookTransport = {
   },
   syncDependencies: async () => ({ restartRequired: false, statuses: [] }),
   getDependencyStatus: async () => [],
+  listRevisions: async () => [],
+  getRevision: async () => {
+    throw new Error("no such revision");
+  },
+  renameRevision: async () => {},
+  restoreRevision: async () => {
+    throw new Error("no such revision");
+  },
   onDependencyStatusChanged: () => () => {},
   setCloseHandler: () => {},
   quitApp: async () => {},
