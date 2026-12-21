@@ -221,7 +221,8 @@ export function RevisionsView({
   };
 
   return (
-    <div data-testid="revisions-view" className="mx-auto flex max-w-[1200px] flex-col gap-6 pb-8">
+    // The page fills the pane: the header and toolbars stay put, only the revision list and the diff scroll.
+    <div data-testid="revisions-view" className="mx-auto flex h-full min-h-0 w-full max-w-[1200px] min-w-0 flex-col gap-6">
       <PageHeader
         icon={History}
         title={t("revisions.title")}
@@ -241,8 +242,8 @@ export function RevisionsView({
           <p className="max-w-sm text-[13px] text-on-surface-muted">{notebookPath ? t("revisions.empty") : t("revisions.noNotebook")}</p>
         </div>
       ) : (
-        <div className="grid items-start gap-6 xl:grid-cols-[18rem_minmax(0,1fr)]">
-          <section aria-label={t("revisions.list")} className="flex flex-col gap-3">
+        <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)]">
+          <section aria-label={t("revisions.list")} className="flex min-h-0 flex-col gap-3">
             <div className="relative">
               <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-on-surface-muted" />
               <Input
@@ -254,8 +255,8 @@ export function RevisionsView({
                 className="h-8 bg-surface-inset pl-8 text-[13px]"
               />
             </div>
-            {/* The cap sits on the viewport: a `max-height` on the root leaves the full-size viewport unbounded. */}
-            <ScrollArea className="[&>[data-slot=scroll-area-viewport]]:max-h-64 xl:[&>[data-slot=scroll-area-viewport]]:max-h-[60vh]">
+            {/* Above the diff on a narrow window the list keeps a short cap (on the viewport: the root's height does not bound it); beside it, the list takes the column's height. */}
+            <ScrollArea className="min-h-0 flex-1 max-lg:[&>[data-slot=scroll-area-viewport]]:max-h-48">
               <ol data-testid="revision-list" className="flex flex-col gap-0.5 pr-2">
                 {visible.map((r) => (
                   <RevisionItem
@@ -275,7 +276,7 @@ export function RevisionsView({
           </section>
 
           {selected && notebookPath && (
-            <section aria-label={t("revisions.compare")} className="flex min-w-0 flex-col gap-4">
+            <section aria-label={t("revisions.compare")} className="flex min-h-0 min-w-0 flex-col gap-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-1">
                   <RevisionTitle key={selected.id} revision={selected} path={notebookPath} onRenamed={onRenamed} />
@@ -335,7 +336,9 @@ export function RevisionsView({
               {failed ? (
                 <p className="text-[13px] text-on-error-container">{t("revisions.loadFailed")}</p>
               ) : ready ? (
-                <DiffView key={`${base?.id ?? "none"}-${selected.id}`} oldText={oldText ?? ""} newText={newText} mode={mode} />
+                <div data-testid="revision-diff-scroll" className="min-h-40 flex-1 overflow-y-auto overflow-x-hidden rounded-card">
+                  <DiffView key={`${base?.id ?? "none"}-${selected.id}`} oldText={oldText ?? ""} newText={newText} mode={mode} />
+                </div>
               ) : (
                 <p className="text-[13px] text-on-surface-muted">{t("revisions.loading")}</p>
               )}
