@@ -26,6 +26,17 @@ const KERNELS: { name: string; language: CellLanguage; label: string }[] = [
 
 const kernelOf = (name: string) => KERNELS.find((k) => name.startsWith(k.name)) ?? KERNELS[0];
 
+/** The running session's kernel, by the name the host starts it under: one Deno kernel runs TypeScript and JavaScript, GoNB runs Go. */
+const RUNNING: Record<string, { language: CellLanguage; label: string }> = {
+  rust: { language: "rust", label: "Rust" },
+  python3: { language: "python", label: "Python" },
+  python: { language: "python", label: "Python" },
+  deno: { language: "ts", label: "TypeScript / JavaScript" },
+  gonb: { language: "go", label: "Go" },
+};
+/** A name the bar does not know is shown as is, never as another language. */
+const runningKernelOf = (name: string): { language: CellLanguage | null; label: string } => RUNNING[name] ?? { language: null, label: name };
+
 const ITEM = "h-5 gap-1.5 rounded-full px-2 text-[11px] font-normal text-on-surface-variant hover:bg-surface-hover hover:text-on-surface";
 
 /**
@@ -56,7 +67,7 @@ export function StatusBar({
 }) {
   const { t, locale } = useI18n();
   const [notesOpen, setNotesOpen] = useState(false);
-  const active = activeKernel ? kernelOf(activeKernel) : null;
+  const active = activeKernel ? runningKernelOf(activeKernel) : null;
 
   return (
     <footer data-testid="status-bar" className="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-divider bg-surface-panel px-3 text-[11px] select-none">
@@ -91,7 +102,7 @@ export function StatusBar({
                 aria-hidden
                 className={`size-2 rounded-full ${active && kernelReady ? "bg-emerald kernel-breathe" : active ? "bg-amber" : "bg-on-surface-muted"}`}
               />
-              {active && <LanguageGlyph language={active.language} size={14} />}
+              {active?.language && <LanguageGlyph language={active.language} size={14} />}
               <span>{active ? active.label : t("app.noKernel")}</span>
               <ChevronUp className="size-3" />
             </DropdownMenuTrigger>
