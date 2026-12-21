@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { mirrorStore, useMirror } from "../stores/mirrorStore";
-import { RefreshCw, X } from "lucide-react";
+import { History, ListTree, Package, PictureInPicture2, RefreshCw, Variable, X, type LucideIcon } from "lucide-react";
 import { useI18n } from "../i18n";
 import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
 import { Card } from "../primitives/card";
 import { ScrollArea } from "../primitives/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../primitives/tooltip";
 import type { VariableInfo } from "../ports";
 import { HistoryPanel, type HistoryPanelProps } from "./HistoryPanel";
 import { PackagesPanel, type PackagesPanelProps } from "./PackagesPanel";
@@ -64,7 +65,8 @@ export function InspectorDrawer({
   const mirror = useMirror();
   const showPackages = packages !== null;
   const showHistory = history !== null;
-  const [tab, setTab] = useState(showPackages ? "packages" : "variables");
+  // Packages come first only for a notebook that has some; otherwise the variables do.
+  const [tab, setTab] = useState(packages && packages.dependencies.length > 0 ? "packages" : "variables");
   // A cell that starts mirroring brings its tab forward; one that stops gives the tab back.
   useEffect(() => {
     if (mirror.cellId) setTab("mirror");
@@ -79,7 +81,13 @@ export function InspectorDrawer({
   useEffect(() => {
     if (tabRequest) setTab(tabRequest.tab);
   }, [tabRequest]);
-  const tabCount = 2 + Number(showPackages) + Number(showHistory) + Number(!!mirror.cellId);
+  const tabs: { value: string; label: string; icon: LucideIcon }[] = [
+    ...(showPackages ? [{ value: "packages", label: t("inspector.packages"), icon: Package }] : []),
+    { value: "variables", label: t("inspector.variables"), icon: Variable },
+    { value: "outline", label: t("inspector.outline"), icon: ListTree },
+    ...(showHistory ? [{ value: "history", label: t("inspector.history"), icon: History }] : []),
+    ...(mirror.cellId ? [{ value: "mirror", label: t("inspector.mirror"), icon: PictureInPicture2 }] : []),
+  ];
 
   return (
     <aside
@@ -90,32 +98,31 @@ export function InspectorDrawer({
       <ScrollArea className="flex-1">
         <div className="p-3">
           <Tabs value={tab} onValueChange={(value) => setTab(String(value))} className="flex flex-col w-full">
-            <TabsList
-              style={{ gridTemplateColumns: `repeat(${tabCount}, minmax(0, 1fr))` }}
-              className={`w-full grid bg-surface-inset border border-divider p-1 rounded-[10px]`}
-            >
-              {showPackages && (
-                <TabsTrigger value="packages" className="text-xs rounded-[6px]">
-                  {t("inspector.packages")}
-                </TabsTrigger>
-              )}
-              <TabsTrigger value="variables" className="text-xs rounded-[6px]">
-                {t("inspector.variables")}
-              </TabsTrigger>
-              <TabsTrigger value="outline" className="text-xs rounded-[6px]">
-                {t("inspector.outline")}
-              </TabsTrigger>
-              {showHistory && (
-                <TabsTrigger value="history" className="text-xs rounded-[6px]">
-                  {t("inspector.history")}
-                </TabsTrigger>
-              )}
-              {mirror.cellId && (
-                <TabsTrigger value="mirror" className="text-xs rounded-[6px]">
-                  {t("inspector.mirror")}
-                </TabsTrigger>
-              )}
-            </TabsList>
+            {/* Icons keep the bar calm at any drawer width; each names itself in a tooltip and to screen readers. */}
+            <TooltipProvider delay={300}>
+              <TabsList
+                style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
+                className="grid w-full rounded-[10px] border border-divider bg-surface-inset p-1"
+              >
+                {tabs.map(({ value, label, icon: Icon }) => (
+                  <Tooltip key={value}>
+                    <TooltipTrigger
+                      render={
+                        <TabsTrigger
+                          value={value}
+                          aria-label={label}
+                          data-testid={`inspector-tab-${value}`}
+                          className="min-w-0 rounded-[6px] px-1"
+                        />
+                      }
+                    >
+                      <Icon aria-hidden className="size-4" />
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">{label}</TooltipContent>
+                  </Tooltip>
+                ))}
+              </TabsList>
+            </TooltipProvider>
 
             {packages && (
               <TabsContent value="packages" className="mt-3">
