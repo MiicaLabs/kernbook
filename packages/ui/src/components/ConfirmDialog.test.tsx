@@ -52,4 +52,19 @@ describe("ConfirmDialog", () => {
     show({ icon: <svg data-testid="intent" /> });
     expect(screen.getByTestId("intent")).toBeTruthy();
   });
+
+  it("lays the header out left-aligned with the icon in the text row, not in a centered grid", () => {
+    show({ icon: <svg data-testid="intent" /> });
+    const dialog = screen.getByRole("alertdialog");
+    const header = dialog.querySelector('[data-slot="alert-dialog-header"]') as HTMLElement;
+    expect(header.className.split(" ")).toContain("flex");
+    expect(header.className).toContain("flex-col");
+    expect(header.className).toContain("text-left");
+    expect(header.className).not.toContain("place-items-center");
+    const row = header.firstElementChild as HTMLElement;
+    expect(row.className).toContain("items-start");
+    expect(row.querySelector('[data-slot="alert-dialog-media"]')).toBeTruthy();
+    expect(row.textContent).toContain("Discard?");
+    expect(row.textContent).toContain("Edits were not saved.");
+  });
 });
