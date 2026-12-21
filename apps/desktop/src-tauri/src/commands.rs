@@ -31,6 +31,7 @@ pub mod cache;
 pub mod dependencies;
 pub mod git;
 pub mod manifest;
+pub mod revisions;
 pub mod runtime;
 pub mod updates;
 pub mod window;
@@ -778,9 +779,26 @@ pub async fn cmd_load_notebook(
     // The notebook being replaced leaves no tables or variables behind.
     reset_notebook_runtime(&state).await;
     state.remember(None, Some(&file)).await;
-    let doc = parse_markdown_notebook(path.as_str(), &text);
+    revisions::record_revision(
+        &state,
+        &file,
+        &text,
+        kernbook_storage::revisions::source::EXTERNAL,
+        None,
+    )
+    .await;
+    open_parsed(&state, &path, &text).await
+}
+
+/// The notebook `text` of the file at `path`, with the cell runs the cache holds for it.
+pub(crate) async fn open_parsed(
+    state: &AppState,
+    path: &str,
+    text: &str,
+) -> Result<OpenedNotebook, String> {
+    let doc = parse_markdown_notebook(path, text);
     let mut cached_outputs = Vec::new();
-    if let Some(key) = canonical(&path) {
+    if let Some(key) = canonical(path) {
         state.record_recent(&key).await;
         match state.db.notebook_outputs(&key).await {
             Ok(rows) => cached_outputs = hydrate(&doc, rows),
@@ -809,8 +827,16 @@ pub async fn cmd_save_notebook(
             std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf());
         shared_echo_guard().record(&canonical_parent.join(name));
     }
-    kernbook_storage::fs::write_atomic(&file, &serialize_markdown_notebook(&doc))
-        .map_err(|e| e.to_string())?;
+    let text = serialize_markdown_notebook(&doc);
+    kernbook_storage::fs::write_atomic(&file, &text).map_err(|e| e.to_string())?;
+    revisions::record_revision(
+        &state,
+        &file,
+        &text,
+        kernbook_storage::revisions::source::SAVE,
+        None,
+    )
+    .await;
     state.enter_folder_of(&file).await;
     state.remember(None, Some(&file)).await;
     if let Some(key) = canonical(&file.to_string_lossy()) {
