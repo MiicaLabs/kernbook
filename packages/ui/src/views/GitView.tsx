@@ -15,7 +15,7 @@ const HISTORY_LIMIT = 50;
  * The Git page: changes, commit, pull and push on the left; local branches and the recent history on the right.
  * Switching branch is blocked while the open notebook has unsaved edits, so they never land on the wrong branch.
  */
-export function GitView({ strategy, unsaved, onChanged, onBranchSwitched }: {
+export function GitView({ strategy, unsaved, onChanged, onBranchSwitched, embedded = false }: {
   strategy: GitPullStrategy;
   /** The open notebook has edits not yet written to disk. */
   unsaved: boolean;
@@ -23,6 +23,8 @@ export function GitView({ strategy, unsaved, onChanged, onBranchSwitched }: {
   onChanged: () => void;
   /** Called after a switch or a new branch, so the open notebook is read again from disk. */
   onBranchSwitched: () => void;
+  /** Shown inside another page: no page title, only the branch and the Refresh button. */
+  embedded?: boolean;
 }) {
   const transport = useTransport();
   const { t, locale } = useI18n();
@@ -73,18 +75,28 @@ export function GitView({ strategy, unsaved, onChanged, onBranchSwitched }: {
   const date = (ts: number) => new Date(ts * 1000).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
   return (
-    <div data-testid="git-view" className="mx-auto flex max-w-[1100px] flex-col gap-6 pb-8">
-      <PageHeader
-        icon={GitBranch}
-        title={t("git.title")}
-        subtitle={current ? t("git.onBranch", { name: current }) : undefined}
-        actions={
+    <div data-testid="git-view" className={embedded ? "flex flex-col gap-6" : "mx-auto flex max-w-[1100px] flex-col gap-6 pb-8"}>
+      {embedded ? (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[13px] text-on-surface-variant">{current ? t("git.onBranch", { name: current }) : null}</p>
           <Button variant="outline" size="sm" onClick={refresh} className={PAGE_BUTTON}>
             <RefreshCw className="size-3.5" />
             {t("git.refresh")}
           </Button>
-        }
-      />
+        </div>
+      ) : (
+        <PageHeader
+          icon={GitBranch}
+          title={t("git.title")}
+          subtitle={current ? t("git.onBranch", { name: current }) : undefined}
+          actions={
+            <Button variant="outline" size="sm" onClick={refresh} className={PAGE_BUTTON}>
+              <RefreshCw className="size-3.5" />
+              {t("git.refresh")}
+            </Button>
+          }
+        />
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <section aria-label={t("git.changes")} className="rounded-card border border-divider bg-surface-card p-4 cell-elevation">
