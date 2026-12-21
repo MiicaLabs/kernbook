@@ -45,39 +45,38 @@ export function UpdateBanner({
       className="flex shrink-0 items-start justify-between gap-3 border-b border-divider bg-primary-container px-4 py-2 text-on-primary-container"
     >
       <div className="flex min-w-0 flex-col gap-1">
-        <p className="flex items-center gap-2 text-[13px] font-medium">
+        <p className="flex items-center gap-2 type-body font-medium">
           <Download aria-hidden className="size-4 shrink-0" />
           {t("update.title", { latest })}
         </p>
-        <p className="text-[12px]" data-testid="update-versions">
+        <p className="type-label" data-testid="update-versions">
           {t("update.versions", { current: update.current_version, latest })}
         </p>
         {platform === "mac" ? (
           <>
-            <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            <div className="flex flex-wrap items-center gap-2 type-label">
               <span>{t("update.brewHint")}</span>
-              <code data-testid="update-brew-command" className="rounded-md bg-surface-card px-2 py-0.5 font-mono text-[12px] text-on-surface">
+              <code data-testid="update-brew-command" className="rounded-md bg-surface-card px-2 py-0.5 font-mono type-label text-on-surface">
                 {BREW_UPGRADE_COMMAND}
               </code>
-              <Button variant="outline" size="xs" data-testid="update-copy" onClick={() => void copy()} className="h-6 gap-1 rounded-full border-divider bg-surface-card text-[11px] text-on-surface">
+              <Button variant="surface" size="pill-xs" data-testid="update-copy" onClick={() => void copy()}>
                 {copied ? <Check className="size-3 text-emerald" /> : <Copy className="size-3" />}
                 {copied ? t("common.copied") : t("update.copyBrew")}
               </Button>
             </div>
-            <p className="text-[11px]" data-testid="update-quarantine">{t("update.quarantine")}</p>
+            <p className="type-caption" data-testid="update-quarantine">{t("update.quarantine")}</p>
           </>
         ) : (
-          <p className="text-[12px]" data-testid="update-linux-hint">{t("update.linuxHint")}</p>
+          <p className="type-label" data-testid="update-linux-hint">{t("update.linuxHint")}</p>
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {update.release_url && (
           <Button
-            variant="outline"
-            size="sm"
+            variant="surface"
+            size="pill-sm"
             data-testid="update-release-link"
             onClick={() => onOpenUrl(update.release_url as string)}
-            className="h-7 rounded-full border-divider bg-surface-card text-[11px] text-on-surface"
           >
             {platform === "mac" ? t("update.releaseNotes") : t("update.openRelease")}
           </Button>

@@ -1,5 +1,5 @@
 import { ChevronRight, Star, FilePlus2, FileText, FolderOpen, FileUp, TriangleAlert, X } from "lucide-react";
-import { Badge, Button } from "../kit";
+import { Badge, Button, SectionTitle, EmptyState } from "../kit";
 import type { CSSProperties, ReactNode } from "react";
 import { BrandMonogram } from "../components/BrandMonogram";
 import { LanguageGlyph } from "../components/LanguageGlyph";
@@ -72,15 +72,15 @@ export function WelcomeView({
           <span {...reveal(0)}>
             <BrandMonogram size={32} />
           </span>
-          <h1 {...reveal(1)} className="welcome-reveal mt-2 text-[35px] leading-[1.15] font-semibold tracking-[-0.035em] text-on-surface">
+          <h1 {...reveal(1)} className="welcome-reveal mt-2 type-display text-on-surface">
             {t("welcome.title")}
           </h1>
-          <p {...reveal(2)} className="welcome-reveal text-[16px] text-on-surface-variant">{t("welcome.subtitle")}</p>
+          <p {...reveal(2)} className="welcome-reveal type-lead text-on-surface-variant">{t("welcome.subtitle")}</p>
           <ul {...reveal(3)} aria-label={t("welcome.runtimes")} className="welcome-reveal mt-2 flex flex-wrap gap-2">
             {RUNTIMES.map((runtime) => (
               <li
                 key={runtime.language}
-                className="flex items-center gap-2 rounded-full border border-divider bg-surface-panel py-1 pr-3 pl-2 text-[13px] text-on-surface-variant"
+                className="flex items-center gap-2 rounded-full border border-divider bg-surface-panel py-1 pr-3 pl-2 type-body text-on-surface-variant"
               >
                 <LanguageGlyph language={runtime.language} size={16} />
                 {runtime.label}
@@ -93,7 +93,7 @@ export function WelcomeView({
           <div className="flex min-w-0 flex-col gap-6">
           {favorites.length > 0 && onOpenFavorite && (
             <section aria-label={t("sidebar.favorites")} className="flex flex-col gap-2">
-              <h2 className="px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">{t("sidebar.favorites")}</h2>
+              <h2 className="px-1 type-overline text-on-surface-muted">{t("sidebar.favorites")}</h2>
               <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {favorites.map((path) => {
                   const name = path.split("/").filter(Boolean).pop() ?? path;
@@ -106,7 +106,7 @@ export function WelcomeView({
                         className="h-auto w-full justify-start gap-3 rounded-card border border-divider bg-surface-card px-4 py-3 text-left font-normal hover:border-[var(--qs-active-border)] hover:bg-surface-card"
                       >
                         <Star aria-hidden className="size-4 shrink-0 fill-current text-amber" />
-                        <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-on-surface">{name}</span>
+                        <span className="min-w-0 flex-1 truncate type-body-lg font-medium text-on-surface">{name}</span>
                       </Button>
                     </li>
                   );
@@ -116,9 +116,7 @@ export function WelcomeView({
           )}
           <section aria-label={t("welcome.recent")} className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center justify-between px-1">
-              <h2 className="text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
-                {t("welcome.recent")}
-              </h2>
+              <SectionTitle>{t("welcome.recent")}</SectionTitle>
               <Button variant="ghost" size="sm" onClick={onOpenFolder} className="text-on-surface-variant">
                 {t("welcome.openFolder")}
               </Button>
@@ -130,19 +128,19 @@ export function WelcomeView({
                     <Button
                       variant="ghost"
                       onClick={() => onOpenWorkspace(w.path)}
-                      className="h-auto w-full justify-start gap-3 rounded-[10px] px-3 py-2.5 text-left font-normal transition-colors duration-120 ease-out hover:bg-surface-hover"
+                      className="h-auto w-full justify-start gap-3 rounded-md px-3 py-2.5 text-left font-normal transition-colors duration-120 ease-out hover:bg-surface-hover"
                     >
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-[9px] border border-divider bg-surface-inset text-on-surface-variant transition-colors duration-120 ease-out group-hover:text-primary">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-divider bg-surface-inset text-on-surface-variant transition-colors duration-120 ease-out group-hover:text-primary">
                         <FolderOpen className="size-[18px]" />
                       </span>
                       <span className="min-w-0 flex-1 flex flex-col">
-                        <span className="truncate text-[14px] font-medium text-on-surface">{w.name}</span>
-                        <span className="truncate font-mono text-xs text-on-surface-muted">{w.dir}</span>
+                        <span className="truncate type-body-lg font-medium text-on-surface">{w.name}</span>
+                        <span className="truncate font-mono type-label text-on-surface-muted">{w.dir}</span>
                       </span>
                       <Badge variant="outline" className={w.trusted ? "text-emerald" : "text-on-surface-variant"}>
                         {w.trusted ? t("welcome.trusted") : t("welcome.restricted")}
                       </Badge>
-                      <span className="shrink-0 text-xs text-on-surface-muted group-hover:invisible group-focus-within:invisible">
+                      <span className="shrink-0 type-label text-on-surface-muted group-hover:invisible group-focus-within:invisible">
                         {ago(w.last_opened_at, locale, t)}
                       </span>
                       <ChevronRight className="size-4 shrink-0 text-on-surface-muted transition-transform duration-120 ease-out group-hover:translate-x-0.5 group-hover:text-on-surface" />
@@ -160,16 +158,14 @@ export function WelcomeView({
                 ))}
               </ul>
             ) : (
-              <p className="rounded-card border border-dashed border-divider px-4 py-6 text-center text-xs text-on-surface-muted">
-                {t("welcome.emptyRecent")}
-              </p>
+              <EmptyState description={t("welcome.emptyRecent")} />
             )}
           </section>
           </div>
 
           <aside className="flex flex-col gap-4">
             <section aria-label={t("welcome.quickActions")} className="flex flex-col gap-2">
-              <h2 className="flex min-h-7 items-center px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
+              <h2 className="flex min-h-7 items-center px-1 type-overline text-on-surface-muted">
                 {t("welcome.quickActions")}
               </h2>
               <div className="flex flex-col rounded-card border border-divider bg-surface-card p-1.5">
@@ -180,7 +176,7 @@ export function WelcomeView({
                   <Kbd>{shortcuts.openNotebook}</Kbd>
                 </ActionRow>
                 <ActionRow icon={<FileText />} label={starterExists === undefined ? t("welcome.starter") : starterExists ? t("welcome.openStarter") : t("welcome.createStarter")} onClick={onOpenStarter}>
-                  <span className="font-mono text-xs text-on-surface-muted">welcome.md</span>
+                  <span className="font-mono type-label text-on-surface-muted">welcome.md</span>
                 </ActionRow>
               </div>
             </section>
@@ -190,25 +186,25 @@ export function WelcomeView({
                 role="status"
                 className="notice-reveal flex flex-col gap-3 rounded-card border border-amber/35 bg-amber-container p-4"
               >
-                <p className="flex items-center gap-2 text-[13px] font-semibold text-on-amber-container">
+                <p className="flex items-center gap-2 type-body font-semibold text-on-amber-container">
                   <TriangleAlert className="size-4 shrink-0" />
                   {t("welcome.attention")}
                 </p>
-                <p className="text-xs text-on-amber-container/90">
+                <p className="type-label text-on-amber-container/90">
                   {t("welcome.attentionBody")}
                 </p>
                 <Button
-                  variant="outline"
+                  variant="surface-panel"
                   size="sm"
                   onClick={onOpenDoctor}
-                  className="self-end border-divider bg-surface-panel text-on-surface hover:bg-surface-panel hover:border-outline"
+                  className="self-end hover:border-outline hover:bg-surface-panel dark:hover:bg-surface-panel"
                 >
                   {t("welcome.checkEnv")}
                 </Button>
               </div>
             )}
 
-            <p className="flex items-center gap-2 px-1 text-xs text-on-surface-muted">
+            <p className="flex items-center gap-2 px-1 type-label text-on-surface-muted">
               <Kbd>{shortcuts.palette}</Kbd> {t("welcome.paletteHint")}
             </p>
           </aside>
@@ -233,13 +229,13 @@ function ActionRow({
     <Button
       variant="ghost"
       onClick={onClick}
-      className="h-auto w-full justify-start gap-3 rounded-[10px] px-2.5 py-2.5 text-left font-normal transition-colors duration-120 ease-out hover:bg-surface-hover"
+      className="h-auto w-full justify-start gap-3 rounded-md px-2.5 py-2.5 text-left font-normal transition-colors duration-120 ease-out hover:bg-surface-hover"
     >
       <span className="flex size-[30px] shrink-0 items-center justify-center rounded-lg border border-divider bg-surface-inset text-primary [&_svg]:size-4">
         {icon}
       </span>
       {/* Long labels wrap so the hint beside them stays inside the card. */}
-      <span className="min-w-0 flex-1 text-[13px] leading-snug font-medium whitespace-normal text-on-surface">{label}</span>
+      <span className="min-w-0 flex-1 type-body leading-snug font-medium whitespace-normal text-on-surface">{label}</span>
       <span className="shrink-0">{children}</span>
     </Button>
   );

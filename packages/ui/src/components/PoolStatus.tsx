@@ -29,17 +29,17 @@ export function PoolStatus({ pool, timing }: { pool: PoolStateDto; timing: Kerne
         <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-divider bg-surface-inset text-on-terracotta-container">
           <Flame className="size-5" />
         </span>
-        <h2 className="text-[14px] font-semibold text-on-surface">{t("pool.title")}</h2>
+        <h2 className="type-body-lg font-semibold text-on-surface">{t("pool.title")}</h2>
         <Badge
           variant="outline"
           data-testid="pool-state-badge"
           data-state={slot.state}
-          className={`h-auto rounded-full border-divider px-2.5 py-0.5 text-[11px] font-medium ${badge.className}`}
+          className={`h-auto rounded-full border-divider px-2.5 py-0.5 type-caption font-medium ${badge.className}`}
         >
           {t(badge.label)}
         </Badge>
         {slot.state === "disabled" && (
-          <span className="text-[13px] text-on-surface-muted">{t(DISABLED_REASON[slot.reason])}</span>
+          <span className="type-body text-on-surface-muted">{t(DISABLED_REASON[slot.reason])}</span>
         )}
       </div>
       <dl className="grid grid-cols-3 gap-2">
@@ -65,10 +65,10 @@ export function PoolStatus({ pool, timing }: { pool: PoolStateDto; timing: Kerne
 function Metric({ label, value, note, testId }: { label: string; value: string; note?: string | null; testId?: string }) {
   return (
     <div className="flex flex-col gap-1 rounded-xl border border-divider bg-surface-inset px-3.5 py-3">
-      <dt className="text-[12px] text-on-surface-muted">{label}</dt>
-      <dd data-testid={testId} className="font-mono text-[16px] font-medium tabular-nums text-on-surface">
+      <dt className="type-label text-on-surface-muted">{label}</dt>
+      <dd data-testid={testId} className="font-mono type-lead font-medium tabular-nums text-on-surface">
         {value}
-        {note && <span className="ml-1.5 font-sans text-[12px] font-normal text-on-surface-variant">({note})</span>}
+        {note && <span className="ml-1.5 font-sans type-label font-normal text-on-surface-variant">({note})</span>}
       </dd>
     </div>
   );

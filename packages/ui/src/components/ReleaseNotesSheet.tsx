@@ -25,12 +25,12 @@ export function ReleaseNotesSheet({ open, onOpenChange }: { open: boolean; onOpe
         className="gap-0 rounded-l-3xl border-divider bg-surface-panel shadow-none data-[side=right]:h-[calc(100vh/var(--qs-ui-zoom))] data-[side=right]:w-[420px] data-[side=right]:max-w-[90vw] data-[side=right]:sm:max-w-[420px]"
       >
         <SheetHeader className="gap-1 p-6 pb-3">
-          <SheetTitle className="text-[20px] font-semibold tracking-[-0.01em] text-on-surface">{t("status.releaseNotes")}</SheetTitle>
-          <SheetDescription className="text-[13px] text-on-surface-muted">{t("releaseNotes.description")}</SheetDescription>
+          <SheetTitle className="type-title-lg text-on-surface">{t("status.releaseNotes")}</SheetTitle>
+          <SheetDescription className="type-body text-on-surface-muted">{t("releaseNotes.description")}</SheetDescription>
         </SheetHeader>
         <ScrollArea className="min-h-0 flex-1">
           {list.length === 0 ? (
-            <p className="px-6 text-[14px] text-on-surface-variant">{t("status.noReleaseNotes")}</p>
+            <p className="px-6 type-body-lg text-on-surface-variant">{t("status.noReleaseNotes")}</p>
           ) : (
             <Accordion multiple defaultValue={[list[0].version]} className="px-6 pb-6">
               {list.map((release, i) => (
@@ -38,19 +38,19 @@ export function ReleaseNotesSheet({ open, onOpenChange }: { open: boolean; onOpe
                   <AccordionTrigger className="py-3 hover:no-underline">
                     <span className="flex min-w-0 flex-col gap-1">
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[14px] text-on-surface">v{release.version}</span>
-                        {i === 0 && <Badge className="h-5 rounded-full px-2 text-[11px]">{t("releaseNotes.latest")}</Badge>}
+                        <span className="font-mono type-body-lg text-on-surface">v{release.version}</span>
+                        {i === 0 && <Badge className="h-5 rounded-full px-2 type-caption">{t("releaseNotes.latest")}</Badge>}
                         {release.version.includes("-") && (
-                          <Badge variant="outline" className="h-5 rounded-full border-divider px-2 text-[11px] text-on-surface-variant">
+                          <Badge variant="outline" className="h-5 rounded-full border-divider px-2 type-caption text-on-surface-variant">
                             {t("releaseNotes.beta")}
                           </Badge>
                         )}
-                        {release.date && <span className="text-[12px] font-normal text-on-surface-muted">{date(release.date)}</span>}
+                        {release.date && <span className="type-label font-normal text-on-surface-muted">{date(release.date)}</span>}
                       </span>
-                      {release.summary && <span className="text-[13px] font-normal text-on-surface-variant">{release.summary}</span>}
+                      {release.summary && <span className="type-body font-normal text-on-surface-variant">{release.summary}</span>}
                     </span>
                   </AccordionTrigger>
-                  <AccordionContent className="text-[14px] text-on-surface-variant">
+                  <AccordionContent className="type-body-lg text-on-surface-variant">
                     <StaticMarkdown source={release.body} />
                   </AccordionContent>
                 </AccordionItem>

@@ -223,10 +223,10 @@ export function OnboardingView({
             </div>
 
             <div key={`copy-${step}`} className="flex flex-col gap-4">
-              <h1 tabIndex={-1} className="ob-step text-[34px] font-semibold leading-[1.15] tracking-[-0.6px] text-on-surface outline-none">
+              <h1 tabIndex={-1} className="ob-step type-display text-on-surface outline-none">
                 {t(COPY[step].title)}
               </h1>
-              <p className="ob-step max-w-[52ch] text-[17px] leading-7 text-on-surface-variant">{t(COPY[step].body)}</p>
+              <p className="ob-step max-w-[52ch] type-lead leading-7 text-on-surface-variant">{t(COPY[step].body)}</p>
 
               {step === "flow" && (
                 <ol className="ob-step relative flex flex-col gap-1">
@@ -245,11 +245,11 @@ export function OnboardingView({
                           setAnnounced(t(title));
                         }}
                         className={cn(
-                          "relative flex w-full cursor-pointer items-baseline gap-3 rounded-lg px-3 py-2 text-left text-[15px] leading-6 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                          "relative flex w-full cursor-pointer items-baseline gap-3 rounded-lg px-3 py-2 text-left type-lead leading-6 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                           chapter === i ? "font-medium text-on-surface" : "text-on-surface-muted hover:text-on-surface-variant",
                         )}
                       >
-                        <span className="font-mono text-[11px] text-on-surface-muted">{i + 1}</span>
+                        <span className="font-mono type-caption text-on-surface-muted">{i + 1}</span>
                         {t(title)}
                       </button>
                     </li>
@@ -260,10 +260,10 @@ export function OnboardingView({
               <p aria-live="polite" className="sr-only">
                 {step === "flow" ? announced : ""}
               </p>
-              {step === "runtimes" && <p className="ob-step text-[14px] leading-6 text-on-surface-muted">{t("onboarding.runtimes.optional")}</p>}
+              {step === "runtimes" && <p className="ob-step type-body-lg leading-6 text-on-surface-muted">{t("onboarding.runtimes.optional")}</p>}
 
               <div className="ob-step mt-2 flex flex-wrap items-center gap-4">
-                <Button size="lg" onClick={advance} className="h-10 rounded-full px-6 text-[14px] active:scale-[0.97]">
+                <Button size="pill-xl" onClick={advance} className="active:scale-[0.97]">
                   {t(COPY[step].cta)}
                 </Button>
               </div>
@@ -276,7 +276,7 @@ export function OnboardingView({
           {FOOTER.map(({ label, icon: Icon }) => (
             <li
               key={label}
-              className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-surface-card px-2.5 py-1 text-[12px] text-on-surface-variant"
+              className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-surface-card px-2.5 py-1 type-label text-on-surface-variant"
             >
               <Icon aria-hidden className="size-3.5" />
               {t(label)}

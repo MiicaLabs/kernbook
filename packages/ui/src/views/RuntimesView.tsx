@@ -29,7 +29,7 @@ function GuidedRuntime({ check: reported }: { check: DoctorCheck }) {
     >
       {!ok && check.remediation_cmd && (
         <div className="ml-14 flex items-start gap-2 rounded-xl border border-divider bg-surface-inset px-3 py-2">
-          <code className="min-w-0 flex-1 break-all font-mono text-[12px] text-on-surface select-text">{check.remediation_cmd}</code>
+          <code className="min-w-0 flex-1 break-all font-mono type-label text-on-surface select-text">{check.remediation_cmd}</code>
           <Button
             variant="ghost"
             size="icon-xs"
@@ -46,8 +46,6 @@ function GuidedRuntime({ check: reported }: { check: DoctorCheck }) {
     </RuntimeRow>
   );
 }
-
-const ROW_BUTTON = "h-8 gap-1.5 rounded-full px-3.5 text-[12px]";
 
 export function RuntimesView({
   trusted,
@@ -131,10 +129,11 @@ export function RuntimesView({
           detail={t("runtimes.sqlNote")}
           actions={
             <Button
-              variant="outline"
+              variant="surface-inset"
+              size="pill"
               disabled={!sqlReady || pending === "sql"}
               onClick={() => void act("sql", () => transport.resetSql())}
-              className={`${ROW_BUTTON} border-divider bg-surface-inset`}
+              
             >
               <RotateCcw aria-hidden className="size-3.5" />
               {pending === "sql" ? t("runtimes.working") : t("runtimes.reset")}
@@ -157,19 +156,21 @@ export function RuntimesView({
                 running ? (
                   <>
                     <Button
-                      variant="outline"
+                      variant="surface-inset"
+              size="pill"
                       disabled={busy}
                       onClick={() => void act(kernel.name, () => transport.restartKernel())}
-                      className={`${ROW_BUTTON} border-divider bg-surface-inset`}
+                      
                     >
                       <RotateCcw aria-hidden className="size-3.5" />
                       {busy ? t("runtimes.working") : t("runtimes.restart")}
                     </Button>
                     <Button
-                      variant="outline"
+                      variant="surface-inset"
+              size="pill"
                       disabled={busy}
                       onClick={() => void act(kernel.name, () => transport.stopKernel())}
-                      className={`${ROW_BUTTON} border-divider bg-surface-inset`}
+                      
                     >
                       <Square aria-hidden className="size-3" />
                       {t("runtimes.stop")}
@@ -180,7 +181,8 @@ export function RuntimesView({
                     disabled={busy || !trusted}
                     title={trusted ? undefined : t("runtimes.trustToStart")}
                     onClick={() => void act(kernel.name, () => transport.startKernel(kernel.name))}
-                    className={`${ROW_BUTTON} bg-primary text-on-primary hover:bg-primary hover:opacity-90`}
+                    size="pill"
+                    className="hover:bg-primary hover:opacity-90"
                   >
                     <Play aria-hidden className="size-3.5" />
                     {busy ? t("runtimes.starting") : t("runtimes.start")}
@@ -192,13 +194,13 @@ export function RuntimesView({
         })}
 
         {kernels === null && (
-          <p role="status" className="px-5 py-4 text-[13px] text-on-surface-variant">
+          <p role="status" className="px-5 py-4 type-body text-on-surface-variant">
             {t("runtimes.looking")}
           </p>
         )}
         {kernels?.length === 0 && (
-          <p className="px-5 py-4 text-[13px] text-on-surface-variant">
-            {t("runtimes.noneBefore")} <code className="rounded-md bg-surface-inset px-1.5 py-0.5 font-mono text-[12px] text-on-surface">evcxr_jupyter --install</code>
+          <p className="px-5 py-4 type-body text-on-surface-variant">
+            {t("runtimes.noneBefore")} <code className="rounded-md bg-surface-inset px-1.5 py-0.5 font-mono type-label text-on-surface">evcxr_jupyter --install</code>
             {t("runtimes.noneAfter")}
           </p>
         )}

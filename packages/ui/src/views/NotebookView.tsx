@@ -30,9 +30,6 @@ const TAGS: Record<string, CellLanguage> = {
 
 const toLanguage = (l: string): CellLanguage => (l.startsWith("python") ? "python" : (TAGS[l] ?? "rust"));
 
-const INSERT_BUTTON =
-  "h-6 rounded-full border-divider bg-surface-panel px-2.5 text-[11px] text-on-surface-variant hover:border-outline hover:bg-surface-panel hover:text-primary";
-
 /**
  * "+ Code" adds a cell in the default language of the preferences, "+ Notes" a note. Only those two:
  * the language pill on the cell switches it to SQL, TypeScript, Go and the others.
@@ -56,7 +53,13 @@ function InsertRow({ onInsert, always = false }: { onInsert: (kind: NewCellKind)
         }`}
       >
         {insertKinds(defaultCellLanguage).map(({ kind, label }) => (
-          <Button key={label} variant="outline" onClick={() => onInsert(kind)} className={INSERT_BUTTON}>
+          <Button
+            key={label}
+            variant="surface-panel"
+            size="pill-xs"
+            onClick={() => onInsert(kind)}
+            className="text-on-surface-variant hover:border-outline hover:bg-surface-panel hover:text-primary dark:hover:bg-surface-panel"
+          >
             {t(label)}
           </Button>
         ))}

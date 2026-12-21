@@ -48,11 +48,11 @@ function LinuxCheckCard({ check }: { check: DoctorCheck }) {
       <SeverityIcon severity={check.severity} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[14px] font-medium text-on-surface">{check.title}</h2>
+          <h2 className="type-body-lg font-medium text-on-surface">{check.title}</h2>
           <CheckBadge check={check} />
         </div>
-        <p className="text-[13px] text-on-surface-muted">{check.detail}</p>
-        {advice && <p className="text-[13px] text-on-surface">{t(advice)}</p>}
+        <p className="type-body text-on-surface-muted">{check.detail}</p>
+        {advice && <p className="type-body text-on-surface">{t(advice)}</p>}
       </div>
     </section>
   );
@@ -71,13 +71,12 @@ function SeverityIcon({ severity }: { severity: DoctorCheck["severity"] }) {
 
 /** The check's own status word: quiet when it passes, tinted when it needs attention. */
 function CheckBadge({ check }: { check: DoctorCheck }) {
-  const tone =
-    check.severity === "ok"
-      ? "border-divider bg-surface-inset text-on-surface-variant"
-      : check.severity === "warning"
-        ? "bg-amber-container text-on-amber-container"
-        : "bg-error-container text-on-error-container";
-  return <Badge className={`h-auto rounded-full px-2.5 text-[11px] ${tone}`}>{check.badge}</Badge>;
+  const tone = check.severity === "ok" ? "neutral" : check.severity === "warning" ? "warning" : "danger";
+  return (
+    <Badge variant="soft" tone={tone} className={`h-auto px-2.5 type-caption font-medium ${check.severity === "ok" ? "border-divider" : ""}`}>
+      {check.badge}
+    </Badge>
+  );
 }
 
 const GROUP_GLYPH: Partial<Record<LanguageId, CellLanguage>> = { python: "python", rust: "rust", typescript: "ts", go: "go" };
@@ -162,8 +161,8 @@ export function DoctorView({
             <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-divider bg-surface-inset text-on-surface-variant">
               {language && GROUP_GLYPH[language] ? <LanguageGlyph language={GROUP_GLYPH[language]!} size={16} /> : <Wrench className="size-4" />}
             </span>
-            <h2 className="flex-1 text-[14px] font-semibold text-on-surface">{language ? LANGUAGE_NAMES[language] : t("doctor.otherChecks")}</h2>
-            <span className="font-mono text-[12px] tabular-nums text-on-surface-muted">
+            <h2 className="flex-1 type-body-lg font-semibold text-on-surface">{language ? LANGUAGE_NAMES[language] : t("doctor.otherChecks")}</h2>
+            <span className="font-mono type-label tabular-nums text-on-surface-muted">
               {group.filter((c) => c.severity === "ok").length}/{group.length}
             </span>
           </div>
@@ -171,8 +170,8 @@ export function DoctorView({
             <div key={check.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3.5 pr-5 pl-5">
               <SeverityIcon severity={check.severity} />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-[13px] font-medium text-on-surface">{check.title}</span>
-                <span className="truncate text-[12px] text-on-surface-muted" title={check.detail}>
+                <span className="type-body font-medium text-on-surface">{check.title}</span>
+                <span className="truncate type-label text-on-surface-muted" title={check.detail}>
                   {check.detail}
                 </span>
               </div>
@@ -183,17 +182,18 @@ export function DoctorView({
                 {check.severity !== "ok" && check.fix_steps && check.fix_steps.length > 0 && (
                   <>
                     {check.requires && (
-                      <span id={`${check.id}-requires`} className="text-[11px] text-on-surface-muted">
+                      <span id={`${check.id}-requires`} className="type-caption text-on-surface-muted">
                         {t("doctor.requires", { name: check.requires })}
                       </span>
                     )}
                     <Button
-                      variant="outline"
+                      variant="surface-inset"
+                      size="pill-sm"
                       disabled={run.running || !!check.requires}
                       aria-label={t("doctor.configureCheck", { title: check.title })}
                       aria-describedby={check.requires ? `${check.id}-requires` : undefined}
                       onClick={() => void start([{ owner: check.id, steps: check.fix_steps ?? [] }])}
-                      className="h-7 rounded-full border-divider bg-surface-inset px-3 text-[12px]"
+                      className="type-label"
                     >
                       {t("doctor.configure")}
                     </Button>
@@ -204,11 +204,7 @@ export function DoctorView({
                   <Popover>
                     <PopoverTrigger
                       render={
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          className="h-7 gap-1 rounded-full border-divider bg-surface-inset px-3 text-[12px]"
-                        />
+                        <Button variant="surface-inset" size="pill-sm" className="type-label" />
                       }
                     >
                       <Terminal className="size-3" />
@@ -220,7 +216,7 @@ export function DoctorView({
                         <PopoverDescription>{t("doctor.pasteCommand")}</PopoverDescription>
                       </PopoverHeader>
                       <div className="flex items-start gap-2 rounded-lg border border-divider bg-surface-inset p-2">
-                        <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-on-surface select-text">
+                        <code className="min-w-0 flex-1 break-all font-mono type-caption text-on-surface select-text">
                           {check.remediation_cmd}
                         </code>
                         <Button

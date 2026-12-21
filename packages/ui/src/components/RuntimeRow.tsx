@@ -38,7 +38,7 @@ const TONE: Record<Tone, { chip: string; dot: string }> = {
 /** A status as a small pill with a colored dot. */
 export function StatusChip({ tone, children, testId }: { tone: Tone; children: ReactNode; testId?: string }) {
   return (
-    <span data-testid={testId} className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium", TONE[tone].chip)}>
+    <span data-testid={testId} className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 type-caption font-medium", TONE[tone].chip)}>
       <span aria-hidden className={cn("size-1.5 rounded-full", TONE[tone].dot)} />
       {children}
     </span>
@@ -72,11 +72,11 @@ export function RuntimeRow({
         {glyph}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-[14px] font-semibold text-on-surface">{title}</h3>
+            <h3 className="type-body-lg font-semibold text-on-surface">{title}</h3>
             {status}
           </div>
           {detail && (
-            <p className={cn("truncate text-on-surface-muted", monoDetail ? "font-mono text-[11px]" : "text-[13px]")} title={typeof detail === "string" ? detail : undefined}>
+            <p className={cn("truncate text-on-surface-muted", monoDetail ? "font-mono type-caption" : "type-body")} title={typeof detail === "string" ? detail : undefined}>
               {detail}
             </p>
           )}
@@ -93,7 +93,7 @@ export function RuntimeList({ title, aside, children, label }: { title: string; 
   return (
     <section aria-label={label ?? title} className="flex flex-col gap-2">
       <div className="flex min-h-6 items-center justify-between gap-3 px-1">
-        <h2 className="text-[11px] font-medium tracking-wide text-on-surface-muted uppercase">{title}</h2>
+        <h2 className="type-overline text-on-surface-muted">{title}</h2>
         {aside}
       </div>
       <div className="divide-y divide-divider overflow-hidden rounded-card border border-divider bg-surface-card cell-elevation">{children}</div>
