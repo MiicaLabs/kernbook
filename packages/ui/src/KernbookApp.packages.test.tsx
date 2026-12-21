@@ -35,6 +35,16 @@ function setup(extra: Partial<KernbookTransport> = {}) {
 }
 
 describe("packages in the app", () => {
+  it("opens the Inspector on Packages when the notebook has some", async () => {
+    setup();
+    expect((await screen.findByRole("tab", { name: "Packages" })).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("opens the Inspector on Variables when the notebook has no package", async () => {
+    setup({ restoreSession: async () => ({ ...NOTEBOOK, dependencies: [] }) });
+    expect((await screen.findByRole("tab", { name: "Variables" })).getAttribute("aria-selected")).toBe("true");
+  });
+
   it("hands the notebook's packages to the host when it opens, with the chosen JavaScript manager", async () => {
     const { syncDependencies } = setup();
     await waitFor(() => expect(syncDependencies).toHaveBeenCalled());
@@ -62,11 +72,8 @@ describe("packages in the app", () => {
   it("adds a package: the host gets the new list, and the notebook becomes unsaved", async () => {
     const { syncDependencies } = setup();
     fireEvent.click(await screen.findByRole("tab", { name: "Packages" }));
-    fireEvent.click(await screen.findByTestId("package-add"));
-    await screen.findByTestId("package-form");
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "requests" } });
-    fireEvent.change(screen.getByLabelText("Version"), { target: { value: ">=2" } });
-    fireEvent.click(screen.getByTestId("package-submit"));
+    fireEvent.change(await screen.findByTestId("package-input"), { target: { value: "requests>=2" } });
+    fireEvent.submit(screen.getByTestId("package-form"));
     await waitFor(() => expect(syncDependencies).toHaveBeenCalledTimes(2));
     expect(syncDependencies).toHaveBeenLastCalledWith(
       "/w/data.md",
@@ -88,10 +95,8 @@ describe("packages in the app", () => {
     });
     setup({ syncDependencies });
     fireEvent.click(await screen.findByRole("tab", { name: "Packages" }));
-    fireEvent.click(await screen.findByTestId("package-add"));
-    await screen.findByTestId("package-form");
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "bad name" } });
-    fireEvent.click(screen.getByTestId("package-submit"));
+    fireEvent.change(await screen.findByTestId("package-input"), { target: { value: "bad name" } });
+    fireEvent.submit(screen.getByTestId("package-form"));
     await waitFor(() => expect(syncDependencies).toHaveBeenCalledTimes(2));
     expect(screen.queryByTestId("package-row-python:bad name")).toBeNull();
     expect(screen.getByTestId("package-row-python:rich")).toBeTruthy();

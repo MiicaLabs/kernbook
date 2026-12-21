@@ -4,6 +4,8 @@ import {
   dependencyKey,
   ecosystemOf,
   hasPackageCells,
+  parseSpec,
+  specText,
   notebookDependencies,
   removeDependency,
   statusOf,
@@ -75,5 +77,22 @@ describe("dependencies", () => {
     expect(hasPackageCells(doc({ cells: [code("sql")] }))).toBe(false);
     expect(hasPackageCells(doc({ cells: [code("sql"), code("python")] }))).toBe(true);
     expect(hasPackageCells(doc())).toBe(false);
+  });
+
+  it("reads name@version, scoped npm names and Python requirements from the quick-add field", () => {
+    expect(parseSpec("rust", " serde@1.0 ")).toEqual({ name: "serde", version: "1.0" });
+    expect(parseSpec("rust", "serde")).toEqual({ name: "serde", version: "" });
+    expect(parseSpec("ts", "@acme/ui")).toEqual({ name: "@acme/ui", version: "" });
+    expect(parseSpec("ts", "@acme/ui@^1")).toEqual({ name: "@acme/ui", version: "^1" });
+    expect(parseSpec("go", "github.com/google/uuid@v1.6.0")).toEqual({ name: "github.com/google/uuid", version: "v1.6.0" });
+    expect(parseSpec("python", "requests>=2,<3")).toEqual({ name: "requests", version: ">=2,<3" });
+    expect(parseSpec("rust", "a>=1")).toEqual({ name: "a>=1", version: "" });
+  });
+
+  it("writes a dependency back as the text that reads into it", () => {
+    for (const d of [dep("rust", "serde", "1"), dep("ts", "@acme/ui", "^1"), dep("python", "requests", ">=2"), dep("js", "zod", "")]) {
+      expect(parseSpec(d.language, specText(d))).toEqual({ name: d.name, version: d.version });
+    }
+    expect(specText(dep("rust", "serde", "*"))).toBe("serde");
   });
 });

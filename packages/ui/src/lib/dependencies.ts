@@ -69,3 +69,26 @@ export const statusOf = (statuses: EcosystemStatus[], ecosystem: PackageEcosyste
 /** Whether the notebook has anything the Packages panel can manage: a dependency, or a cell in a language with packages. */
 export const hasPackageCells = (doc: Pick<NotebookDocument, "cells">): boolean =>
   doc.cells.some((c) => c.kind === "code" && c.language !== "sql");
+
+/**
+ * Reads what the user typed in the quick-add field: `name@version`, a scoped npm name (`@acme/ui@^1`), or a Python
+ * requirement (`requests>=2`). The version is empty when none was typed.
+ */
+export function parseSpec(language: DependencyLanguage, text: string): { name: string; version: string } {
+  const spec = text.trim();
+  const at = spec.lastIndexOf("@");
+  if (at > 0) return { name: spec.slice(0, at).trim(), version: spec.slice(at + 1).trim() };
+  if (language === "python") {
+    const op = spec.search(/[=<>!~]/);
+    if (op > 0) return { name: spec.slice(0, op).trim(), version: spec.slice(op).trim() };
+  }
+  return { name: spec, version: "" };
+}
+
+/** The quick-add text that gives back `dep`: what the edit field starts with. */
+export function specText(dep: Dependency): string {
+  const name = dependencyName(dep);
+  if (dep.version === "" || (dep.language === "rust" && dep.version === "*")) return name;
+  if (dep.language === "python" && /^[=<>!~]/.test(dep.version)) return `${name}${dep.version}`;
+  return `${name}@${dep.version}`;
+}

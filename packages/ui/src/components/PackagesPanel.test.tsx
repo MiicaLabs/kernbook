@@ -7,6 +7,9 @@ import { PackagesPanel, type PackagesPanelProps } from "./PackagesPanel";
 
 afterEach(cleanup);
 
+// The options fold animates its height; jsdom has no animations.
+Element.prototype.getAnimations ??= () => [];
+
 const status = (ecosystem: EcosystemStatus["ecosystem"], state: EcosystemStatus["state"], extra: Partial<EcosystemStatus> = {}) => ({
   ecosystem,
   state,
@@ -16,20 +19,12 @@ const status = (ecosystem: EcosystemStatus["ecosystem"], state: EcosystemStatus[
 
 function panel(props: Partial<PackagesPanelProps> = {}, locale: "en" | "fr" = "en") {
   const handlers = { onSave: vi.fn(), onRemove: vi.fn(), onRetry: vi.fn() };
-  render(
+  const view = render(
     <I18nProvider locale={locale}>
-      <PackagesPanel
-        trusted
-        dependencies={[]}
-        statuses={[]}
-        manager="pnpm"
-        defaultLanguage="python"
-        {...handlers}
-        {...props}
-      />
+      <PackagesPanel trusted dependencies={[]} statuses={[]} manager="pnpm" defaultLanguage="python" {...handlers} {...props} />
     </I18nProvider>,
   );
-  return handlers;
+  return { ...handlers, view };
 }
 
 const deps: Dependency[] = [
@@ -39,22 +34,35 @@ const deps: Dependency[] = [
   { language: "go", name: "github.com/google/uuid", version: "v1.6.0" },
 ];
 
+const type = (text: string) => fireEvent.change(screen.getByTestId("package-input"), { target: { value: text } });
+const pickLanguage = async (language: string) => {
+  fireEvent.click(screen.getByTestId("package-language"));
+  fireEvent.click(await screen.findByTestId(`package-language-${language}`));
+  await waitFor(() => expect(screen.queryByTestId(`package-language-${language}`)).toBeNull());
+};
+
 describe("PackagesPanel", () => {
-  it("groups packages by ecosystem and shows the package manager", () => {
+  it("groups packages by ecosystem and names the JavaScript manager only next to its group", () => {
     panel({ dependencies: deps, manager: "bun" });
-    expect(screen.getByText("Installed with bun")).toBeTruthy();
     for (const eco of ["rust", "python", "js", "go"]) expect(screen.getByTestId(`package-group-${eco}`)).toBeTruthy();
+    expect(screen.getByTestId("package-group-js").textContent).toContain("bun");
     expect(screen.getByTestId("package-row-python:requests").textContent).toContain(">=2");
     expect(screen.getByTestId("package-row-python:requests").textContent).toContain("[socks]");
     expect(screen.getByTestId("package-row-rust:serde").textContent).toContain("derive");
   });
 
-  it("shows a spinner while installing, then Ready", () => {
+  it("does not mention the JavaScript manager when the notebook has no JavaScript package", () => {
+    panel({ dependencies: deps.filter((d) => d.language === "rust") });
+    expect(screen.queryByTestId("package-manager")).toBeNull();
+    expect(document.body.textContent).not.toContain("pnpm");
+  });
+
+  it("shows a spinner while installing, then Ready, and nothing for Rust", () => {
     panel({ dependencies: deps, statuses: [status("python", "installing"), status("go", "ready")] });
     expect(screen.getByTestId("package-status-python").dataset.state).toBe("installing");
     expect(screen.getByTestId("package-status-go").dataset.state).toBe("ready");
-    // Rust is built by its kernel, so it never shows an install state.
-    expect(screen.getByTestId("package-status-rust").textContent).toBe("Built when a cell runs");
+    expect(screen.getByTestId("package-status-rust").textContent).toBe("");
+    expect(screen.getByText("Restart the kernel to use newly installed packages.")).toBeTruthy();
   });
 
   it("shows the error, folds the log away and retries", () => {
@@ -62,8 +70,7 @@ describe("PackagesPanel", () => {
       dependencies: deps,
       statuses: [status("python", "error", { message: "no matching distribution", log: ["ERROR 404"] })],
     });
-    const failure = screen.getByTestId("package-failure-python");
-    expect(failure.textContent).toContain("no matching distribution");
+    expect(screen.getByTestId("package-failure-python").textContent).toContain("no matching distribution");
     expect(screen.queryByText("ERROR 404")).toBeNull();
     fireEvent.click(screen.getByTestId("package-log-toggle-python"));
     expect(screen.getByTestId("package-log-python").textContent).toBe("ERROR 404");
@@ -77,80 +84,93 @@ describe("PackagesPanel", () => {
     expect(onRemove).toHaveBeenCalledWith(deps[1]);
   });
 
-  it("adds a Python package with extras from the popover", async () => {
+  it("adds a package typed as name and version, in the language of the active cell, and clears the field", () => {
     const { onSave } = panel();
-    fireEvent.click(screen.getByTestId("package-add"));
-    await screen.findByTestId("package-form");
-    // The form starts on the language of the cell being edited.
-    expect(screen.getByTestId("package-language-python").getAttribute("aria-pressed")).toBe("true");
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: " requests " } });
-    fireEvent.change(screen.getByLabelText("Version"), { target: { value: ">=2" } });
-    fireEvent.change(screen.getByLabelText("Extras"), { target: { value: "socks, security" } });
-    fireEvent.click(screen.getByTestId("package-submit"));
-    expect(onSave).toHaveBeenCalledWith({
-      language: "python",
-      name: "requests",
-      version: ">=2",
-      extras: ["socks", "security"],
-    });
-    await waitFor(() => expect(screen.queryByTestId("package-form")).toBeNull());
+    expect(screen.getByTestId("package-language").getAttribute("aria-label")).toBe("Language: Python");
+    type(" requests>=2 ");
+    fireEvent.submit(screen.getByTestId("package-form"));
+    expect(onSave).toHaveBeenCalledWith({ language: "python", name: "requests", version: ">=2" });
+    expect((screen.getByTestId("package-input") as HTMLInputElement).value).toBe("");
   });
 
-  it("offers features for Rust and a registry for JavaScript only", async () => {
-    const { onSave } = panel();
-    fireEvent.click(screen.getByTestId("package-add"));
-    await screen.findByTestId("package-form");
+  it("follows the active cell until a language is picked", async () => {
+    const { view, onSave } = panel({ defaultLanguage: "rust" });
+    expect(screen.getByTestId("package-language").getAttribute("aria-label")).toBe("Language: Rust");
+    view.rerender(
+      <I18nProvider locale="en">
+        <PackagesPanel trusted dependencies={[]} statuses={[]} manager="pnpm" defaultLanguage="go" onSave={onSave} onRemove={() => {}} onRetry={() => {}} />
+      </I18nProvider>,
+    );
+    expect(screen.getByTestId("package-language").getAttribute("aria-label")).toBe("Language: Go");
+    await pickLanguage("ts");
+    type("@acme/ui@^1");
+    fireEvent.submit(screen.getByTestId("package-form"));
+    expect(onSave).toHaveBeenCalledWith({ language: "ts", name: "@acme/ui", version: "^1" });
+    // A language picked by hand stays picked for the next package.
+    expect(screen.getByTestId("package-language").getAttribute("aria-label")).toBe("Language: TypeScript");
+  });
+
+  it("keeps the options folded, with features for Rust, extras for Python and a registry for JavaScript", async () => {
+    const { onSave } = panel({ defaultLanguage: "rust" });
     expect(screen.queryByLabelText("Features")).toBeNull();
-    fireEvent.click(screen.getByTestId("package-language-rust"));
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "serde" } });
+    fireEvent.click(screen.getByTestId("package-options-toggle"));
+    type("serde@1");
     fireEvent.change(screen.getByLabelText("Features"), { target: { value: "derive, rc" } });
     fireEvent.click(screen.getByRole("switch", { name: "Default features" }));
-    fireEvent.click(screen.getByTestId("package-submit"));
-    expect(onSave).toHaveBeenCalledWith({
-      language: "rust",
-      name: "serde",
-      version: "",
-      features: ["derive", "rc"],
-      defaultFeatures: false,
-    });
+    fireEvent.submit(screen.getByTestId("package-form"));
+    expect(onSave).toHaveBeenLastCalledWith({ language: "rust", name: "serde", version: "1", features: ["derive", "rc"], defaultFeatures: false });
 
-    fireEvent.click(screen.getByTestId("package-add"));
-    await screen.findByTestId("package-form");
-    fireEvent.click(screen.getByTestId("package-language-ts"));
+    await pickLanguage("python");
+    fireEvent.click(screen.getByTestId("package-options-toggle"));
     expect(screen.queryByLabelText("Features")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "@acme/ui" } });
+    type("requests");
+    fireEvent.change(screen.getByLabelText("Extras"), { target: { value: "socks" } });
+    fireEvent.submit(screen.getByTestId("package-form"));
+    expect(onSave).toHaveBeenLastCalledWith({ language: "python", name: "requests", version: "", extras: ["socks"] });
+
+    await pickLanguage("js");
+    fireEvent.click(screen.getByTestId("package-options-toggle"));
+    type("left-pad");
     fireEvent.change(screen.getByLabelText("Registry"), { target: { value: "https://npm.acme.dev" } });
-    fireEvent.click(screen.getByTestId("package-submit"));
-    expect(onSave).toHaveBeenLastCalledWith({
-      language: "ts",
-      name: "@acme/ui",
-      version: "",
-      registry: "https://npm.acme.dev",
-    });
+    fireEvent.submit(screen.getByTestId("package-form"));
+    expect(onSave).toHaveBeenLastCalledWith({ language: "js", name: "left-pad", version: "", registry: "https://npm.acme.dev" });
   });
 
-  it("does not submit without a name", async () => {
+  it("offers no options for Go", async () => {
+    panel();
+    await pickLanguage("go");
+    expect(screen.queryByTestId("package-options-toggle")).toBeNull();
+  });
+
+  it("does not submit without a name", () => {
     const { onSave } = panel();
-    fireEvent.click(screen.getByTestId("package-add"));
-    await screen.findByTestId("package-form");
-    expect(screen.getByTestId("package-submit").hasAttribute("disabled")).toBe(true);
+    expect(screen.getByTestId("package-submit").getAttribute("aria-disabled")).toBe("true");
+    type("   ");
     fireEvent.submit(screen.getByTestId("package-form"));
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it("edits a package and replaces the original", async () => {
+  it("edits a package in place and replaces the original; Escape cancels", () => {
     const { onSave } = panel({ dependencies: deps });
     fireEvent.click(screen.getByLabelText("Edit requests"));
-    const name = (await screen.findByLabelText("Name")) as HTMLInputElement;
-    expect(name.value).toBe("requests");
-    fireEvent.change(screen.getByLabelText("Version"), { target: { value: ">=3" } });
-    fireEvent.click(screen.getByTestId("package-submit"));
+    const form = screen.getByTestId("package-edit-form");
+    const input = form.querySelector("input") as HTMLInputElement;
+    expect(input.value).toBe("requests>=2");
+    // Its options start open, since the entry has extras.
+    expect((screen.getByLabelText("Extras") as HTMLInputElement).value).toBe("socks");
+    fireEvent.change(input, { target: { value: "requests>=3" } });
+    fireEvent.submit(form);
     expect(onSave).toHaveBeenCalledWith({ language: "python", name: "requests", version: ">=3", extras: ["socks"] }, deps[1]);
+    expect(screen.queryByTestId("package-edit-form")).toBeNull();
+
+    fireEvent.click(screen.getByLabelText("Edit zod"));
+    fireEvent.keyDown(screen.getByTestId("package-edit-form").querySelector("input") as HTMLInputElement, { key: "Escape" });
+    expect(screen.queryByTestId("package-edit-form")).toBeNull();
   });
 
   it("lists packages but blocks adding and editing in Restricted Mode", () => {
     const { onRemove } = panel({ trusted: false, dependencies: deps });
-    expect(screen.getByTestId("package-add").hasAttribute("disabled")).toBe(true);
+    expect(screen.getByTestId("package-input").hasAttribute("disabled")).toBe(true);
     expect(screen.getByTestId("packages-restricted").textContent).toContain("not installed");
     expect(screen.getByLabelText("Edit requests").hasAttribute("disabled")).toBe(true);
     // Removing a package from the list is harmless.
@@ -160,7 +180,7 @@ describe("PackagesPanel", () => {
 
   it("explains an empty list, in French too", () => {
     panel({}, "fr");
-    expect(screen.getByText(/Aucun paquet pour l’instant/)).toBeTruthy();
-    expect(screen.getByTestId("package-add").textContent).toContain("Ajouter un paquet");
+    expect(screen.getByText(/pour ce notebook uniquement/)).toBeTruthy();
+    expect(screen.getByTestId("package-input").getAttribute("aria-label")).toBe("Nom et version du paquet");
   });
 });

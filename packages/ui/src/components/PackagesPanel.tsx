@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Lock, Pencil, Plus, RotateCw, X } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, ChevronRight, CornerDownLeft, Lock, Pencil, RotateCw, X } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "../i18n";
 import {
@@ -6,9 +6,11 @@ import {
   dependencyKey,
   dependencyName,
   ecosystemOf,
+  parseSpec,
+  specText,
   statusOf,
-  versionLabel,
 } from "../lib/dependencies";
+import { cn } from "../lib/utils";
 import type {
   Dependency,
   DependencyLanguage,
@@ -16,15 +18,19 @@ import type {
   JsPackageManager,
   PackageEcosystem,
 } from "../ports";
-import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../primitives/collapsible";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "../primitives/field";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "../primitives/dropdown-menu";
 import { Input } from "../primitives/input";
-import { Popover, PopoverContent, PopoverTrigger } from "../primitives/popover";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../primitives/input-group";
 import { Spinner } from "../primitives/spinner";
 import { Switch } from "../primitives/switch";
-import { ToggleGroup, ToggleGroupItem } from "../primitives/toggle-group";
 import { LanguageGlyph } from "./LanguageGlyph";
 
 const ECOSYSTEMS: PackageEcosystem[] = ["rust", "python", "js", "go"];
@@ -33,8 +39,9 @@ export interface PackagesPanelProps {
   trusted: boolean;
   dependencies: Dependency[];
   statuses: EcosystemStatus[];
+  /** Installs the JavaScript and TypeScript packages; named next to their group only. */
   manager: JsPackageManager;
-  /** Language the form starts on: the one of the cell being edited. */
+  /** Language the add field starts on: the one of the cell being edited. */
   defaultLanguage: DependencyLanguage;
   /** Adds `dependency`, or replaces `replacing` when an entry was edited. */
   onSave: (dependency: Dependency, replacing?: Dependency) => void;
@@ -48,242 +55,234 @@ const splitList = (text: string) =>
     .map((item) => item.trim())
     .filter(Boolean);
 
-/** A dependency as the form fields describe it. Defaults stay off the object, so the saved list stays short. */
-function draftToDependency(language: DependencyLanguage, draft: Draft): Dependency {
-  const dep: Dependency = { language, name: draft.name.trim(), version: draft.version.trim() };
-  if (language === "rust") {
-    const features = splitList(draft.features);
-    if (features.length > 0) dep.features = features;
-    if (!draft.defaultFeatures) dep.defaultFeatures = false;
-  }
-  if (language === "python") {
-    const extras = splitList(draft.extras);
-    if (extras.length > 0) dep.extras = extras;
-  }
-  if ((language === "js" || language === "ts") && draft.registry.trim() !== "") dep.registry = draft.registry.trim();
-  return dep;
-}
+/** Languages whose packages take more than a name and a version. */
+const hasOptions = (language: DependencyLanguage) => language !== "go";
 
-interface Draft {
-  name: string;
-  version: string;
+interface Options {
   features: string;
   defaultFeatures: boolean;
   extras: string;
   registry: string;
 }
 
-const draftOf = (dep?: Dependency): Draft => ({
-  name: dep ? dependencyName(dep) : "",
-  version: dep?.version ?? "",
+const optionsOf = (dep?: Dependency): Options => ({
   features: dep?.features?.join(", ") ?? "",
   defaultFeatures: dep?.defaultFeatures ?? true,
   extras: dep?.extras?.join(", ") ?? "",
   registry: dep?.registry ?? "",
 });
 
-/** The form of the popover: one dependency, added or edited. */
-function PackageForm({
+/** The dependency the field and options describe. Defaults stay off the object, so the saved list stays short. */
+function toDependency(language: DependencyLanguage, text: string, options: Options): Dependency {
+  const { name, version } = parseSpec(language, text);
+  const dep: Dependency = { language, name, version };
+  if (language === "rust") {
+    const features = splitList(options.features);
+    if (features.length > 0) dep.features = features;
+    if (!options.defaultFeatures) dep.defaultFeatures = false;
+  }
+  if (language === "python") {
+    const extras = splitList(options.extras);
+    if (extras.length > 0) dep.extras = extras;
+  }
+  if ((language === "js" || language === "ts") && options.registry.trim() !== "") dep.registry = options.registry.trim();
+  return dep;
+}
+
+const OPTION_INPUT = "h-7 rounded-md bg-surface-inset px-2 font-mono text-[12px]";
+
+function OptionFields({
+  language,
+  options,
+  onChange,
+}: {
+  language: DependencyLanguage;
+  options: Options;
+  onChange: (next: Options) => void;
+}) {
+  const { t } = useI18n();
+  const set = <K extends keyof Options>(key: K, value: Options[K]) => onChange({ ...options, [key]: value });
+  const field = (id: string, label: string, value: string, key: "features" | "extras" | "registry", hint: string) => (
+    <label htmlFor={id} className="flex flex-col gap-1">
+      <span className="text-[11px] text-on-surface-variant">{label}</span>
+      <Input id={id} value={value} placeholder={hint} onChange={(e) => set(key, e.target.value)} className={OPTION_INPUT} />
+    </label>
+  );
+  return (
+    <div className="flex flex-col gap-2 pt-2">
+      {language === "rust" && (
+        <>
+          {field("package-features", t("packages.features"), options.features, "features", "derive, rc")}
+          <label htmlFor="package-default-features" className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-on-surface-variant">{t("packages.defaultFeatures")}</span>
+            <Switch
+              id="package-default-features"
+              size="sm"
+              checked={options.defaultFeatures}
+              onCheckedChange={(on) => set("defaultFeatures", on)}
+            />
+          </label>
+        </>
+      )}
+      {language === "python" && field("package-extras", t("packages.extras"), options.extras, "extras", "socks, security")}
+      {(language === "js" || language === "ts") &&
+        field("package-registry", t("packages.registry"), options.registry, "registry", "https://registry.example.com")}
+    </div>
+  );
+}
+
+/**
+ * The add field: a language picker, then `name@version` and Enter. The options of the language fold below it.
+ * With `initial` it edits that entry instead, and offers Cancel.
+ */
+function PackageEditor({
   initial,
   defaultLanguage,
+  disabled = false,
   onSubmit,
+  onCancel,
 }: {
   initial?: Dependency;
   defaultLanguage: DependencyLanguage;
+  disabled?: boolean;
   onSubmit: (dependency: Dependency) => void;
+  onCancel?: () => void;
 }) {
   const { t } = useI18n();
-  const [language, setLanguage] = useState<DependencyLanguage>(initial?.language ?? defaultLanguage);
-  const [draft, setDraft] = useState<Draft>(() => draftOf(initial));
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+  // Follows the cell being edited until the user picks a language; a picked one stays for the next package.
+  const [picked, setPicked] = useState<DependencyLanguage | null>(initial?.language ?? null);
+  const language = picked ?? defaultLanguage;
+  const [text, setText] = useState(initial ? specText(initial) : "");
+  const [options, setOptions] = useState<Options>(() => optionsOf(initial));
+  const [showOptions, setShowOptions] = useState(
+    !!initial && (!!initial.features?.length || !!initial.extras?.length || !!initial.registry || initial.defaultFeatures === false),
+  );
+  const empty = parseSpec(language, text).name === "";
+  const submit = () => {
+    if (empty || disabled) return;
+    onSubmit(toDependency(language, text, options));
+    if (!initial) {
+      setText("");
+      setOptions(optionsOf());
+      setShowOptions(false);
+    }
+  };
   return (
     <form
-      data-testid="package-form"
-      className="flex flex-col gap-3"
+      data-testid={initial ? "package-edit-form" : "package-form"}
       onSubmit={(e) => {
         e.preventDefault();
-        if (draft.name.trim() === "") return;
-        onSubmit(draftToDependency(language, draft));
+        submit();
       }}
+      className="flex flex-col"
     >
-      <p className="text-[13px] font-medium text-on-surface">
-        {initial ? t("packages.formTitleEdit") : t("packages.formTitleAdd")}
-      </p>
-      <FieldGroup className="gap-3">
-        <Field>
-          <FieldLabel>{t("packages.language")}</FieldLabel>
-          <ToggleGroup
-            aria-label={t("packages.language")}
-            data-testid="package-language"
-            spacing={0.5}
-            value={[language]}
-            className="flex-wrap"
-            onValueChange={([next]) => {
-              const chosen = DEPENDENCY_LANGUAGES.find((l) => l === next);
-              if (chosen) setLanguage(chosen);
-            }}
-          >
-            {DEPENDENCY_LANGUAGES.map((l) => (
-              <ToggleGroupItem
-                key={l}
-                value={l}
-                size="sm"
-                variant="outline"
-                data-testid={`package-language-${l}`}
-                className="gap-1.5 px-2 text-[12px]"
+      <InputGroup className={cn("h-8 rounded-[10px] border-divider bg-surface-card", disabled && "opacity-60")}>
+        <InputGroupAddon align="inline-start" className="pl-1">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={disabled}
+              render={
+                <InputGroupButton
+                  size="xs"
+                  data-testid="package-language"
+                  aria-label={t("packages.languageOf", { language: t(`lang.${language}`) })}
+                  className="h-6 gap-1 px-1.5 text-on-surface"
+                />
+              }
+            >
+              <LanguageGlyph language={language} size={14} />
+              <ChevronDown aria-hidden className="size-3 text-on-surface-muted" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-40">
+              <DropdownMenuRadioGroup
+                value={language}
+                onValueChange={(next) => {
+                  const chosen = DEPENDENCY_LANGUAGES.find((l) => l === next);
+                  if (chosen) setPicked(chosen);
+                }}
               >
-                <LanguageGlyph language={l} size={12} />
-                {t(`lang.${l}`)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="package-name">{t("packages.name")}</FieldLabel>
-          <Input
-            id="package-name"
-            autoFocus
-            required
-            value={draft.name}
-            placeholder={t(`packages.name.${language}`)}
-            onChange={(e) => set("name", e.target.value)}
-            className="font-mono text-[13px]"
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="package-version">{t("packages.version")}</FieldLabel>
-          <Input
-            id="package-version"
-            value={draft.version}
-            onChange={(e) => set("version", e.target.value)}
-            className="font-mono text-[13px]"
-          />
-          <FieldDescription>{t("packages.versionHint")}</FieldDescription>
-        </Field>
-        {language === "rust" && (
-          <>
-            <Field>
-              <FieldLabel htmlFor="package-features">{t("packages.features")}</FieldLabel>
-              <Input
-                id="package-features"
-                value={draft.features}
-                onChange={(e) => set("features", e.target.value)}
-                className="font-mono text-[13px]"
-              />
-              <FieldDescription>{t("packages.featuresHint")}</FieldDescription>
-            </Field>
-            <Field orientation="horizontal">
-              <FieldLabel htmlFor="package-default-features">{t("packages.defaultFeatures")}</FieldLabel>
-              <Switch
-                id="package-default-features"
-                checked={draft.defaultFeatures}
-                onCheckedChange={(on) => set("defaultFeatures", on)}
-              />
-            </Field>
-          </>
+                {DEPENDENCY_LANGUAGES.map((l) => (
+                  <DropdownMenuRadioItem key={l} value={l} data-testid={`package-language-${l}`} className="gap-2 text-[13px]">
+                    <LanguageGlyph language={l} size={14} />
+                    {t(`lang.${l}`)}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </InputGroupAddon>
+        <InputGroupInput
+          data-testid="package-input"
+          aria-label={t("packages.inputLabel")}
+          placeholder={t(`packages.placeholder.${language}`)}
+          autoFocus={!!initial}
+          disabled={disabled}
+          autoComplete="off"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && onCancel?.()}
+          className="font-mono text-[12px] placeholder:font-sans"
+        />
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton
+            type="submit"
+            size="icon-xs"
+            // `aria-disabled`, not `disabled`: a disabled child would fade the whole input group.
+            aria-disabled={empty || disabled}
+            data-testid="package-submit"
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-40"
+            aria-label={initial ? t("packages.save") : t("packages.add")}
+          >
+            {initial ? <Check aria-hidden /> : <CornerDownLeft aria-hidden />}
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
+
+      <div className="flex items-center justify-between gap-2">
+        {hasOptions(language) && !disabled ? (
+          <Collapsible open={showOptions} onOpenChange={setShowOptions} className="min-w-0 flex-1">
+            <CollapsibleTrigger
+              data-testid="package-options-toggle"
+              render={<Button variant="ghost" size="xs" className="-ml-1 mt-1 h-6 gap-1 px-1 text-[11px] font-normal text-on-surface-muted" />}
+            >
+              <ChevronRight aria-hidden className={cn("size-3 transition-transform", showOptions && "rotate-90")} />
+              {t("packages.options")}
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <OptionFields language={language} options={options} onChange={setOptions} />
+            </CollapsibleContent>
+          </Collapsible>
+        ) : (
+          <span />
         )}
-        {language === "python" && (
-          <Field>
-            <FieldLabel htmlFor="package-extras">{t("packages.extras")}</FieldLabel>
-            <Input
-              id="package-extras"
-              value={draft.extras}
-              onChange={(e) => set("extras", e.target.value)}
-              className="font-mono text-[13px]"
-            />
-            <FieldDescription>{t("packages.extrasHint")}</FieldDescription>
-          </Field>
+        {onCancel && (
+          <Button type="button" variant="ghost" size="xs" onClick={onCancel} className="mt-1 h-6 self-start text-[11px] text-on-surface-variant">
+            {t("common.cancel")}
+          </Button>
         )}
-        {(language === "js" || language === "ts") && (
-          <Field>
-            <FieldLabel htmlFor="package-registry">{t("packages.registry")}</FieldLabel>
-            <Input
-              id="package-registry"
-              type="url"
-              value={draft.registry}
-              onChange={(e) => set("registry", e.target.value)}
-              className="font-mono text-[13px]"
-            />
-            <FieldDescription>{t("packages.registryHint")}</FieldDescription>
-          </Field>
-        )}
-      </FieldGroup>
-      <Button type="submit" size="sm" disabled={draft.name.trim() === ""} data-testid="package-submit">
-        {initial ? t("packages.save") : t("packages.addSubmit")}
-      </Button>
+      </div>
     </form>
   );
 }
 
-/** Opens the form in a popover and closes it once the dependency is handed over. */
-function FormPopover({
-  trigger,
-  children,
-  initial,
-  defaultLanguage,
-  onSubmit,
-}: {
-  trigger: React.ReactElement;
-  /** What the trigger button shows. */
-  children: React.ReactNode;
-  initial?: Dependency;
-  defaultLanguage: DependencyLanguage;
-  onSubmit: (dependency: Dependency) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={trigger}>{children}</PopoverTrigger>
-      <PopoverContent align="end" className="w-80 gap-3 p-3">
-        <PackageForm
-          initial={initial}
-          defaultLanguage={defaultLanguage}
-          onSubmit={(dep) => {
-            setOpen(false);
-            onSubmit(dep);
-          }}
-        />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function StatusBadge({ ecosystem, status }: { ecosystem: PackageEcosystem; status: EcosystemStatus }) {
+/** How an ecosystem's install stands, said quietly: nothing while idle, a spinner, a check or an alert. */
+function InstallStatus({ ecosystem, status }: { ecosystem: PackageEcosystem; status: EcosystemStatus }) {
   const { t } = useI18n();
-  if (ecosystem === "rust") {
-    return (
-      <span data-testid="package-status-rust" className="text-[11px] text-on-surface-muted">
-        {t("packages.rustBuilt")}
-      </span>
-    );
-  }
   const testId = `package-status-${ecosystem}`;
-  if (status.state === "installing") {
-    return (
-      <Badge variant="outline" data-testid={testId} data-state="installing" className="gap-1 text-on-surface-variant">
-        <Spinner className="size-3" aria-hidden />
-        {t("packages.state.installing")}
-      </Badge>
-    );
-  }
-  if (status.state === "ready") {
-    return (
-      <Badge variant="outline" data-testid={testId} data-state="ready" className="gap-1 text-emerald">
-        <Check className="size-3" aria-hidden />
-        {t("packages.state.ready")}
-      </Badge>
-    );
-  }
-  if (status.state === "error") {
-    return (
-      <Badge variant="destructive" data-testid={testId} data-state="error">
-        {t("packages.state.error")}
-      </Badge>
-    );
-  }
+  // Rust crates are built by the kernel when a cell runs: there is no install to report.
+  if (ecosystem === "rust" || status.state === "idle") return <span data-testid={testId} data-state="idle" />;
+  const look = {
+    installing: { icon: <Spinner className="size-3" aria-hidden />, tone: "text-on-surface-variant" },
+    ready: { icon: <Check className="size-3" aria-hidden />, tone: "text-emerald" },
+    error: { icon: <AlertCircle className="size-3" aria-hidden />, tone: "text-error" },
+  }[status.state];
   return (
-    <span data-testid={testId} data-state="idle" className="text-[11px] text-on-surface-muted">
-      {t("packages.state.idle")}
+    <span data-testid={testId} data-state={status.state} className={cn("inline-flex items-center gap-1 whitespace-nowrap text-[11px]", look.tone)}>
+      {look.icon}
+      {t(`packages.state.${status.state}`)}
     </span>
   );
 }
@@ -301,37 +300,37 @@ function FailureDetails({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return (
-    <div data-testid={`package-failure-${ecosystem}`} className="flex flex-col gap-1.5 rounded-lg bg-destructive/10 p-2">
-      <p className="break-words text-[12px] text-destructive">{status.message}</p>
-      <div className="flex items-center justify-between gap-2">
-        <Collapsible open={open} onOpenChange={setOpen} className="min-w-0 flex-1">
+    <div data-testid={`package-failure-${ecosystem}`} className="flex flex-col gap-1.5 rounded-[10px] bg-error-container/50 px-2.5 py-2">
+      <p className="break-words text-[12px] text-on-error-container">{status.message}</p>
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <div className="-ml-1 flex flex-wrap items-center gap-x-1">
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => onRetry(ecosystem)}
+            data-testid={`package-retry-${ecosystem}`}
+            className="h-6 gap-1 px-1.5 text-[11px] font-medium text-on-error-container"
+          >
+            <RotateCw aria-hidden className="size-3" />
+            {t("packages.retry")}
+          </Button>
           <CollapsibleTrigger
-            render={<Button variant="ghost" size="xs" className="gap-1 px-1 text-on-surface-variant" />}
+            render={<Button variant="ghost" size="xs" className="h-6 gap-1 px-1.5 text-[11px] font-normal text-on-error-container" />}
             data-testid={`package-log-toggle-${ecosystem}`}
           >
-            <ChevronRight className={open ? "rotate-90" : ""} aria-hidden />
+            <ChevronRight aria-hidden className={cn("size-3 transition-transform", open && "rotate-90")} />
             {open ? t("packages.hideLog") : t("packages.showLog")}
           </CollapsibleTrigger>
-          <CollapsibleContent>
-            <pre
-              data-testid={`package-log-${ecosystem}`}
-              className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-inset p-2 font-mono text-[11px] text-on-surface-variant"
-            >
-              {status.log.length > 0 ? status.log.join("\n") : t("packages.noLog")}
-            </pre>
-          </CollapsibleContent>
-        </Collapsible>
-        <Button
-          variant="outline"
-          size="xs"
-          onClick={() => onRetry(ecosystem)}
-          data-testid={`package-retry-${ecosystem}`}
-          className="shrink-0 gap-1"
-        >
-          <RotateCw aria-hidden />
-          {t("packages.retry")}
-        </Button>
-      </div>
+        </div>
+        <CollapsibleContent>
+          <pre
+            data-testid={`package-log-${ecosystem}`}
+            className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-card p-2 font-mono text-[11px] text-on-surface-variant"
+          >
+            {status.log.length > 0 ? status.log.join("\n") : t("packages.noLog")}
+          </pre>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   );
 }
@@ -339,79 +338,83 @@ function FailureDetails({
 function PackageRow({
   dependency,
   trusted,
-  defaultLanguage,
   onSave,
   onRemove,
 }: {
   dependency: Dependency;
   trusted: boolean;
-  defaultLanguage: DependencyLanguage;
   onSave: PackagesPanelProps["onSave"];
   onRemove: PackagesPanelProps["onRemove"];
 }) {
   const { t } = useI18n();
+  const [editing, setEditing] = useState(false);
   const name = dependencyName(dependency);
+  const testId = `package-row-${dependencyKey(dependency)}`;
+  if (editing) {
+    return (
+      <li data-testid={testId}>
+        <PackageEditor
+          initial={dependency}
+          defaultLanguage={dependency.language}
+          onCancel={() => setEditing(false)}
+          onSubmit={(next) => {
+            setEditing(false);
+            onSave(next, dependency);
+          }}
+        />
+      </li>
+    );
+  }
   const detail = [
     ...(dependency.features ?? []),
     ...(dependency.extras ?? []).map((extra) => `[${extra}]`),
     ...(dependency.defaultFeatures === false ? ["no-default"] : []),
-  ];
+  ].join(", ");
+  // An unpinned package shows no version: the name gets the room.
+  const version = dependency.version === "" || dependency.version === "*" ? null : dependency.version;
   return (
     <li
-      data-testid={`package-row-${dependencyKey(dependency)}`}
-      className="flex flex-col gap-1 rounded-[10px] border border-divider bg-surface-card px-3 py-2"
+      data-testid={testId}
+      className="group/row relative flex items-center gap-2 rounded-[10px] border border-divider bg-surface-card py-1.5 pr-2.5 pl-3"
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-[13px] font-medium text-on-surface" title={name}>
+      {(dependency.language === "js" || dependency.language === "ts") && <LanguageGlyph language={dependency.language} size={12} />}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-mono text-[12.5px] text-on-surface" title={name}>
           {name}
         </span>
-        <div className="flex shrink-0 items-center gap-1">
-          <span className="font-mono text-[11px] tabular-nums text-on-surface-variant">{versionLabel(dependency)}</span>
-          <FormPopover
-            trigger={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                disabled={!trusted}
-                aria-label={t("packages.edit", { name })}
-                className="text-on-surface-muted hover:text-primary"
-              />
-            }
-            initial={dependency}
-            defaultLanguage={defaultLanguage}
-            onSubmit={(next) => onSave(next, dependency)}
-          >
-            <Pencil aria-hidden />
-          </FormPopover>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={() => onRemove(dependency)}
-            aria-label={t("packages.remove", { name })}
-            className="text-on-surface-muted hover:text-primary"
-          >
-            <X aria-hidden />
-          </Button>
-        </div>
+        {detail && (
+          <span className="truncate font-mono text-[11px] text-on-surface-muted" title={detail}>
+            {detail}
+          </span>
+        )}
       </div>
-      {(detail.length > 0 || dependency.language === "ts" || dependency.registry) && (
-        <div className="flex flex-wrap gap-1.5">
-          {dependency.language === "ts" && (
-            <Badge variant="outline" className="h-auto border-divider bg-surface-inset font-mono text-[11px] font-normal">
-              {t("lang.ts")}
-            </Badge>
-          )}
-          {detail.map((item) => (
-            <Badge
-              key={item}
-              variant="outline"
-              className="h-auto border-divider bg-surface-inset font-mono text-[11px] font-normal text-on-surface-variant"
-            >
-              {item}
-            </Badge>
-          ))}
-        </div>
+      {version && (
+        <span className="max-w-[40%] shrink-0 truncate font-mono text-[11px] tabular-nums text-on-surface-variant" title={version}>
+          {version}
+        </span>
       )}
+      {/* The actions float over the end of the row when it is hovered or reached by keyboard, so they take no room. */}
+      <div className="absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-r-[10px] bg-surface-card pr-1.5 pl-2 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          disabled={!trusted}
+          onClick={() => setEditing(true)}
+          aria-label={t("packages.edit", { name })}
+          className="text-on-surface-muted hover:text-primary"
+        >
+          <Pencil aria-hidden />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => onRemove(dependency)}
+          aria-label={t("packages.remove", { name })}
+          className="text-on-surface-muted hover:text-error"
+        >
+          <X aria-hidden />
+        </Button>
+      </div>
     </li>
   );
 }
@@ -431,68 +434,47 @@ export function PackagesPanel({
     ecosystem,
     deps: dependencies.filter((d) => ecosystemOf(d.language) === ecosystem),
   })).filter((group) => group.deps.length > 0);
+  const installed = groups.some((g) => g.ecosystem !== "rust" && statusOf(statuses, g.ecosystem).state === "ready");
   return (
-    <div data-testid="packages-panel" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <Badge variant="outline" className="h-auto border-divider font-mono text-[11px] font-normal text-on-surface-variant">
-          {t("packages.installedWith", { manager })}
-        </Badge>
-        {trusted ? (
-          <FormPopover
-            trigger={<Button variant="outline" size="sm" data-testid="package-add" className="gap-1.5 rounded-full" />}
-            defaultLanguage={defaultLanguage}
-            onSubmit={(dep) => onSave(dep)}
-          >
-            <Plus aria-hidden />
-            {t("packages.add")}
-          </FormPopover>
-        ) : (
-          <Button variant="outline" size="sm" disabled data-testid="package-add" className="gap-1.5 rounded-full">
-            <Lock aria-hidden />
-            {t("packages.add")}
-          </Button>
-        )}
-      </div>
+    <div data-testid="packages-panel" className="flex flex-col gap-4">
+      <PackageEditor defaultLanguage={defaultLanguage} disabled={!trusted} onSubmit={(dep) => onSave(dep)} />
 
       {!trusted && (
-        <p data-testid="packages-restricted" className="text-[12px] text-on-surface-muted">
+        <p data-testid="packages-restricted" className="-mt-2 flex items-start gap-1.5 text-[12px] text-on-surface-muted">
+          <Lock aria-hidden className="mt-0.5 size-3 shrink-0" />
           {dependencies.length > 0 ? t("packages.restrictedPaused") : t("packages.restricted")}
         </p>
       )}
 
-      {groups.length === 0 && trusted && <p className="text-[13px] text-on-surface-muted">{t("packages.empty")}</p>}
+      {groups.length === 0 && trusted && <p className="-mt-2 text-[12px] text-on-surface-muted">{t("packages.empty")}</p>}
 
       {groups.map(({ ecosystem, deps }) => {
         const status = statusOf(statuses, ecosystem);
         return (
           <section key={ecosystem} data-testid={`package-group-${ecosystem}`} className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2 px-1">
-              <h3 className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-1">
+              <h3 className="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
                 <LanguageGlyph language={ecosystem === "js" ? "ts" : ecosystem} size={12} />
-                {ecosystem === "js" ? `${t("lang.ts")} / ${t("lang.js")}` : t(`lang.${ecosystem}`)}
+                <span>{ecosystem === "js" ? "TS / JS" : t(`lang.${ecosystem}`)}</span>
+                {ecosystem === "js" && (
+                  <span data-testid="package-manager" className="font-mono font-normal normal-case tracking-normal">
+                    · {manager}
+                  </span>
+                )}
               </h3>
-              <StatusBadge ecosystem={ecosystem} status={status} />
+              <InstallStatus ecosystem={ecosystem} status={status} />
             </div>
             {status.state === "error" && <FailureDetails ecosystem={ecosystem} status={status} onRetry={onRetry} />}
-            <ul className="flex flex-col gap-1.5">
+            <ul className="flex flex-col gap-1">
               {deps.map((dep) => (
-                <PackageRow
-                  key={dependencyKey(dep)}
-                  dependency={dep}
-                  trusted={trusted}
-                  defaultLanguage={defaultLanguage}
-                  onSave={onSave}
-                  onRemove={onRemove}
-                />
+                <PackageRow key={dependencyKey(dep)} dependency={dep} trusted={trusted} onSave={onSave} onRemove={onRemove} />
               ))}
             </ul>
           </section>
         );
       })}
 
-      {groups.some((g) => g.ecosystem !== "rust") && (
-        <p className="text-[11px] text-on-surface-muted">{t("packages.restartHint")}</p>
-      )}
+      {installed && <p className="text-[11px] text-on-surface-muted">{t("packages.restartHint")}</p>}
     </div>
   );
 }
