@@ -343,6 +343,7 @@ async fn saved_markdown_carries_no_task_state_and_the_watcher_ignores_the_apps_o
         path: key.notebook_path.clone(),
         default_kernel: "rust".into(),
         crates: Vec::new(),
+        dependencies: Vec::new(),
         cells: vec![
             Cell::Markdown {
                 id: "m".into(),

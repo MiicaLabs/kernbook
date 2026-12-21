@@ -1891,6 +1891,7 @@ mod tests {
             path: "/n.md".into(),
             default_kernel: "rust".into(),
             crates: Vec::new(),
+            dependencies: Vec::new(),
             cells: vec![
                 Cell::Markdown {
                     id: "m".into(),

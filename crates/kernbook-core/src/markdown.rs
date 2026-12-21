@@ -1,4 +1,4 @@
-use crate::{Cell, CrateDependency, NotebookDocument, PinMode};
+use crate::{Cell, CrateDependency, Dependency, DependencyLanguage, NotebookDocument, PinMode};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -17,14 +17,19 @@ struct KernelspecMeta {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct KernbookMeta {
-    #[serde(default)]
+    /// Legacy Rust-only list, still read from older notebooks and mirrored for older readers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     crates: Vec<CrateDependency>,
+    /// Unified polyglot dependencies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    dependencies: Vec<Dependency>,
 }
 
 /// Parses a plain Markdown file with optional YAML frontmatter into a `NotebookDocument`.
 pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> NotebookDocument {
     let mut default_kernel = "rust".to_string();
     let mut crates = Vec::new();
+    let mut dependencies = Vec::new();
     let mut body = input;
 
     if let Some(rest) = input.strip_prefix("---\n")
@@ -37,7 +42,21 @@ pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> Notebook
                 default_kernel = ks.name;
             }
             if let Some(kb) = fm.kernbook {
-                crates = kb.crates;
+                if kb.dependencies.is_empty() {
+                    // Legacy notebooks only carry Rust crates.
+                    dependencies = kb
+                        .crates
+                        .iter()
+                        .map(Dependency::from_crate)
+                        .collect::<Vec<_>>();
+                } else {
+                    dependencies = kb.dependencies;
+                }
+                crates = dependencies
+                    .iter()
+                    .filter(|d| d.language == DependencyLanguage::Rust)
+                    .filter_map(|d| d.to_crate().ok())
+                    .collect();
             }
         }
         body = after;
@@ -120,6 +139,7 @@ pub fn parse_markdown_notebook(path: impl Into<String>, input: &str) -> Notebook
         path: path.into(),
         default_kernel,
         crates,
+        dependencies,
         cells,
     }
 }
@@ -139,15 +159,27 @@ fn parse_pin<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<PinMode> {
 /// Serializes a `NotebookDocument` back to clean, Git-friendly Markdown (no outputs embedded).
 pub fn serialize_markdown_notebook(doc: &NotebookDocument) -> String {
     let mut out = String::new();
+    // Documents built with the legacy field only still serialize their Rust crates.
+    let dependencies: Vec<Dependency> = if doc.dependencies.is_empty() {
+        doc.crates.iter().map(Dependency::from_crate).collect()
+    } else {
+        doc.dependencies.clone()
+    };
+    let legacy_crates: Vec<CrateDependency> = dependencies
+        .iter()
+        .filter(|d| d.language == DependencyLanguage::Rust)
+        .filter_map(|d| d.to_crate().ok())
+        .collect();
     let fm = Frontmatter {
         kernelspec: Some(KernelspecMeta {
             name: doc.default_kernel.clone(),
         }),
-        kernbook: if doc.crates.is_empty() {
+        kernbook: if dependencies.is_empty() {
             None
         } else {
             Some(KernbookMeta {
-                crates: doc.crates.clone(),
+                crates: legacy_crates,
+                dependencies,
             })
         },
     };
@@ -345,6 +377,52 @@ mod tests {
         };
         assert_eq!(source, note);
         assert_eq!(serialize_markdown_notebook(&doc), src);
+    }
+
+    #[test]
+    fn round_trips_unified_dependencies_for_every_language() {
+        let src = "---\nkernelspec:\n  name: python\nkernbook:\n  crates:\n  - name: serde\n    version: '1'\n    features:\n    - derive\n  dependencies:\n  - language: rust\n    name: serde\n    version: '1'\n    features:\n    - derive\n    defaultFeatures: false\n  - language: python\n    name: requests\n    version: '>=2,<3'\n    extras:\n    - socks\n  - language: js\n    name: zod\n    version: ^3\n    registry: https://registry.npmjs.org\n  - language: go\n    name: ''\n    version: v1.6.0\n    module: github.com/google/uuid\n---\n\n# Title\n\n```python\nprint(1)\n```\n";
+        let doc = parse_markdown_notebook("a.md", src);
+        assert_eq!(doc.dependencies.len(), 4);
+        assert_eq!(doc.dependencies[0].language, DependencyLanguage::Rust);
+        assert!(!doc.dependencies[0].default_features);
+        assert_eq!(doc.dependencies[1].extras, ["socks"]);
+        assert_eq!(
+            doc.dependencies[2].registry.as_deref(),
+            Some("https://registry.npmjs.org")
+        );
+        assert_eq!(
+            doc.dependencies[3].effective_name(),
+            "github.com/google/uuid"
+        );
+        // The legacy mirror only carries the Rust entry.
+        assert_eq!(doc.crates.len(), 1);
+        assert_eq!(doc.crates[0].name, "serde");
+
+        let out = serialize_markdown_notebook(&doc);
+        let again = parse_markdown_notebook("a.md", &out);
+        assert_eq!(again.dependencies, doc.dependencies);
+        assert_eq!(again.crates, doc.crates);
+        assert_eq!(serialize_markdown_notebook(&again), out);
+    }
+
+    #[test]
+    fn reads_legacy_crates_frontmatter_into_unified_dependencies() {
+        let src = "---\nkernelspec:\n  name: rust\nkernbook:\n  crates:\n  - name: tokio\n    version: '1.40'\n    features:\n    - full\n---\n\n```rust\nprintln!(\"hi\");\n```\n";
+        let doc = parse_markdown_notebook("a.md", src);
+        assert_eq!(doc.crates.len(), 1);
+        assert_eq!(doc.dependencies.len(), 1);
+        assert_eq!(doc.dependencies[0].language, DependencyLanguage::Rust);
+        assert_eq!(doc.dependencies[0].name, "tokio");
+        assert_eq!(doc.dependencies[0].features, ["full"]);
+        assert!(doc.dependencies[0].default_features);
+        // Re-serializing keeps the legacy mirror readable by older Kernbook builds.
+        let out = serialize_markdown_notebook(&doc);
+        assert!(out.contains("crates:"), "{out}");
+        assert!(out.contains("dependencies:"), "{out}");
+        assert!(out.contains("defaultFeatures: true"), "{out}");
+        let again = parse_markdown_notebook("a.md", &out);
+        assert_eq!(again.dependencies, doc.dependencies);
     }
 
     #[test]

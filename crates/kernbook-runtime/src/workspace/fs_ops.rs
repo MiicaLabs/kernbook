@@ -152,6 +152,7 @@ pub fn create_entry(
                 path: target.to_string_lossy().into_owned(),
                 default_kernel: "rust".into(),
                 crates: Vec::new(),
+                dependencies: Vec::new(),
                 cells: vec![
                     Cell::Markdown {
                         id: uuid::Uuid::new_v4().to_string(),
