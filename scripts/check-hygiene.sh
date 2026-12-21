@@ -28,6 +28,34 @@ gate "no sccache or RUSTC_WRAPPER (incompatible with evcxr dylib mode)" 'sccache
 gate "no std::env::set_var / remove_var" 'env::(set_var|remove_var)' $src
 gate "no plaintext secrets" 'BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}' $src apps/desktop/src packages/ui/src docs README.md
 
+# ui_gate <name> <pattern>: the same for the UI sources. Only the shadcn primitives (primitives/) and the design
+# kit (kit/) may hold visual values; every other component takes them from there, so a look changes in one place.
+ui="packages/ui/src apps/desktop/src"
+ui_gate() {
+  name=$1 pattern=$2
+  hits=$(grep -rnE --include='*.tsx' --include='*.ts' --exclude='*.test.ts' --exclude='*.test.tsx' \
+    --exclude-dir=primitives --exclude-dir=kit -e "$pattern" $ui 2>/dev/null \
+    | grep -vE '^[^:]+:[0-9]+:\s*(//|\*|/\*)' || true)
+  if [ -n "$hits" ]; then
+    echo "FAIL $name"
+    echo "$hits"
+    fail=1
+  else
+    echo "ok   $name"
+  fi
+}
+
+ui_gate "UI: text sizes come from the type-* scale, not text-[..] or text-xs/sm/base/lg/xl" \
+  '(^|[" `{:])text-(\[[0-9.]+(px|rem|em)\]|xs|sm|base|lg|[2-9]?xl)([" `}]|$)'
+ui_gate "UI: no arbitrary radius, tracking, line height, shadow or font weight" \
+  '(rounded(-[trblxyse]{1,2})?|tracking|leading|shadow|font)-\[[^]]+\]'
+ui_gate "UI: colours come from the theme tokens, not hex, rgb() or the Tailwind palette" \
+  '(bg|text|border|ring|fill|stroke|from|to|via|outline|decoration|divide)-(\[(#|rgb|hsl)|(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]{2,3})'
+ui_gate "UI: Button and Badge come from the kit, which adds Kernbook's variants to the shadcn ones" \
+  'from "(\./|(\.\./)+)primitives/(button|badge)"'
+ui_gate "UI: no npm package named cn (a shadcn registry quirk); cn() lives in lib/utils" \
+  'from "cn"'
+
 if [ "${1:-}" = "--tree" ]; then
   # A release build enables no feature, so the tree must hold neither WebDriver plugin.
   tree() { cargo tree --locked -p kernbook-app -e normal,build --target all "$@"; }
