@@ -254,7 +254,11 @@ impl DbWriter {
     pub async fn rename_notebook_path(&self, from: &str, to: &str) -> Result<(), String> {
         let (from, to) = (from.to_owned(), to.to_owned());
         self.write(move |conn| {
-            for (table, column) in [("cell_output_cache", "notebook_path"), ("recent_notebooks", "path")] {
+            for (table, column) in [
+                ("cell_output_cache", "notebook_path"),
+                ("recent_notebooks", "path"),
+                ("notebook_revisions", "notebook_path"),
+            ] {
                 conn.execute(
                     &format!(
                         "UPDATE OR REPLACE {table} SET {column} = ?2 || substr({column}, length(?1) + 1)

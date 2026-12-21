@@ -94,6 +94,7 @@ impl DbWriter {
                 PRIMARY KEY (scope, key_name)
             );",
         )?;
+        crate::revisions::create_table(&conn)?;
 
         let (tx, mut rx) = mpsc::channel::<WriteJob>(64);
         std::thread::Builder::new()
