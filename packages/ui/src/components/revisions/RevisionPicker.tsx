@@ -38,7 +38,7 @@ export function RevisionPicker({
             aria-expanded={open}
             aria-label={t("revisions.compareWith")}
             data-testid="revision-base-picker"
-            className="h-8 max-w-64 justify-between gap-2 rounded-full border-divider bg-surface-card px-3.5 text-[12px] font-normal"
+            className="h-8 max-w-64 min-w-0 justify-between gap-2 rounded-full border-divider bg-surface-card px-3.5 text-[12px] font-normal"
           />
         }
       >

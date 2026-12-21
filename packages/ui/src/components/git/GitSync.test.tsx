@@ -121,8 +121,8 @@ describe("GitSyncPanel", () => {
 
   it.each([
     ["auth_required", /needs you to sign in/],
-    ["non_fast_forward", /Pull first, then push again/],
-    ["no_remote", /has no remote/],
+    ["non_fast_forward", /Get updates first, then publish again/],
+    ["no_remote", /has no online copy/],
     ["offline", /offline/],
     ["timeout", /too long to answer/],
   ] as const)("explains a %s failure", async (kind, text) => {
@@ -135,12 +135,13 @@ describe("GitSyncPanel", () => {
 });
 
 describe("GitSyncTrigger", () => {
-  it("summarizes the branch with changed, ahead and behind counts and opens the Git page", async () => {
+  it("reads Versions with changed, ahead and behind counts, without the branch, and opens the history page", async () => {
     const onOpen = vi.fn();
     render(<GitSyncTrigger transport={transportWith({ gitStatus: async () => repo({ modified: ["a"], untracked: ["b"], ahead: 2, behind: 1 }) })} onOpen={onOpen} />);
     const trigger = screen.getByTestId("git-sync-trigger");
     await waitFor(() => expect(screen.getByTestId("git-sync-pill").textContent).toBe("●2↑2↓1"));
-    expect(trigger.textContent).toContain("main");
+    expect(trigger.textContent).toContain("Versions");
+    expect(trigger.textContent).not.toContain("main");
     fireEvent.click(trigger);
     expect(onOpen).toHaveBeenCalledOnce();
   });

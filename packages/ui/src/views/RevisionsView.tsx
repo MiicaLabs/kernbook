@@ -1,8 +1,9 @@
-import { ChevronRight, Columns2, History, Pencil, RotateCcw, Rows2, Search } from "lucide-react";
+import { Columns2, History, Pencil, RotateCcw, Rows2, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { PAGE_BUTTON, PageHeader } from "../components/RuntimeRow";
+import { GitActions } from "../components/git/GitActions";
+import { PageHeader } from "../components/RuntimeRow";
 import { DiffView, type DiffMode } from "../components/revisions/DiffView";
 import { RevisionBadges } from "../components/revisions/RevisionBadges";
 import { RevisionPicker } from "../components/revisions/RevisionPicker";
@@ -10,16 +11,14 @@ import { useRevisions } from "../components/revisions/use-revisions";
 import { useTransport } from "../context/transport-context";
 import { useI18n } from "../i18n";
 import { diffLines, diffStats } from "../lib/diff";
-import { defaultBase, matchesSearch, revisionLabel } from "../lib/revisions";
+import { defaultBase, fullDate, matchesSearch, relativeTime, revisionLabel } from "../lib/revisions";
 import { cn } from "../lib/utils";
 import type { GitPullStrategy, Revision } from "../ports";
 import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../primitives/collapsible";
 import { Input } from "../primitives/input";
 import { ScrollArea } from "../primitives/scroll-area";
 import { ToggleGroup, ToggleGroupItem } from "../primitives/toggle-group";
-import { GitView } from "./GitView";
 
 const basename = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
 
@@ -68,7 +67,6 @@ function RevisionItem({
   onSelect: () => void;
 }) {
   const { t, locale } = useI18n();
-  const date = new Date(revision.createdAt * 1000).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
   return (
     <li>
       <button
@@ -77,8 +75,8 @@ function RevisionItem({
         aria-current={selected}
         onClick={onSelect}
         className={cn(
-          "flex w-full flex-col gap-1 rounded-[10px] px-3 py-2 text-left transition-colors hover:bg-surface-hover",
-          selected && "bg-surface-card shadow-[inset_0_0_0_1px_var(--divider)]",
+          "flex w-full flex-col gap-0.5 rounded-[10px] border border-transparent px-3 py-2 text-left transition-colors hover:bg-surface-hover",
+          selected && "border-divider bg-surface-card hover:bg-surface-card",
         )}
       >
         <span className="flex items-center gap-2">
@@ -90,7 +88,7 @@ function RevisionItem({
           )}
         </span>
         <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-on-surface-muted">
-          {date}
+          <time title={fullDate(revision.createdAt, locale)}>{relativeTime(revision.createdAt, locale)}</time>
           <RevisionBadges revision={revision} />
         </span>
       </button>
@@ -172,7 +170,6 @@ export function RevisionsView({
   onRestore,
   onRenamed,
   onGitChanged,
-  onBranchSwitched,
 }: {
   notebookPath: string | null;
   /** The open notebook has edits not yet written to disk. */
@@ -186,15 +183,14 @@ export function RevisionsView({
   onRestore: (revisionId: number) => Promise<void>;
   onRenamed: () => void;
   onGitChanged: () => void;
-  onBranchSwitched: () => void;
 }) {
   const { t } = useI18n();
   const revisions = useRevisions(notebookPath, version);
   const [selectedId, setSelectedId] = useState<number | null>(initialRevisionId ?? null);
   const [baseId, setBaseId] = useState<number | null>(null);
-  const [mode, setMode] = useState<DiffMode>("split");
+  // Side by side needs room; a narrow window starts on the single column.
+  const [mode, setMode] = useState<DiffMode>(() => (typeof window !== "undefined" && window.innerWidth < 1280 ? "unified" : "split"));
   const [query, setQuery] = useState("");
-  const [gitOpen, setGitOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -229,28 +225,23 @@ export function RevisionsView({
       <PageHeader
         icon={History}
         title={t("revisions.title")}
-        subtitle={notebookPath ? basename(notebookPath) : t("revisions.noNotebook")}
+        subtitle={notebookPath ? basename(notebookPath) : undefined}
+        actions={
+          <GitActions
+            strategy={strategy}
+            defaultMessage={t("git.defaultMessage", { name: notebookPath ? basename(notebookPath) : "" })}
+            onChanged={onGitChanged}
+          />
+        }
       />
 
-      <Collapsible open={gitOpen} onOpenChange={setGitOpen}>
-        <CollapsibleTrigger
-          data-testid="revisions-git-toggle"
-          render={<Button variant="outline" size="sm" className={PAGE_BUTTON} />}
-        >
-          <ChevronRight aria-hidden className={cn("size-3.5 transition-transform", gitOpen && "rotate-90")} />
-          {t("revisions.gitSync")}
-        </CollapsibleTrigger>
-        <CollapsibleContent className="pt-4">
-          <GitView embedded strategy={strategy} unsaved={unsaved} onChanged={onGitChanged} onBranchSwitched={onBranchSwitched} />
-        </CollapsibleContent>
-      </Collapsible>
-
       {!notebookPath || revisions.length === 0 ? (
-        <p data-testid="revisions-empty" className="rounded-card border border-divider bg-surface-card px-4 py-6 text-[13px] text-on-surface-muted">
-          {notebookPath ? t("revisions.empty") : t("revisions.noNotebook")}
-        </p>
+        <div data-testid="revisions-empty" className="flex flex-col items-center gap-2 rounded-card border border-dashed border-divider px-6 py-12 text-center">
+          <History aria-hidden className="size-6 text-on-surface-muted" />
+          <p className="max-w-sm text-[13px] text-on-surface-muted">{notebookPath ? t("revisions.empty") : t("revisions.noNotebook")}</p>
+        </div>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+        <div className="grid items-start gap-6 xl:grid-cols-[18rem_minmax(0,1fr)]">
           <section aria-label={t("revisions.list")} className="flex flex-col gap-3">
             <div className="relative">
               <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-on-surface-muted" />
@@ -263,7 +254,8 @@ export function RevisionsView({
                 className="h-8 bg-surface-inset pl-8 text-[13px]"
               />
             </div>
-            <ScrollArea className="max-h-[60vh]">
+            {/* The cap sits on the viewport: a `max-height` on the root leaves the full-size viewport unbounded. */}
+            <ScrollArea className="[&>[data-slot=scroll-area-viewport]]:max-h-64 xl:[&>[data-slot=scroll-area-viewport]]:max-h-[60vh]">
               <ol data-testid="revision-list" className="flex flex-col gap-0.5 pr-2">
                 {visible.map((r) => (
                   <RevisionItem
@@ -310,8 +302,8 @@ export function RevisionsView({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-[12px] text-on-surface-variant">
-                  {t("revisions.comparedWith")}
+                <div className="flex min-w-0 items-center gap-2 text-[12px] text-on-surface-variant">
+                  <span className="shrink-0">{t("revisions.comparedWith")}</span>
                   {revisions.length > 1 ? (
                     <RevisionPicker
                       revisions={revisions}

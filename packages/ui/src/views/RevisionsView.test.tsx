@@ -56,7 +56,6 @@ function setup(props: Partial<Parameters<typeof RevisionsView>[0]> = {}, patch: 
         onRestore={onRestore}
         onRenamed={() => {}}
         onGitChanged={() => {}}
-        onBranchSwitched={() => {}}
         {...props}
       />
     </TransportProvider>,
@@ -84,10 +83,27 @@ describe("RevisionsView", () => {
   });
 
   it("switches between side by side and unified", async () => {
-    setup();
-    expect((await screen.findByTestId("revision-diff")).dataset.mode).toBe("split");
-    fireEvent.click(screen.getByTestId("diff-mode-unified"));
-    await waitFor(() => expect(screen.getByTestId("revision-diff").dataset.mode).toBe("unified"));
+    const width = window.innerWidth;
+    window.innerWidth = 1440;
+    try {
+      setup();
+      expect((await screen.findByTestId("revision-diff")).dataset.mode).toBe("split");
+      fireEvent.click(screen.getByTestId("diff-mode-unified"));
+      await waitFor(() => expect(screen.getByTestId("revision-diff").dataset.mode).toBe("unified"));
+    } finally {
+      window.innerWidth = width;
+    }
+  });
+
+  it("starts on the single-column diff in a narrow window", async () => {
+    const width = window.innerWidth;
+    window.innerWidth = 1024;
+    try {
+      setup();
+      expect((await screen.findByTestId("revision-diff")).dataset.mode).toBe("unified");
+    } finally {
+      window.innerWidth = width;
+    }
   });
 
   it("filters the list with the search box", async () => {
@@ -163,11 +179,11 @@ describe("RevisionsView", () => {
     expect((await screen.findByTestId("revisions-empty")).textContent).toContain("Open a saved notebook");
   });
 
-  it("keeps Git sync one fold away, with the branches inside", async () => {
-    setup({}, { gitBranches: async () => [{ name: "main", current: true }] });
-    await screen.findByTestId("revision-list");
+  it("offers sync as plain Get updates and Publish buttons in the header, without the old Git panel", async () => {
+    setup({}, { gitStatus: async () => ({ ...(await mockTransport.gitStatus()), is_repo: true, branch: "main", remote_url: "git@x:y.git" }) });
+    expect(await screen.findByTestId("git-pull")).toBeTruthy();
+    expect(screen.getByTestId("git-push")).toBeTruthy();
     expect(screen.queryByTestId("git-view")).toBeNull();
-    fireEvent.click(screen.getByTestId("revisions-git-toggle"));
-    expect(await screen.findByTestId("git-view")).toBeTruthy();
+    expect(screen.queryByTestId("git-sync-panel")).toBeNull();
   });
 });

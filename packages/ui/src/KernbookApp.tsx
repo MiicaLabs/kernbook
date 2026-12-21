@@ -516,18 +516,6 @@ function KernbookShell({
     path === doc?.path
       ? setRoute("notebook")
       : discardable(() => void guard(transport.loadNotebook(path).then(showOpened)));
-  // A branch switch rewrote the files on disk: read the open notebook again, or close it if that branch lacks it.
-  const reloadAfterBranchSwitch = () => {
-    const path = doc?.path;
-    if (!path) return;
-    transport.loadNotebook(path).then(
-      (opened) => showOpened(opened, false),
-      () => {
-        closeNotebook();
-        setRoute("git");
-      },
-    );
-  };
   // Makes the notebook file hold a revision, then shows the notebook as it now is.
   const handleRestoreRevision = async (revisionId: number) => {
     if (!doc?.path) return;
@@ -1391,7 +1379,6 @@ function KernbookShell({
                 setGitVersion((v) => v + 1);
                 bumpRevisions();
               }}
-              onBranchSwitched={reloadAfterBranchSwitch}
             />
           )}
           {view === "doctor" && (
