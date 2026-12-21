@@ -3,7 +3,7 @@ import changelogFr from "../../../../docs/CHANGELOG.fr.md?raw";
 import { useI18n } from "../i18n";
 import { releases } from "../lib/release-notes";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../primitives/accordion";
-import { Badge } from "../primitives/badge";
+import { Badge } from "../kit";
 import { ScrollArea } from "../primitives/scroll-area";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../primitives/sheet";
 import { StaticMarkdown } from "./markdown/StaticMarkdown";

@@ -1,7 +1,7 @@
 import { Flame } from "lucide-react";
 import { useI18n, type TranslationKey } from "../i18n";
 import type { KernelTimingReport, PoolStateDto } from "../ports";
-import { Badge } from "../primitives/badge";
+import { Badge } from "../kit";
 
 const DISABLED_REASON = {
   preference: "pool.reason.preference",

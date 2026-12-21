@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CaseSensitive, ChevronDown, ChevronUp, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { findMatches, replaceAt, replaceEvery } from "../lib/find-replace";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 import { Input } from "../primitives/input";
 
 type SearchCell = { id: string; source: string; readonly?: boolean };

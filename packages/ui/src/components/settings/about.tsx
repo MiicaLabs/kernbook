@@ -5,7 +5,7 @@ import { useTransport } from "../../context/transport-context";
 import { useI18n } from "../../i18n";
 import { currentPlatform } from "../../lib/platform";
 import type { UpdateCheckResult } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import { Switch } from "../../primitives/switch";
 import { cn } from "../../lib/utils";
 import { BrandMonogram } from "../BrandMonogram";

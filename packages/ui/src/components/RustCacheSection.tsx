@@ -1,7 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { useI18n } from "../i18n";
 import { formatBytes } from "../lib/format-bytes";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 
 /** The Inspector's cache footer. The Inspector mounts it only for a Rust cell and a cache that holds something. */
 export function RustCacheSection({ bytes, onClear }: { bytes: number; onClear: () => void }) {

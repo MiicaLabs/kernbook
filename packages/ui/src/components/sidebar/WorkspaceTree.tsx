@@ -1,7 +1,7 @@
 import { ChevronRight, FileText, Folder, FolderOpen, MoreHorizontal } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { WorkspaceEntryKind, WorkspaceTreeNode } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import {
   DropdownMenu,
   DropdownMenuContent,

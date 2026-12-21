@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Badge, Button } from "../kit";
 import { createPortal } from "react-dom";
 import CodeMirror from "@uiw/react-codemirror";
 import { go } from "@codemirror/lang-go";
@@ -29,8 +30,6 @@ import {
   type MissingRuntime,
   type PinMode,
 } from "../ports";
-import { Badge } from "../primitives/badge";
-import { Button } from "../primitives/button";
 import { Kbd } from "../primitives/kbd";
 import {
   DropdownMenu,

@@ -1,6 +1,6 @@
 import { ShieldAlert } from "lucide-react";
 import { useI18n } from "../i18n";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 
 export function RestrictedBanner({
   folder,

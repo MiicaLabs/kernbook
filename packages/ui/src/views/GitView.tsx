@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, GitBranch, GitCommitHorizontal, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { GitSyncPanel } from "../components/git/GitSyncPanel";
-import { PAGE_BUTTON, PageHeader, RuntimeList } from "../components/RuntimeRow";
+import { RuntimeList } from "../components/RuntimeRow";
+import { PageHeader } from "../kit";
 import { useTransport } from "../context/transport-context";
 import { useI18n } from "../i18n";
 import type { GitBranchInfo, GitLogEntry, GitPullStrategy } from "../ports";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 import { Input } from "../primitives/input";
 
 const HISTORY_LIMIT = 50;
@@ -79,7 +80,7 @@ export function GitView({ strategy, unsaved, onChanged, onBranchSwitched, embedd
       {embedded ? (
         <div className="flex items-center justify-between gap-2">
           <p className="text-[13px] text-on-surface-variant">{current ? t("git.onBranch", { name: current }) : null}</p>
-          <Button variant="outline" size="sm" onClick={refresh} className={PAGE_BUTTON}>
+          <Button variant="surface" size="pill" onClick={refresh}>
             <RefreshCw className="size-3.5" />
             {t("git.refresh")}
           </Button>
@@ -90,7 +91,7 @@ export function GitView({ strategy, unsaved, onChanged, onBranchSwitched, embedd
           title={t("git.title")}
           subtitle={current ? t("git.onBranch", { name: current }) : undefined}
           actions={
-            <Button variant="outline" size="sm" onClick={refresh} className={PAGE_BUTTON}>
+            <Button variant="surface" size="pill" onClick={refresh}>
               <RefreshCw className="size-3.5" />
               {t("git.refresh")}
             </Button>
@@ -115,14 +116,11 @@ export function GitView({ strategy, unsaved, onChanged, onBranchSwitched, embedd
                     {t("git.currentBranch")}
                   </span>
                 ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
+                  <Button variant="surface" size="pill"
                     data-testid={`git-switch-${b.name}`}
                     disabled={busy || unsaved}
                     title={unsaved ? t("git.saveFirst") : undefined}
                     onClick={() => void switchTo(b.name, false)}
-                    className={PAGE_BUTTON}
                   >
                     {t("git.switch")}
                   </Button>
@@ -149,7 +147,7 @@ export function GitView({ strategy, unsaved, onChanged, onBranchSwitched, embedd
                 onChange={(e) => setNewBranch(e.target.value)}
                 className="h-8 bg-surface-inset font-mono text-[13px] placeholder:font-sans placeholder:text-on-surface-muted"
               />
-              <Button type="submit" variant="outline" size="sm" disabled={busy || !newBranch.trim()} className={PAGE_BUTTON}>
+              <Button variant="surface" size="pill" type="submit" disabled={busy || !newBranch.trim()}>
                 <Plus className="size-3.5" />
                 {t("git.createBranch")}
               </Button>

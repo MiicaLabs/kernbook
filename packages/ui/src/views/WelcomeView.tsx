@@ -1,11 +1,10 @@
 import { ChevronRight, Star, FilePlus2, FileText, FolderOpen, FileUp, TriangleAlert, X } from "lucide-react";
+import { Badge, Button } from "../kit";
 import type { CSSProperties, ReactNode } from "react";
 import { BrandMonogram } from "../components/BrandMonogram";
 import { LanguageGlyph } from "../components/LanguageGlyph";
 import { LANGUAGE_META, type CellLanguage } from "../components/CodeCell";
 import { useI18n, type Translate } from "../i18n";
-import { Badge } from "../primitives/badge";
-import { Button } from "../primitives/button";
 import { Kbd } from "../primitives/kbd";
 import type { RecentWorkspace } from "../ports";
 

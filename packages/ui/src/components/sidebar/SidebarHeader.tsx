@@ -1,7 +1,7 @@
 import { FileInput, FolderOpen, Plus } from "lucide-react";
 import { useI18n } from "../../i18n";
 import { shortcutLabel } from "../../lib/shortcuts";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import { Kbd } from "../../primitives/kbd";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../primitives/tooltip";
 

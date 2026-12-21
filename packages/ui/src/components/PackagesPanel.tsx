@@ -18,7 +18,7 @@ import type {
   JsPackageManager,
   PackageEcosystem,
 } from "../ports";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../primitives/collapsible";
 import {
   DropdownMenu,

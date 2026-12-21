@@ -6,7 +6,7 @@ import { useI18n, type Translate } from "../i18n";
 import type { SecretMeta, SecretScope } from "../ports";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Alert, AlertDescription } from "../primitives/alert";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 import {
   Dialog,
   DialogContent,

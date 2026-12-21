@@ -16,7 +16,7 @@ import {
   Table,
 } from "lucide-react";
 import { useI18n, type TranslationKey } from "../../i18n";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import { Textarea } from "../../primitives/textarea";
 import { applyFormat, type FormatOp } from "./split-format";
 import { StaticMarkdown } from "./StaticMarkdown";

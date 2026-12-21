@@ -1,4 +1,5 @@
 import { ChevronDown, Copy, Loader2, RefreshCw } from "lucide-react";
+import { Badge, Button } from "../../kit";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { GUIDED_CHECKS, languageItems, type SetupRun } from "../../hooks/use-auto-configure";
@@ -6,8 +7,6 @@ import { useI18n, type TranslationKey } from "../../i18n";
 import { LANGUAGE_NAMES, type LanguageId, type LanguageState, type LanguageStatus } from "../../lib/language-status";
 import { cn } from "../../lib/utils";
 import type { DoctorCheck } from "../../ports";
-import { Badge } from "../../primitives/badge";
-import { Button } from "../../primitives/button";
 import { LanguageGlyph } from "../LanguageGlyph";
 import { EASE, gsap, reducedMotion, useGSAP } from "./motion";
 import { RUNTIMES } from "./runtimes";

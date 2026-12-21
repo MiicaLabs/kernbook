@@ -5,7 +5,7 @@ import { useEditorState } from "@tiptap/react";
 import { Bold, Code, Italic, Link2, Strikethrough } from "lucide-react";
 import { useI18n, type TranslationKey } from "../../i18n";
 import { modKey } from "../../lib/platform";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import { Input } from "../../primitives/input";
 import { Toggle } from "../../primitives/toggle";
 import { isHttpUrl } from "./sanitize";

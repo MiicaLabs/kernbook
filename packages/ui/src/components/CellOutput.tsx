@@ -1,9 +1,8 @@
 import { useState } from "react";
+import { Badge, Button } from "../kit";
 import { Check, ChevronDown, ChevronRight, Copy } from "lucide-react";
 import { useI18n } from "../i18n";
 import { foldBacktrace } from "../lib/backtrace";
-import { Badge } from "../primitives/badge";
-import { Button } from "../primitives/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../primitives/table";
 import { RichOutput, type RichOutputEvent } from "./outputs/RichOutput";
 import { VirtualizedOutput } from "./VirtualizedOutput";

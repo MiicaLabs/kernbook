@@ -100,24 +100,3 @@ export function RuntimeList({ title, aside, children, label }: { title: string; 
     </section>
   );
 }
-
-/** The large title of a tool page, with its icon tile, like the Settings sections. */
-export function PageHeader({ icon: Icon, title, subtitle, actions }: { icon: LucideIcon; title: string; subtitle?: ReactNode; actions?: ReactNode }) {
-  return (
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div className="flex min-w-0 items-center gap-3">
-        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-divider bg-surface-card text-primary">
-          <Icon className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <h1 className="text-[29px] leading-tight font-semibold tracking-[-0.02em] text-on-surface">{title}</h1>
-          {subtitle && <p className="text-[13px] text-on-surface-variant">{subtitle}</p>}
-        </div>
-      </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
-    </header>
-  );
-}
-
-/** The outline pill used by the actions of these pages. */
-export const PAGE_BUTTON = "h-8 gap-1.5 rounded-full border-divider bg-surface-card px-3.5 text-[12px] hover:bg-surface-hover";

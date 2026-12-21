@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, Copy, Filter, ChevronsUpDown } from "lucide-react";
 import { useI18n } from "../i18n";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 import { Input } from "../primitives/input";
 
 /** Scrollable, filterable list for long outputs (more than 100 lines). */

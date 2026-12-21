@@ -1,7 +1,7 @@
 import { FolderOpen, Plus } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { RecentWorkspace } from "../ports";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 
 const MAX_RECENT = 5;
 

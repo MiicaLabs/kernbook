@@ -11,7 +11,7 @@ import { applyTaskEvent, taskKey, useTasksByCell } from "../stores/pinnedStore";
 import { CodeCell, type CellLanguage } from "../components/CodeCell";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MarkdownCell } from "../components/MarkdownCell";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 import type { CachedCellOutput, Cell, MissingRuntime, NotebookDocument, PinMode } from "../ports";
 
 /** What the insert bar can add: a code cell in a language, or a Markdown note. */

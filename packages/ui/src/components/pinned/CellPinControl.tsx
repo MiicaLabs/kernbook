@@ -1,7 +1,7 @@
 import { Pin, PinOff } from "lucide-react";
 import { useI18n, type TranslationKey } from "../../i18n";
 import type { PinMode } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 
 const MODES: { mode: PinMode; label: TranslationKey; hint: TranslationKey }[] = [
   { mode: "shortcut", label: "pin.shortcut", hint: "pin.shortcutHint" },

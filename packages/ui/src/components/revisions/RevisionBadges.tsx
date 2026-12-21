@@ -2,7 +2,7 @@ import { GitCommitHorizontal } from "lucide-react";
 import { useI18n } from "../../i18n";
 import { shortOid } from "../../lib/revisions";
 import type { Revision } from "../../ports";
-import { Badge } from "../../primitives/badge";
+import { Badge } from "../../kit";
 
 /** Where a revision came from when that is worth saying (not for a plain save), and the Git commit that holds it. */
 export function RevisionBadges({ revision }: { revision: Revision }) {

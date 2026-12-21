@@ -6,7 +6,7 @@ import { useI18n } from "../../i18n";
 import { formatBytes } from "../../lib/format-bytes";
 import { emptyManifest, MANIFEST_LANGUAGES } from "../../lib/manifest-filter";
 import type { CacheStats, ManifestDiagnostic, ManifestLanguage, WorkspaceManifest } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import { Input } from "../../primitives/input";
 import { Textarea } from "../../primitives/textarea";
 import { ConfirmDialog } from "../ConfirmDialog";

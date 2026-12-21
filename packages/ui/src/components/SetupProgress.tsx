@@ -2,7 +2,7 @@ import { Check, Circle, Loader2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n, type TranslationKey } from "../i18n";
 import { percentOf, SETUP_STEPS, type SetupRun, type StepState } from "../hooks/use-auto-configure";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 import { Progress, ProgressIndicator, ProgressTrack } from "../primitives/progress";
 
 // How close to the bottom the log counts as followed.

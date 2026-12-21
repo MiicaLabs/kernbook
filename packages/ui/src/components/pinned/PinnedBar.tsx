@@ -1,10 +1,9 @@
 import { useState } from "react";
+import { Badge, Button } from "../../kit";
 import { ChevronDown, ChevronRight, CornerDownRight, Play, RotateCw, Square } from "lucide-react";
 import { useTransport } from "../../context/transport-context";
 import { useI18n, type TranslationKey } from "../../i18n";
 import type { PinMode } from "../../ports";
-import { Badge } from "../../primitives/badge";
-import { Button } from "../../primitives/button";
 import { isPort, type TaskSnapshot } from "../../stores/pinnedStore";
 import { LANGUAGE_META, type CellLanguage } from "../CodeCell";
 

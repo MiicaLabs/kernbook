@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
+import { Badge, Button } from "../kit";
 import { mirrorStore, useMirror } from "../stores/mirrorStore";
 import { History, ListTree, Package, PictureInPicture2, RefreshCw, Variable, X, type LucideIcon } from "lucide-react";
 import { useI18n } from "../i18n";
-import { Badge } from "../primitives/badge";
-import { Button } from "../primitives/button";
 import { Card } from "../primitives/card";
 import { ScrollArea } from "../primitives/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";

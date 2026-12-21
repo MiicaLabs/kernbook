@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Braces, ChevronUp, Megaphone, ScrollText } from "lucide-react";
 import { useI18n } from "../i18n";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 import {
   DropdownMenu,
   DropdownMenuContent,

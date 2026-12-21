@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Badge, Button } from "../kit";
 import { toast } from "sonner";
 import { useTransport } from "../context/transport-context";
 import { useI18n, type TranslationKey } from "../i18n";
@@ -10,9 +11,7 @@ import { SetupProgress, showsDrawer } from "../components/SetupProgress";
 import { CircleCheck, CircleX, Copy, Download, RefreshCw, Stethoscope, Terminal, TriangleAlert, Wrench } from "lucide-react";
 import type { CellLanguage } from "../components/CodeCell";
 import { LanguageGlyph } from "../components/LanguageGlyph";
-import { PAGE_BUTTON, PageHeader } from "../components/RuntimeRow";
-import { Badge } from "../primitives/badge";
-import { Button } from "../primitives/button";
+import { PageHeader } from "../kit";
 import {
   Popover,
   PopoverContent,
@@ -134,20 +133,18 @@ export function DoctorView({
         }
         actions={
           <>
-            <Button
-              variant="outline"
+            <Button variant="surface" size="pill"
               onClick={() =>
                 transport.exportRedactedDoctorReport().then(
                   (path) => path && toast.success(t("doctor.reportWritten", { path })),
                   (err) => toast.error(String(err)),
                 )
               }
-              className={PAGE_BUTTON}
             >
               <Download aria-hidden className="size-3.5" />
               {t("doctor.exportReport")}
             </Button>
-            <Button variant="outline" disabled={loading || run.running} onClick={onRerun} className={PAGE_BUTTON}>
+            <Button variant="surface" size="pill" disabled={loading || run.running} onClick={onRerun}>
               <RefreshCw aria-hidden className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
               {loading ? t("doctor.checking") : t("doctor.rerun")}
             </Button>

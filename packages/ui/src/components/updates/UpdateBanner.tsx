@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useI18n } from "../../i18n";
 import type { Platform } from "../../lib/platform";
 import type { UpdateCheckResult } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 
 export const BREW_UPGRADE_COMMAND = "brew upgrade --cask kernbook";
 

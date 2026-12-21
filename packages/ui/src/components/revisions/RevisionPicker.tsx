@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useI18n } from "../../i18n";
 import { revisionLabel } from "../../lib/revisions";
 import type { Revision } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "../../primitives/command";
 import { Popover, PopoverContent, PopoverTrigger } from "../../primitives/popover";
 import { RevisionBadges } from "./RevisionBadges";

@@ -1,6 +1,6 @@
 import { FolderOpen } from "lucide-react";
 import { useI18n } from "../i18n";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 
 /** Tells a notebook that has no file yet where Save will put it, before the user finds out at the save dialog. */
 export function DraftNotice({ folder, onChooseFolder }: { folder: string; onChooseFolder: () => void }) {

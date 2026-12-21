@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { GitBranch } from "lucide-react";
 import { useI18n } from "../../i18n";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import type { KernbookTransport } from "../../ports";
 import { useTransport } from "../../context/transport-context";
 import { changedCount, useGitStatus } from "./use-git-status";

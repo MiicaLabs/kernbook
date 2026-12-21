@@ -2,14 +2,15 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Copy, Cpu, Play, RefreshCw, RotateCcw, Square } from "lucide-react";
 import { toast } from "sonner";
 import { PoolStatus } from "../components/PoolStatus";
-import { PAGE_BUTTON, PageHeader, RuntimeGlyph, RuntimeList, RuntimeRow, StatusChip } from "../components/RuntimeRow";
+import { RuntimeGlyph, RuntimeList, RuntimeRow, StatusChip } from "../components/RuntimeRow";
+import { PageHeader } from "../kit";
 import { useTransport } from "../context/transport-context";
 import { useI18n } from "../i18n";
 import { GUIDED_CHECKS } from "../hooks/use-auto-configure";
 import { usePoolState } from "../hooks/use-pool-state";
 import type { DoctorCheck, KernelDescriptor } from "../ports";
 import { localizeCheck } from "../lib/check-text";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 
 /** Doctor checks that describe the Deno (TypeScript and JavaScript) and Go runtimes; guidance only, never a blocker. */
 const GUIDED_IDS = Object.values(GUIDED_CHECKS).flat();
@@ -111,7 +112,7 @@ export function RuntimesView({
         title={t("runtimes.title")}
         subtitle={t("runtimes.subtitle")}
         actions={
-          <Button variant="outline" onClick={discover} className={PAGE_BUTTON}>
+          <Button variant="surface" size="pill" onClick={discover}>
             <RefreshCw aria-hidden className="size-3.5" />
             {t("runtimes.discover")}
           </Button>

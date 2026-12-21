@@ -1,8 +1,7 @@
 import { FolderOpen, FolderPlus, Github } from "lucide-react";
+import { Badge, Button } from "../../kit";
 import { useI18n } from "../../i18n";
 import type { ThemeModeSetting, ThemePreset, UserPreferences } from "../../ports";
-import { Badge } from "../../primitives/badge";
-import { Button } from "../../primitives/button";
 import { Switch } from "../../primitives/switch";
 import { ToggleGroup, ToggleGroupItem } from "../../primitives/toggle-group";
 import { Segmented } from "../settings/kit";

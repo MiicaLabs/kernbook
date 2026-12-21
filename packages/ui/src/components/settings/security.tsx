@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { useTransport } from "../../context/transport-context";
 import { useI18n } from "../../i18n";
 import type { TrustedWorkspaceEntry } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import { Switch } from "../../primitives/switch";
 import { isLinux } from "../../lib/platform";
 import { cn } from "../../lib/utils";

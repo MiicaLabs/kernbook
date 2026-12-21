@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useI18n } from "../../i18n";
 import { cn } from "../../lib/utils";
 import { diffLines, foldUnchanged, sideBySide, type DiffRow, type Folded, type Segment } from "../../lib/diff";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 
 export type DiffMode = "split" | "unified";
 

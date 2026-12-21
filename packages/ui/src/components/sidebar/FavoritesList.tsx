@@ -1,6 +1,6 @@
 import { Star } from "lucide-react";
 import { useI18n } from "../../i18n";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 
 const name = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
 

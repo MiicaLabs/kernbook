@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { useI18n } from "../../i18n";
 import type { ExecutionEvent } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 
 export type RichOutputEvent = Extract<ExecutionEvent, { type: "rich_output" }>;
 

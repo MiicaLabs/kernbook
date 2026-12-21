@@ -4,12 +4,11 @@ import { toast } from "sonner";
 import { useTransport } from "../../context/transport-context";
 import { useI18n } from "../../i18n";
 import type { GitPullStrategy, GitSyncResult } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import { Input } from "../../primitives/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../primitives/popover";
 import { Spinner } from "../../primitives/spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../primitives/tooltip";
-import { PAGE_BUTTON } from "../RuntimeRow";
 import { changedCount, useGitStatus } from "./use-git-status";
 
 type Busy = "pull" | "push" | "abort" | "init" | null;
@@ -73,13 +72,10 @@ export function GitActions({
 
   if (!status.is_repo) {
     return (
-      <Button
-        variant="outline"
-        size="sm"
+      <Button variant="surface" size="pill"
         data-testid="git-init"
         disabled={busy !== null}
         onClick={() => void run("init", async () => void (await transport.gitInit()))}
-        className={PAGE_BUTTON}
       >
         <GitBranch aria-hidden className="size-3.5" />
         {t("git.init")}
@@ -115,7 +111,7 @@ export function GitActions({
         )}
 
         <Explained tip={noRemoteTip}>
-          <Button variant="outline" size="sm" data-testid="git-pull" disabled={blocked || noRemote} onClick={() => void pull()} className={PAGE_BUTTON}>
+          <Button variant="surface" size="pill" data-testid="git-pull" disabled={blocked || noRemote} onClick={() => void pull()}>
             {busy === "pull" ? <Spinner className="size-3.5" aria-hidden /> : <ArrowDown aria-hidden className="size-3.5" />}
             {t("git.pull")}
             {status.behind > 0 && <span className="tabular-nums text-primary">{status.behind}</span>}
@@ -165,7 +161,7 @@ export function GitActions({
           </Popover>
         ) : (
           <Explained tip={noRemoteTip ?? (status.ahead === 0 ? t("git.upToDate") : null)}>
-            <Button variant="outline" size="sm" data-testid="git-push" disabled={blocked || noRemote || status.ahead === 0} onClick={() => void push()} className={PAGE_BUTTON}>
+            <Button variant="surface" size="pill" data-testid="git-push" disabled={blocked || noRemote || status.ahead === 0} onClick={() => void push()}>
               {busy === "push" ? <Spinner className="size-3.5" aria-hidden /> : <ArrowUp aria-hidden className="size-3.5" />}
               {t("git.push")}
               {status.ahead > 0 && <span className="tabular-nums text-primary">{status.ahead}</span>}

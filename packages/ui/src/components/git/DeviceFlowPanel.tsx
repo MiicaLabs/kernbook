@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTransport } from "../../context/transport-context";
 import { useI18n } from "../../i18n";
 import type { GitHubAuthState, GitHubDeviceFlowChallenge, KernbookTransport } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 
 type Phase =
   | { kind: "idle" }

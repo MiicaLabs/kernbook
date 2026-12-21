@@ -1,11 +1,10 @@
 import { AlertTriangle, ArrowDown, ArrowUp, GitBranch } from "lucide-react";
+import { Badge, Button } from "../../kit";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTransport } from "../../context/transport-context";
 import { useI18n } from "../../i18n";
 import type { GitPullStrategy, GitRepoStatus, GitSyncErrorKind, GitSyncResult, KernbookTransport } from "../../ports";
-import { Badge } from "../../primitives/badge";
-import { Button } from "../../primitives/button";
 import { Input } from "../../primitives/input";
 import { DeviceFlowPanel } from "./DeviceFlowPanel";
 import { useGitStatus } from "./use-git-status";

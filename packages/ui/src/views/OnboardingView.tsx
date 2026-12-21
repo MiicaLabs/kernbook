@@ -12,7 +12,7 @@ import { useI18n, type TranslationKey } from "../i18n";
 import type { LanguageId, LanguageStatus } from "../lib/language-status";
 import { cn } from "../lib/utils";
 import type { DoctorCheck, StarterTemplate, UserPreferences } from "../ports";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 
 export type { WorkspaceChoice };
 

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { useTransport } from "../../context/transport-context";
 import { useI18n } from "../../i18n";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import { frameDocument, sanitizeHtml } from "./sanitizeHtml";
 
 /**
