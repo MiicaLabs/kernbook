@@ -54,6 +54,12 @@
   --radius-lg: 14px;
   --radius-md: 10px;
   --radius-sm: 6px;
+  --radius-xs: 4px;
+  /* Floating surfaces (dialogs) and the ring around a picked card. */
+  --shadow-overlay: 0 24px 64px -16px rgb(0 0 0 / 0.35);
+  --shadow-active-ring: var(--qs-active-ring);
+  /* Letters spaced out so a code can be read aloud: the GitHub device code. */
+  --tracking-code: 0.2em;
   /* Preset-driven shapes: notebook cells, cards and panels, and buttons. */
   --radius-cell: var(--qs-radius-cell);
   --radius-card: var(--qs-radius-card);
@@ -560,4 +566,22 @@ html:not(.dark) .welcome-glow { opacity: 0.12; }
   line-height: 1.15;
   font-weight: 600;
   letter-spacing: -0.035em;
+}
+
+/* Rendered Markdown body text. */
+@utility type-prose {
+  font-size: 14px;
+  line-height: 22px;
+}
+/* Code in the editor and its previews: the font and size chosen in Settings. */
+@utility type-code {
+  font-family: var(--qs-code-font);
+  font-size: var(--qs-code-font-size);
+  line-height: 1.6;
+}
+/* Tool output shown as a log: installer and setup lines. */
+@utility type-log {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 18px;
 }
