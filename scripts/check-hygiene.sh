@@ -51,8 +51,8 @@ ui_gate "UI: no arbitrary radius, tracking, line height, shadow or font weight" 
   '(rounded(-[trblxyse]{1,2})?|tracking|leading|shadow|font)-\[[^]]+\]'
 ui_gate "UI: colours come from the theme tokens, not hex, rgb() or the Tailwind palette" \
   '(bg|text|border|ring|fill|stroke|from|to|via|outline|decoration|divide)-(\[(#|rgb|hsl)|(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]{2,3})'
-ui_gate "UI: Button and Badge come from the kit, which adds Kernbook's variants to the shadcn ones" \
-  'from "(\./|(\.\./)+)primitives/(button|badge)"'
+ui_gate "UI: Button, Badge and Toaster come from the kit, which adds Kernbook's variants to the shadcn ones" \
+  'from "(\./|(\.\./)+)primitives/(button|badge|sonner)"'
 ui_gate "UI: no npm package named cn (a shadcn registry quirk); cn() lives in lib/utils" \
   'from "cn"'
 

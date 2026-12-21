@@ -8,3 +8,4 @@ export { EmptyState } from "./empty-state";
 export { FormField } from "./form-field";
 export { PageHeader } from "./page-header";
 export { SectionTitle } from "./section-title";
+export { Toaster } from "./toaster";

@@ -70,10 +70,9 @@ import type {
   UserPreferences,
   WorkspaceFile,
 } from "./ports";
-import { Badge, Button } from "./kit";
+import { Badge, Button, Toaster } from "./kit";
 import { Kbd } from "./primitives/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./primitives/tooltip";
-import { Toaster } from "./primitives/sonner";
 import { DoctorView } from "./views/DoctorView";
 import { RevisionsView } from "./views/RevisionsView";
 import { useRevisions } from "./components/revisions/use-revisions";
