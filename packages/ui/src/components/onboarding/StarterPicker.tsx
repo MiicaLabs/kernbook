@@ -32,11 +32,11 @@ export function StarterPicker({
             title={t(title)}
             description={t(description)}
           >
-            <span className="w-fit rounded-md bg-surface-inset px-2 py-0.5 font-mono text-[11px] text-on-surface-muted">{file}</span>
+            <span className="w-fit rounded-md bg-surface-inset px-2 py-0.5 font-mono type-caption text-on-surface-muted">{file}</span>
           </ChoiceCard>
         ))}
       </div>
-      <p className="mx-auto flex w-fit items-center gap-1.5 rounded-full border border-divider bg-surface-inset px-3 py-1.5 text-xs text-on-surface-variant">
+      <p className="mx-auto flex w-fit items-center gap-1.5 rounded-full border border-divider bg-surface-inset px-3 py-1.5 type-label text-on-surface-variant">
         {t("onboarding.starter.tip", { key: paletteShortcut })}
       </p>
     </div>

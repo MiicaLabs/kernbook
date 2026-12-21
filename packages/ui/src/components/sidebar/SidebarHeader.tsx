@@ -5,8 +5,6 @@ import { Button } from "../../kit";
 import { Kbd } from "../../primitives/kbd";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../primitives/tooltip";
 
-const ICON_BUTTON = "size-8 shrink-0 rounded-[6px] border-divider text-on-surface";
-
 /** One icon-only button with an accessible name and a tooltip that opens without delay. */
 function IconAction({
   testId,
@@ -24,7 +22,7 @@ function IconAction({
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<Button data-testid={testId} variant="outline" size="icon" aria-label={label} onClick={onClick} className={ICON_BUTTON} />}
+        render={<Button data-testid={testId} variant="surface" size="icon" aria-label={label} onClick={onClick} className="shrink-0 rounded-sm" />}
       >
         {children}
       </TooltipTrigger>
@@ -58,13 +56,13 @@ export function SidebarHeader({
     <TooltipProvider delay={0}>
       <div data-testid="sidebar-header" className="flex items-center gap-1">
         <Button
-          variant="outline"
+          variant="surface"
           size="sm"
           data-testid="sidebar-new-notebook"
           onClick={onNewNotebook}
           aria-label={newLabel}
           title={workspaceName ? t("sidebar.newNotebookIn", { shortcut: shortcutLabel("newNotebook"), workspace: workspaceName }) : newLabel}
-          className="h-8 min-w-0 flex-1 justify-start gap-1.5 rounded-[6px] border-divider px-2 text-[12px] text-on-surface"
+          className="h-8 min-w-0 flex-1 justify-start gap-1.5 rounded-sm px-2 type-label"
         >
           <Plus aria-hidden className="size-3.5 shrink-0" />
           <span className="truncate">{t("sidebar.newNotebook")}</span>

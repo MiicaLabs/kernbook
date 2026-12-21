@@ -45,7 +45,7 @@ export function WorkspaceSetup({
   return (
     <div className="m-auto flex w-full max-w-[520px] flex-col gap-5">
       <section aria-label={t("onboarding.workspace")} className="flex flex-col gap-2">
-        <h2 className="px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">{t("onboarding.workspace")}</h2>
+        <h2 className="px-1 type-overline text-on-surface-muted">{t("onboarding.workspace")}</h2>
         <div role="radiogroup" aria-label={t("onboarding.workspace")} className="flex flex-col gap-3">
           <ChoiceCard
             selected={choice === "starter"}
@@ -58,11 +58,11 @@ export function WorkspaceSetup({
               <div className="min-w-0 flex-1">
                 <PathChip path={defaultFolder || "~/Documents/Kernbook"} />
               </div>
-              <Button size="sm" variant="outline" onClick={onChangeFolder} className="h-7 shrink-0 rounded-full px-3 text-xs">
+              <Button variant="surface" size="toolbar" onClick={onChangeFolder} className="shrink-0">
                 {t("onboarding.change")}
               </Button>
             </div>
-            <label className="flex items-center gap-2 text-xs font-medium text-on-surface">
+            <label className="flex items-center gap-2 type-label font-medium text-on-surface">
               <Switch size="sm" checked={trust} onCheckedChange={onTrust} aria-label={t("onboarding.trustNew")} />
               {t("onboarding.trustNew")}
             </label>
@@ -76,18 +76,18 @@ export function WorkspaceSetup({
           >
             <PathChip path={openedFolder ?? t("onboarding.chooseFolder")} muted={!openedFolder} />
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <Badge className="h-[22px] gap-1.5 rounded-full bg-amber-container px-2.5 text-on-amber-container">
+              <Badge variant="soft" tone="warning" size="lg" className="font-medium">
                 <span className="size-1.5 rounded-full bg-amber" />
                 {t("onboarding.restrictedMode")}
               </Badge>
-              <p className="text-[11px] text-on-surface-muted">{t("onboarding.locked")}</p>
+              <p className="type-caption text-on-surface-muted">{t("onboarding.locked")}</p>
             </div>
           </ChoiceCard>
         </div>
       </section>
 
       <section aria-label={t("onboarding.appearance")} className="flex flex-col gap-2">
-        <h2 className="px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">{t("onboarding.appearance")}</h2>
+        <h2 className="px-1 type-overline text-on-surface-muted">{t("onboarding.appearance")}</h2>
         <div className="flex flex-col gap-2 rounded-2xl border border-divider bg-surface-card p-3">
           <Segmented
             label={t("settings.theme.title")}
@@ -110,7 +110,7 @@ export function WorkspaceSetup({
               <ToggleGroupItem
                 key={id}
                 value={id}
-                className="h-9 justify-start gap-2 rounded-xl border border-divider px-3 text-[12px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface aria-pressed:border-primary aria-pressed:bg-surface-inset aria-pressed:font-semibold aria-pressed:text-on-surface"
+                className="h-9 justify-start gap-2 rounded-xl border border-divider px-3 type-label text-on-surface-variant hover:bg-surface-hover hover:text-on-surface aria-pressed:border-primary aria-pressed:bg-surface-inset aria-pressed:font-semibold aria-pressed:text-on-surface"
               >
                 <span aria-hidden className="flex -space-x-1">
                   {swatch.map((color) => (
@@ -124,7 +124,7 @@ export function WorkspaceSetup({
         </div>
       </section>
 
-      <p className="flex items-center gap-2 px-1 text-xs text-on-surface-muted">
+      <p className="flex items-center gap-2 px-1 type-label text-on-surface-muted">
         <Github aria-hidden className="size-3.5" />
         {t("onboarding.github")}
       </p>

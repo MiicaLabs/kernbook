@@ -11,9 +11,9 @@ import { Input } from "../../primitives/input";
 import { Textarea } from "../../primitives/textarea";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { LanguageGlyph } from "../LanguageGlyph";
-import { Field, InsetRow, PILL_BUTTON, Segmented, useSettings, type SettingsSection } from "./kit";
+import { Field, InsetRow, Segmented, useSettings, type SettingsSection } from "./kit";
 
-const INPUT = "h-9 rounded-xl bg-surface-inset text-[13px]";
+const INPUT = "h-9 rounded-xl bg-surface-inset type-body";
 
 const LANGUAGE_LABEL = { rust: "lang.rust", python: "lang.python", sql: "lang.sql", ts: "lang.ts", js: "lang.js", go: "lang.go" } as const;
 
@@ -26,7 +26,7 @@ function Issues({ diagnostics, field }: { diagnostics: ManifestDiagnostic[]; fie
   return (
     <>
       {own.map((d, i) => (
-        <p key={i} role="alert" data-testid="manifest-diagnostic" className="text-[12px] text-on-error-container">
+        <p key={i} role="alert" data-testid="manifest-diagnostic" className="type-label text-on-error-container">
           {d.level === "error" ? t("settings.manifest.error") : t("settings.manifest.warning")}: {d.message}
         </p>
       ))}
@@ -89,7 +89,7 @@ function ManifestEditor() {
     }
   };
 
-  if (!workspacePath) return <p className="text-[13px] text-on-surface-muted">{t("settings.manifest.noWorkspace")}</p>;
+  if (!workspacePath) return <p className="type-body text-on-surface-muted">{t("settings.manifest.noWorkspace")}</p>;
   if (!loaded) return null;
 
   if (!draft) {
@@ -97,17 +97,17 @@ function ManifestEditor() {
       <div className="flex flex-col gap-2">
         {diagnostics.length > 0 ? (
           <>
-            <p className="text-[12px] text-on-surface-variant">{t("settings.manifest.readIssues")}</p>
+            <p className="type-label text-on-surface-variant">{t("settings.manifest.readIssues")}</p>
             <Issues diagnostics={diagnostics} field={null} />
           </>
         ) : (
-          <p className="text-[12px] text-on-surface-variant">{t("settings.manifest.none")}</p>
+          <p className="type-label text-on-surface-variant">{t("settings.manifest.none")}</p>
         )}
         <Button
-          variant="outline"
+          variant="surface"
           data-testid="manifest-create"
           onClick={() => setDraft(emptyManifest())}
-          className={PILL_BUTTON}
+          size="pill" className="w-fit shrink-0"
         >
           {t("settings.manifest.create")}
         </Button>
@@ -157,7 +157,7 @@ function ManifestEditor() {
           aria-invalid={invalid("workspace.ignore_paths")}
           value={ignoreText}
           onChange={(e) => setIgnoreText(e.target.value)}
-          className="min-h-20 rounded-xl bg-surface-inset font-mono text-[12px]"
+          className="min-h-20 rounded-xl bg-surface-inset font-mono type-label"
         />
         <Issues diagnostics={diagnostics} field="workspace.ignore_paths" />
       </Field>
@@ -165,7 +165,7 @@ function ManifestEditor() {
       {diagnostics
         .filter((d) => !d.field || !/^workspace\.(name|description|default_language|ignore_paths)$/.test(d.field))
         .map((d, i) => (
-          <p key={i} role="alert" data-testid="manifest-diagnostic" className="text-[12px] text-on-error-container">
+          <p key={i} role="alert" data-testid="manifest-diagnostic" className="type-label text-on-error-container">
             {d.level === "error" ? t("settings.manifest.error") : t("settings.manifest.warning")}
             {d.field ? ` (${d.field})` : ""}: {d.message}
           </p>
@@ -174,7 +174,8 @@ function ManifestEditor() {
         data-testid="manifest-save"
         disabled={saving}
         onClick={() => void save()}
-        className="h-8 w-fit rounded-full bg-primary px-4 text-[12px] text-on-primary hover:opacity-90"
+        size="pill"
+        className="w-fit"
       >
         {t("settings.manifest.save")}
       </Button>
@@ -189,12 +190,12 @@ function DefaultFolder() {
     <InsetRow
       icon={<Folder />}
       action={
-        <Button variant="outline" onClick={onChooseFolder} className={PILL_BUTTON}>
+        <Button variant="surface" onClick={onChooseFolder} size="pill" className="w-fit shrink-0">
           {t("settings.change")}
         </Button>
       }
     >
-      <code className="block truncate text-[12px] text-on-surface" title={defaultFolder}>
+      <code className="block truncate type-label text-on-surface" title={defaultFolder}>
         {defaultFolder}
       </code>
     </InsetRow>
@@ -232,15 +233,15 @@ function Caches() {
     refresh();
   };
 
-  if (!stats) return <p className="text-[13px] text-on-surface-muted">{t("settings.caches.loading")}</p>;
+  if (!stats) return <p className="type-body text-on-surface-muted">{t("settings.caches.loading")}</p>;
   return (
     <div className="flex flex-col gap-2" data-testid="cache-stats">
       <CacheRow label={t("settings.caches.output")} path={stats.output_cache_path} bytes={stats.output_cache_bytes}>
         <Button
-          variant="outline"
+          variant="surface"
           data-testid="cache-clear-output"
           onClick={() => setConfirming(true)}
-          className={PILL_BUTTON}
+          size="pill" className="w-fit shrink-0"
         >
           {t("settings.caches.clear")}
         </Button>
@@ -251,10 +252,10 @@ function Caches() {
       {rustBytes !== null && rustBytes > 0 && (
         <CacheRow label={t("settings.caches.rust")} bytes={rustBytes}>
           <Button
-            variant="outline"
+            variant="surface"
             data-testid="cache-clear-rust"
             onClick={() => void clearRust()}
-            className={PILL_BUTTON}
+            size="pill" className="w-fit shrink-0"
           >
             {t("settings.caches.clearRust")}
           </Button>
@@ -276,10 +277,10 @@ function Caches() {
 function CacheRow({ label, path, bytes, children }: { label: string; path?: string; bytes: number; children?: React.ReactNode }) {
   return (
     <InsetRow icon={<HardDrive />} action={children}>
-      <p className="flex items-baseline gap-2 text-[13px] font-medium text-on-surface">
-        {label} <span className="font-mono text-[12px] font-normal tabular-nums text-on-surface-variant">{formatBytes(bytes)}</span>
+      <p className="flex items-baseline gap-2 type-body font-medium text-on-surface">
+        {label} <span className="font-mono type-label font-normal tabular-nums text-on-surface-variant">{formatBytes(bytes)}</span>
       </p>
-      {path && <p className="truncate font-mono text-[11px] text-on-surface-muted" title={path}>{path}</p>}
+      {path && <p className="truncate font-mono type-caption text-on-surface-muted" title={path}>{path}</p>}
     </InsetRow>
   );
 }
@@ -288,7 +289,7 @@ function SecretsEntry() {
   const { t } = useI18n();
   const { onOpenSecrets } = useSettings();
   return onOpenSecrets ? (
-    <Button variant="outline" onClick={onOpenSecrets} className={PILL_BUTTON}>
+    <Button variant="surface" onClick={onOpenSecrets} size="pill" className="w-fit shrink-0">
       <KeyRound aria-hidden className="size-3.5" />
       {t("settings.secrets.open")}
     </Button>

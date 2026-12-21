@@ -67,8 +67,8 @@ export function SettingBlock({
   return (
     <div data-testid={`setting-${item.id}`} className={cn("flex gap-4 py-4", row ? "items-center justify-between" : "flex-col")}>
       <div className="min-w-0">
-        <h3 className="text-[14px] font-medium text-on-surface">{t(item.title)}</h3>
-        {item.description && <p className="mt-1 max-w-[60ch] text-[13px] leading-snug text-on-surface-muted">{t(item.description)}</p>}
+        <h3 className="type-body-lg font-medium text-on-surface">{t(item.title)}</h3>
+        {item.description && <p className="mt-1 max-w-[60ch] type-body leading-snug text-on-surface-muted">{t(item.description)}</p>}
       </div>
       <div className={cn("min-w-0", row && "shrink-0")}>{children}</div>
     </div>
@@ -118,10 +118,7 @@ export function Segmented<T extends string | number>({
 
 /** One option of a pill of choices: shared by `Segmented`, the theme mode switch and multi-select pills. */
 export const SEGMENT_ITEM =
-  "h-7 gap-1.5 rounded-full px-3.5 text-[12px] text-on-surface-variant hover:bg-transparent hover:text-on-surface aria-pressed:bg-surface-card aria-pressed:font-semibold aria-pressed:text-on-surface aria-pressed:shadow-xs aria-pressed:ring-1 aria-pressed:ring-outline";
-
-/** The outline pill button every settings action uses. */
-export const PILL_BUTTON = "h-8 w-fit shrink-0 rounded-full border-divider bg-surface-inset px-3.5 text-[12px] hover:bg-surface-hover";
+  "h-7 gap-1.5 rounded-full px-3.5 type-label text-on-surface-variant hover:bg-transparent hover:text-on-surface aria-pressed:bg-surface-card aria-pressed:font-semibold aria-pressed:text-on-surface aria-pressed:shadow-xs aria-pressed:ring-1 aria-pressed:ring-outline";
 
 /** A rounded inset line for a list entry inside a setting: a path, a cache, an account. */
 export function InsetRow({ icon, children, action, testId }: { icon?: ReactNode; children: ReactNode; action?: ReactNode; testId?: string }) {
@@ -147,7 +144,7 @@ export function StatusDot({ ok }: { ok: boolean }) {
 export function Field({ label, children, as: Tag = "label" }: { label: string; children: ReactNode; as?: "label" | "div" }) {
   return (
     <Tag className="flex flex-col gap-1.5">
-      <span className="text-[13px] font-medium text-on-surface">{label}</span>
+      <span className="type-body font-medium text-on-surface">{label}</span>
       {children}
     </Tag>
   );

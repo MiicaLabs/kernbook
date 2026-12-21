@@ -30,7 +30,7 @@ function ThemeModeSwitch() {
             value={mode}
             data-testid={`theme-mode-${mode}`}
             className={cn(
-              "flex h-7 items-center gap-1.5 rounded-full px-3.5 text-[12px] transition-colors",
+              "flex h-7 items-center gap-1.5 rounded-full px-3.5 type-label transition-colors",
               active ? "bg-surface-card font-semibold text-on-surface shadow-xs" : "text-on-surface-variant hover:text-on-surface",
             )}
           >
@@ -58,7 +58,7 @@ function PresetPreview({ palette, label }: { palette: Palette; label: string }) 
         <div className="h-1.5 w-2/3 rounded-full" style={{ background: palette["on-surface-muted"], opacity: 0.5 }} />
       </div>
       <div className="flex flex-1 flex-col gap-2 p-3">
-        <span className="text-[13px] font-semibold" style={{ color: palette["on-surface"] }}>{label}</span>
+        <span className="type-body font-semibold" style={{ color: palette["on-surface"] }}>{label}</span>
         <div className="h-1.5 w-4/5 rounded-full" style={{ background: palette["on-surface-variant"], opacity: 0.6 }} />
         <div className="flex flex-1 flex-col gap-1.5 rounded-xl border p-2" style={{ background: palette["surface-card"], borderColor: palette.primary }}>
           <div className="flex items-center gap-1.5">
@@ -109,8 +109,8 @@ function PresetPicker() {
                 <span className="absolute top-1/2 left-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ background: dark ? night.primary : light.primary }} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-medium text-on-surface">{t(`settings.preset.${preset}`)}</span>
-                <span className="block truncate text-[12px] text-on-surface-muted">{t(`settings.presetDesc.${preset}`)}</span>
+                <span className="block type-body font-medium text-on-surface">{t(`settings.preset.${preset}`)}</span>
+                <span className="block truncate type-label text-on-surface-muted">{t(`settings.presetDesc.${preset}`)}</span>
               </span>
               {active && <Check aria-hidden className="size-4 shrink-0 text-primary" />}
             </RadioGroupCard>

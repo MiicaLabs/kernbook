@@ -34,22 +34,22 @@ export function ChoiceCard({
       className={cn(
         "flex cursor-pointer flex-col gap-3 rounded-card border bg-surface-card p-4 outline-none transition-[border-color,box-shadow,transform] duration-120 ease-out focus-visible:ring-3 focus-visible:ring-ring/50",
         selected
-          ? "-translate-y-px border-primary shadow-[var(--qs-active-ring)]"
+          ? "-translate-y-px border-primary shadow-active-ring"
           : "border-divider hover:border-outline",
       )}
     >
       <div className="flex items-start gap-3">
         <span
           className={cn(
-            "flex size-[34px] shrink-0 items-center justify-center rounded-[9px] transition-colors duration-120 ease-out",
+            "flex size-[34px] shrink-0 items-center justify-center rounded-md transition-colors duration-120 ease-out",
             selected ? "bg-primary-container text-on-primary-container" : "bg-surface-inset text-on-surface-variant",
           )}
         >
           {icon}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[14px] font-semibold text-on-surface">{title}</p>
-          <p className="text-xs text-on-surface-variant">{description}</p>
+          <p className="type-body-lg font-semibold text-on-surface">{title}</p>
+          <p className="type-label text-on-surface-variant">{description}</p>
         </div>
         <span
           aria-hidden
@@ -68,7 +68,7 @@ export function ChoiceCard({
 
 export function PathChip({ path, trailing, muted }: { path: string; trailing?: string; muted?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-divider bg-surface-inset px-2.5 py-1.5 font-mono text-xs">
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-divider bg-surface-inset px-2.5 py-1.5 font-mono type-label">
       <span title={path} className={cn("truncate", muted ? "text-on-surface-muted" : "text-on-surface")}>
         {path}
       </span>

@@ -157,10 +157,10 @@ function NameInput({
           if (e.key === "Escape") onCancel();
           if (e.key === "Enter" && value.trim() !== "" && !error) onCommit(value.trim());
         }}
-        className="h-6 min-w-0 rounded-md px-1.5 text-[13px] placeholder:text-on-surface-muted"
+        className="h-6 min-w-0 rounded-md px-1.5 type-body placeholder:text-on-surface-muted"
       />
       {error && (
-        <p id={errorId} data-testid="tree-name-error" aria-live="polite" className="px-1.5 text-[11px] leading-snug text-error">
+        <p id={errorId} data-testid="tree-name-error" aria-live="polite" className="px-1.5 type-caption leading-snug text-error">
           {error}
         </p>
       )}
@@ -341,7 +341,7 @@ export function WorkspaceTree({
             }}
           />
         ) : (
-          <h2 className="min-w-0 flex-1 truncate text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
+          <h2 className="min-w-0 flex-1 truncate type-overline text-on-surface-muted">
             <span className="sr-only">{t("tree.filesLabel")}</span>
             {rootName}
           </h2>
@@ -453,7 +453,7 @@ export function WorkspaceTree({
                     else onOpen(node.path);
                   }}
                   title={node.path}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md py-1 text-[13px] outline-none"
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md py-1 type-body outline-none"
                   style={{ paddingLeft: 8 + depth * 14 }}
                 >
                   {renaming === node.path ? (
@@ -551,7 +551,7 @@ export function WorkspaceTree({
         })}
         {creating?.parent === root && createRow(0)}
         {rows.length === 0 && !creating && (
-          <p className="px-3 py-2 text-[12px] text-on-surface-muted">{t("tree.empty")}</p>
+          <p className="px-3 py-2 type-label text-on-surface-muted">{t("tree.empty")}</p>
         )}
       </div>
 

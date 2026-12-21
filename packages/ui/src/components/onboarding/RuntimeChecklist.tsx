@@ -104,7 +104,7 @@ export function RuntimeChecklist({
 
   return (
     <div ref={scope} className={cn("m-auto flex w-full max-w-[460px] flex-col gap-3", className)}>
-      {title && <h2 className="px-1 text-[11px] font-medium tracking-wide text-on-surface-muted uppercase">{title}</h2>}
+      {title && <h2 className="px-1 type-overline text-on-surface-muted">{title}</h2>}
       <ul className="flex flex-col gap-2">
         {shown.map(({ cell, id, ownRun, state }) => {
           const canConfigure = languageItems(checks, id).length > 0;
@@ -114,8 +114,8 @@ export function RuntimeChecklist({
             <li key={cell.language} className="rt-row rounded-2xl border border-divider bg-surface-card px-4 py-3">
               <div className="flex items-center gap-3">
                 <LanguageGlyph language={cell.language} size={18} />
-                <p className="min-w-0 flex-1 text-[13px] font-medium text-on-surface">{LANGUAGE_NAMES[id]}</p>
-                <Badge className="h-[22px] gap-1.5 rounded-full bg-surface-inset px-2.5 text-on-surface-variant">
+                <p className="min-w-0 flex-1 type-body font-medium text-on-surface">{LANGUAGE_NAMES[id]}</p>
+                <Badge variant="soft" tone="neutral" size="lg" className="font-medium">
                   {state === "checking" || state === "configuring" ? (
                     <Loader2 aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
                   ) : (
@@ -124,7 +124,7 @@ export function RuntimeChecklist({
                   {t(LABEL[state])}
                 </Badge>
                 {state === "missing" && (canConfigure || !install) && id !== "sql" && (
-                  <Button size="sm" disabled={setupRun.running} onClick={() => onSetUp(id)} className="h-7 rounded-full px-3 text-xs">
+                  <Button size="toolbar" disabled={setupRun.running} onClick={() => onSetUp(id)}>
                     {t("onboarding.runtimes.autoConfigure")}
                   </Button>
                 )}
@@ -145,11 +145,11 @@ export function RuntimeChecklist({
               {ownRun && (setupRun.running || failed) && (
                 <div className="mt-2 flex flex-col gap-1.5">
                   {failed && (
-                    <p role="alert" className="flex flex-wrap items-center gap-x-3 text-xs text-on-error-container">
+                    <p role="alert" className="flex flex-wrap items-center gap-x-3 type-label text-on-error-container">
                       {t(setupRun.outcome === "cancelled" ? "onboarding.runtimes.cancelled" : "onboarding.runtimes.failed", {
                         name: LANGUAGE_NAMES[id],
                       })}
-                      <Button variant="link" onClick={onOpenDoctor} className="h-auto p-0 text-xs">
+                      <Button variant="link" onClick={onOpenDoctor} className="h-auto p-0 type-label">
                         {t("onboarding.openDoctor")}
                       </Button>
                     </p>
@@ -169,7 +169,7 @@ export function RuntimeChecklist({
                       {logOpen && (
                         <pre
                           aria-live="polite"
-                          className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-lg bg-surface-inset px-3 py-2 font-mono text-[11px] text-on-surface-variant"
+                          className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-lg bg-surface-inset px-3 py-2 font-mono type-caption text-on-surface-variant"
                         >
                           {setupRun.logs
                             .slice(-40)
@@ -186,11 +186,11 @@ export function RuntimeChecklist({
         })}
       </ul>
       <Button
-        variant="ghost"
-        size="sm"
+        variant="quiet"
+        size="toolbar"
         disabled={checking}
         onClick={onCheck}
-        className="self-center rounded-full text-xs text-on-surface-variant active:scale-[0.97]"
+        className="self-center active:scale-[0.97]"
       >
         {checking ? <Loader2 aria-hidden className="animate-spin" /> : <RefreshCw aria-hidden />}
         {t("onboarding.runtimes.recheck")}
