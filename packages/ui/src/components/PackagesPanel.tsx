@@ -202,7 +202,7 @@ function PackageEditor({
                 }}
               >
                 {DEPENDENCY_LANGUAGES.map((l) => (
-                  <DropdownMenuRadioItem key={l} value={l} data-testid={`package-language-${l}`} className="gap-2 text-[13px]">
+                  <DropdownMenuRadioItem key={l} value={l} closeOnClick data-testid={`package-language-${l}`} className="gap-2 text-[13px]">
                     <LanguageGlyph language={l} size={14} />
                     {t(`lang.${l}`)}
                   </DropdownMenuRadioItem>
