@@ -443,6 +443,19 @@ mod tests {
 
     #[cfg(feature = "duckdb")]
     #[tokio::test]
+    async fn reset_clears_the_tables_of_every_clone() {
+        let engine = SqlEngine::default();
+        let next_notebook = engine.clone();
+        run(&engine, "CREATE TABLE t (n INTEGER)").await;
+        assert_eq!(engine.list_variables().await.unwrap().len(), 1);
+
+        next_notebook.reset().await;
+        assert!(engine.list_variables().await.unwrap().is_empty());
+        assert!(!engine.is_active());
+    }
+
+    #[cfg(feature = "duckdb")]
+    #[tokio::test]
     async fn relative_paths_resolve_from_the_search_dir_even_after_a_reset() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("sample.csv"), "id,name\n1,ada\n2,linus\n").unwrap();

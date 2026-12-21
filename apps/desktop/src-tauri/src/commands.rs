@@ -756,6 +756,8 @@ pub async fn cmd_load_notebook(
     }
     let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
     state.enter_folder_of(&file).await;
+    // The notebook being replaced leaves no tables or variables behind.
+    reset_notebook_runtime(&state).await;
     state.remember(None, Some(&file)).await;
     let doc = parse_markdown_notebook(path.as_str(), &text);
     let mut cached_outputs = Vec::new();
@@ -821,7 +823,14 @@ pub async fn cmd_forget_notebook(
     if let Some(path) = state.db.get_setting("last_notebook_path").await? {
         background.stop_notebook_tasks(&path).await;
     }
+    reset_notebook_runtime(&state).await;
     state.db.delete_setting("last_notebook_path").await
+}
+
+/// Drops what the previous notebook's cells left behind: the SQL tables and the running kernel.
+async fn reset_notebook_runtime(state: &AppState) {
+    state.sql.reset().await;
+    stop_active_session(state).await;
 }
 
 /// Points the sidebar at another folder.
