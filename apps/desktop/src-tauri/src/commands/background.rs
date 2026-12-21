@@ -5,14 +5,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use kernbook_core::CrateDependency;
+use kernbook_core::{CrateDependency, Dependency};
 use kernbook_runtime::background::{
     BackgroundTaskActor, BackgroundTaskEvent, BackgroundTaskInfo, Language, TaskKey, TaskSpec,
 };
 use tauri::State;
 use tauri::ipc::Channel;
 
-use super::{AppState, kernel_secrets};
+use super::{AppState, dependencies::task_packages, kernel_secrets};
 
 /// Cells run in the workspace folder, or next to their notebook when none is open.
 fn working_dir(state: &AppState, notebook_path: &str) -> PathBuf {
@@ -29,16 +29,20 @@ fn task_spec(
     language: Language,
     code: String,
     crates: Vec<CrateDependency>,
+    (dependencies, package_env): (Vec<Dependency>, Vec<(String, String)>),
     workspace: PathBuf,
     envs: Vec<(String, String)>,
 ) -> Result<TaskSpec, String> {
     crates.iter().try_for_each(CrateDependency::validate)?;
+    dependencies.iter().try_for_each(Dependency::validate)?;
     Ok(TaskSpec {
         language,
         code,
         crates,
+        dependencies,
         workspace,
         envs,
+        package_env,
     })
 }
 
@@ -66,6 +70,7 @@ async fn prepare(
         language,
         code,
         crates,
+        task_packages(state, notebook_path),
         working_dir(state, notebook_path),
         envs,
     )
@@ -158,9 +163,46 @@ mod tests {
 
     #[test]
     fn crates_that_could_break_the_manifest_are_refused() {
-        let spec = |c| task_spec(Language::Rust, String::new(), c, PathBuf::new(), Vec::new());
+        let spec = |c| {
+            task_spec(
+                Language::Rust,
+                String::new(),
+                c,
+                (Vec::new(), Vec::new()),
+                PathBuf::new(),
+                Vec::new(),
+            )
+        };
         assert!(spec(vec![krate("serde", "1")]).is_ok());
         assert!(spec(vec![krate("serde\n[bin]", "1")]).is_err());
         assert!(spec(vec![krate("serde", "1\"; evil")]).is_err());
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn notebook_dependencies_that_could_break_a_command_are_refused() {
+        let go = |name: &str| Dependency {
+            language: kernbook_core::DependencyLanguage::Go,
+            name: name.into(),
+            version: "v1.0.0".into(),
+            features: Vec::new(),
+            default_features: true,
+            extras: Vec::new(),
+            registry: None,
+            module: None,
+        };
+        let spec = |d| {
+            task_spec(
+                Language::Go,
+                String::new(),
+                Vec::new(),
+                (vec![d], vec![("GOMODCACHE".into(), "/m".into())]),
+                PathBuf::new(),
+                Vec::new(),
+            )
+        };
+        let ok = spec(go("github.com/google/uuid")).unwrap();
+        assert_eq!(ok.package_env, [("GOMODCACHE".to_owned(), "/m".to_owned())]);
+        assert!(spec(go("x; rm -rf /")).is_err());
     }
 }

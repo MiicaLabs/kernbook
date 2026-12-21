@@ -1,10 +1,11 @@
 use crate::watcher::{WORKSPACE_FILES_CHANGED, WorkspaceWatcher};
 use kernbook_core::markdown::{parse_markdown_notebook, serialize_markdown_notebook};
 use kernbook_core::{
-    Cell, CrateDependency, DoctorCheck, ExecutionEvent, KernelDescriptor, NotebookDocument,
-    SecretMeta, VariableInfo,
+    Cell, CrateDependency, Dependency, DoctorCheck, ExecutionEvent, KernelDescriptor,
+    NotebookDocument, SecretMeta, VariableInfo,
 };
 use kernbook_runtime::background::BackgroundTaskActor;
+use kernbook_runtime::packages::EcosystemStatus;
 use kernbook_runtime::pool::{AcquireRequest, KernelPool};
 use kernbook_runtime::session::Session;
 use kernbook_runtime::setup::SetupEvent;
@@ -27,6 +28,7 @@ use zeroize::Zeroizing;
 
 pub mod background;
 pub mod cache;
+pub mod dependencies;
 pub mod git;
 pub mod manifest;
 pub mod runtime;
@@ -65,6 +67,22 @@ pub struct AppState {
     /// The values injected into the running kernel's environment, kept (wiped on drop) to filter its outputs
     /// even after a secret is edited, deleted or becomes unreadable. Empty while no kernel runs.
     pub kernel_secret_values: Mutex<Vec<Zeroizing<String>>>,
+    /// The open notebook's package state: its dependencies, the environment its kernels and tasks start with,
+    /// and what each ecosystem's install is doing.
+    pub packages: Mutex<PackageState>,
+    /// Bumped whenever a new sync or a trust change supersedes the install in flight.
+    pub package_epoch: std::sync::atomic::AtomicU64,
+    /// Cancel handle of the install in flight.
+    pub package_cancel: Mutex<Option<Arc<Notify>>>,
+}
+
+/// What the open notebook has asked for, and where its package installs stand.
+#[derive(Default)]
+pub struct PackageState {
+    pub notebook: String,
+    pub dependencies: Vec<Dependency>,
+    pub env: Vec<(String, String)>,
+    pub statuses: Vec<EcosystemStatus>,
 }
 
 impl AppState {
@@ -544,6 +562,7 @@ async fn ensure_session(
             language: name.to_string(),
             notebook_id: notebook.to_string(),
             env,
+            extra_env: dependencies::kernel_package_env(state, name),
         })
         .await
         .map_err(|e| start_error(name, e))?;
@@ -831,6 +850,7 @@ pub async fn cmd_forget_notebook(
 async fn reset_notebook_runtime(state: &AppState) {
     state.sql.reset().await;
     stop_active_session(state).await;
+    dependencies::clear(state);
 }
 
 /// Points the sidebar at another folder.
@@ -1308,9 +1328,8 @@ pub async fn cmd_start_kernel(state: State<'_, AppState>, name: String) -> Resul
 /// Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel.
 /// Returns whether the kernel holds crates that are no longer wanted: EvCxR cannot unload them, so it must restart.
 /// On failure the previous crates stay in force.
-#[tauri::command]
-pub async fn cmd_sync_crates(
-    state: State<'_, AppState>,
+pub(crate) async fn apply_crates(
+    state: &AppState,
     crates: Vec<CrateDependency>,
 ) -> Result<bool, String> {
     let wanted = crates
@@ -1324,13 +1343,21 @@ pub async fn cmd_sync_crates(
     let live = state.active_session.lock().await.clone();
     if let Some(session) = live
         && session.is_alive().await
-        && let Err(e) = load_deps(&state, &session).await
+        && let Err(e) = load_deps(state, &session).await
     {
         *state.crates.lock().unwrap_or_else(|e| e.into_inner()) = previous;
         return Err(e);
     }
     let loaded = state.loaded_deps.lock().unwrap_or_else(|e| e.into_inner());
     Ok(loaded.iter().any(|line| !wanted.contains(line)))
+}
+
+#[tauri::command]
+pub async fn cmd_sync_crates(
+    state: State<'_, AppState>,
+    crates: Vec<CrateDependency>,
+) -> Result<bool, String> {
+    apply_crates(&state, crates).await
 }
 
 #[tauri::command]
@@ -1493,6 +1520,7 @@ pub async fn cmd_trust_workspace(
 pub(crate) async fn revoke_trust(state: &AppState, background: &BackgroundTaskActor) {
     state.trusted.store(false, Ordering::Relaxed);
     state.pool.set_trusted(false).await;
+    dependencies::stop_installs(state);
     background.on_trust_revoked().await;
     // A kernel started while trusted may hold secrets: no process outlives the trust it got them under.
     state.sql.reset().await;

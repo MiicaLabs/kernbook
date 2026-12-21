@@ -106,6 +106,9 @@ pub fn run() {
                 loaded_deps: Mutex::new(Vec::new()),
                 kernel_has_secrets: AtomicBool::new(false),
                 kernel_secret_values: Mutex::new(Vec::new()),
+                packages: Mutex::new(commands::PackageState::default()),
+                package_epoch: std::sync::atomic::AtomicU64::new(0),
+                package_cancel: Mutex::new(None),
             };
             if let Some(dir) = workspace_dir {
                 tauri::async_runtime::block_on(state.set_workspace(dir));
@@ -164,6 +167,8 @@ pub fn run() {
             commands::cmd_execute_cell,
             commands::cmd_start_kernel,
             commands::cmd_sync_crates,
+            commands::dependencies::cmd_sync_dependencies,
+            commands::dependencies::cmd_get_dependency_status,
             commands::cmd_restart_kernel,
             commands::cmd_list_variables,
             commands::cmd_reset_sql,
