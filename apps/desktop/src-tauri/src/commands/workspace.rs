@@ -39,6 +39,7 @@ pub async fn cmd_create_workspace_entry(
     parent: String,
     name: String,
     kind: String,
+    locale: Option<String>,
 ) -> Result<String, String> {
     let root = root_of(&state)?;
     workspace::create_entry(
@@ -47,6 +48,7 @@ pub async fn cmd_create_workspace_entry(
         &name,
         entry_kind(&kind)?,
         &shared_echo_guard(),
+        locale.as_deref().unwrap_or("en"),
     )
     .map(path_string)
     .map_err(|e| e.to_string())

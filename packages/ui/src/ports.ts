@@ -507,7 +507,7 @@ export interface KernbookTransport {
   // Workspace folder tree (every path is confined to the workspace root by the host)
   listWorkspaceTree(): Promise<WorkspaceTreeNode[]>;
   /** Creates a folder, or a notebook (`.md` is added when missing) inside `parent`; returns the new path. */
-  createWorkspaceEntry(parent: string, name: string, kind: WorkspaceEntryKind): Promise<string>;
+  createWorkspaceEntry(parent: string, name: string, kind: WorkspaceEntryKind, locale?: Locale): Promise<string>;
   /** Renames a notebook file in place (`.md` is kept when missing) and carries its cached outputs over; returns the new path. */
   renameNotebook(oldPath: string, newName: string): Promise<string>;
   /** Renames the entry in place; returns the new path. */

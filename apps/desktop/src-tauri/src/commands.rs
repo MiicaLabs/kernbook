@@ -1511,6 +1511,7 @@ impl StarterTemplate {
             Self::Welcome if locale == "fr" => ("welcome.md", STARTER_NOTEBOOK_FR),
             Self::Welcome => ("welcome.md", STARTER_NOTEBOOK),
             Self::Runbook => ("runbook.md", RUNBOOK_NOTEBOOK),
+            Self::Blank if locale == "fr" => ("untitled.md", "# Sans titre\n"),
             Self::Blank => ("untitled.md", "# Untitled\n"),
         }
     }
@@ -1689,6 +1690,13 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&file)?, "mine");
         let parsed: StarterTemplate = serde_json::from_str("\"blank\"").unwrap_or_default();
         assert_eq!(parsed, StarterTemplate::Blank);
+
+        let (blank_en, _) =
+            ensure_starter(&root.path().join("blank-en"), StarterTemplate::Blank, "en")?;
+        assert_eq!(std::fs::read_to_string(&blank_en)?, "# Untitled\n");
+        let (blank_fr, _) =
+            ensure_starter(&root.path().join("blank-fr"), StarterTemplate::Blank, "fr")?;
+        assert_eq!(std::fs::read_to_string(&blank_fr)?, "# Sans titre\n");
         Ok(())
     }
 

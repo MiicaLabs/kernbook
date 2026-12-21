@@ -43,7 +43,7 @@ export function WorkspaceTreePanel({
   ignorePaths?: readonly string[];
 }) {
   const transport = useTransport();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { tree: fullTree, error, reload } = useWorkspaceTree();
   const hide = (nodes: WorkspaceTreeNode[]): WorkspaceTreeNode[] =>
     nodes
@@ -87,7 +87,7 @@ export function WorkspaceTreePanel({
         onRenameRoot={onRenameRoot}
         onCreate={(parent, name, kind) =>
           attempt(async () => {
-            const path = await transport.createWorkspaceEntry(parent, name, kind);
+            const path = await transport.createWorkspaceEntry(parent, name, kind, locale);
             if (kind === "notebook") onOpen(path);
           })
         }
