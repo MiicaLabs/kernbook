@@ -293,6 +293,12 @@ function KernbookShell({
     doc?.cells.find((c) => c.id === activeCellId) ?? doc?.cells.find((c) => c.kind === "code");
   const activeCellLanguage = activeCell?.kind === "code" ? activeCell.language : undefined;
   const rustCache = useRustCache(activeCellLanguage === "rust");
+  // Clears the list right away and ignores a request that was already in flight.
+  const clearVariables = useCallback(() => {
+    variablesRequest.current += 1;
+    setVariables([]);
+    setVariablesLoading(false);
+  }, []);
   const refreshVariables = useCallback(async () => {
     const request = ++variablesRequest.current;
     if (!trusted) {
@@ -464,6 +470,7 @@ function KernbookShell({
   }, [transport, booted]);
 
   const showOpened = ({ cached_outputs, ...opened }: OpenedNotebook, navigate = true) => {
+    clearVariables();
     syncCrates(opened.crates).catch((err) => toast.error(String(err)));
     setDoc(opened);
     setCachedOutputs(Object.fromEntries(cached_outputs.map((c) => [c.cell_id, c])));
@@ -471,6 +478,7 @@ function KernbookShell({
     if (navigate) setRoute("notebook");
     void refreshFiles();
     void refreshStatus();
+    void refreshVariables();
   };
 
   const guard = (task: Promise<unknown>) => task.catch((err) => toast.error(String(err)));
@@ -547,6 +555,8 @@ function KernbookShell({
 
   const newNotebook = () =>
     discardable(() => {
+      clearVariables();
+      void transport.stopKernel().catch(() => {});
       syncCrates([]).catch(() => {});
       setDoc({
         path: "",
@@ -570,6 +580,8 @@ function KernbookShell({
 
   const closeNotebook = () =>
     discardable(() => {
+      clearVariables();
+      void transport.stopKernel().catch(() => {});
       void transport.closeNotebook().catch(() => {});
       syncCrates([]).catch(() => {});
       setDoc(null);

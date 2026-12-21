@@ -561,6 +561,7 @@ export interface KernbookTransport {
   listVariables(): Promise<VariableInfo[]>;
   /** Drops the embedded SQL engine's connection and every table in it. */
   resetSql(): Promise<void>;
+  /** Stops the running kernel and drops the SQL engine's tables. */
   stopKernel(): Promise<void>;
   /** Trusts or distrusts the current workspace folder for good; rejects when no folder is open. */
   setWorkspaceTrust(trusted: boolean, confirmBroad?: boolean): Promise<boolean>;
