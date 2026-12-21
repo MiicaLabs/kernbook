@@ -112,28 +112,53 @@ describe("PackagesPanel", () => {
 
   it("keeps the options folded, with features for Rust, extras for Python and a registry for JavaScript", async () => {
     const { onSave } = panel({ defaultLanguage: "rust" });
-    expect(screen.queryByLabelText("Features")).toBeNull();
+    expect(screen.queryByLabelText("Features to turn on")).toBeNull();
     fireEvent.click(screen.getByTestId("package-options-toggle"));
     type("serde@1");
-    fireEvent.change(screen.getByLabelText("Features"), { target: { value: "derive, rc" } });
-    fireEvent.click(screen.getByRole("switch", { name: "Default features" }));
+    fireEvent.change(screen.getByLabelText("Features to turn on"), { target: { value: "derive, rc" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Keep the default features" }));
     fireEvent.submit(screen.getByTestId("package-form"));
     expect(onSave).toHaveBeenLastCalledWith({ language: "rust", name: "serde", version: "1", features: ["derive", "rc"], defaultFeatures: false });
 
     await pickLanguage("python");
     fireEvent.click(screen.getByTestId("package-options-toggle"));
-    expect(screen.queryByLabelText("Features")).toBeNull();
+    expect(screen.queryByLabelText("Features to turn on")).toBeNull();
     type("requests");
-    fireEvent.change(screen.getByLabelText("Extras"), { target: { value: "socks" } });
+    fireEvent.change(screen.getByLabelText("Extras to include"), { target: { value: "socks" } });
     fireEvent.submit(screen.getByTestId("package-form"));
     expect(onSave).toHaveBeenLastCalledWith({ language: "python", name: "requests", version: "", extras: ["socks"] });
 
     await pickLanguage("js");
     fireEvent.click(screen.getByTestId("package-options-toggle"));
     type("left-pad");
-    fireEvent.change(screen.getByLabelText("Registry"), { target: { value: "https://npm.acme.dev" } });
+    fireEvent.change(screen.getByLabelText("Private registry"), { target: { value: "https://npm.acme.dev" } });
     fireEvent.submit(screen.getByTestId("package-form"));
     expect(onSave).toHaveBeenLastCalledWith({ language: "js", name: "left-pad", version: "", registry: "https://npm.acme.dev" });
+  });
+
+  it("explains each option and previews what will be installed", async () => {
+    panel({ defaultLanguage: "python" });
+    fireEvent.click(screen.getByTestId("package-options-toggle"));
+    const extras = screen.getByLabelText("Extras to include");
+    expect(document.getElementById(extras.getAttribute("aria-describedby")!)?.textContent).toContain("For example socks for requests");
+    // Nothing set yet: no preview.
+    type("requests>=2");
+    expect(screen.queryByTestId("package-preview")).toBeNull();
+    fireEvent.change(extras, { target: { value: "socks, security" } });
+    expect(screen.getByTestId("package-preview").textContent).toBe("Will install: requests[socks,security]>=2");
+
+    // The options stay open across a language change.
+    await pickLanguage("rust");
+    type("serde@1");
+    fireEvent.change(screen.getByLabelText("Features to turn on"), { target: { value: "derive" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Keep the default features" }));
+    expect(screen.getByTestId("package-preview").textContent).toBe("Will install: serde@1 with derive without the default features");
+
+    // The options stay open across a language change.
+    await pickLanguage("ts");
+    type("zod@^3");
+    fireEvent.change(screen.getByLabelText("Private registry"), { target: { value: "https://npm.acme.dev/" } });
+    expect(screen.getByTestId("package-preview").textContent).toBe("Will install: zod@^3 from npm.acme.dev");
   });
 
   it("offers no options for Go", async () => {
@@ -157,7 +182,7 @@ describe("PackagesPanel", () => {
     const input = form.querySelector("input") as HTMLInputElement;
     expect(input.value).toBe("requests>=2");
     // Its options start open, since the entry has extras.
-    expect((screen.getByLabelText("Extras") as HTMLInputElement).value).toBe("socks");
+    expect((screen.getByLabelText("Extras to include") as HTMLInputElement).value).toBe("socks");
     fireEvent.change(input, { target: { value: "requests>=3" } });
     fireEvent.submit(form);
     expect(onSave).toHaveBeenCalledWith({ language: "python", name: "requests", version: ">=3", extras: ["socks"] }, deps[1]);

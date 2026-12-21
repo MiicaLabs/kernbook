@@ -91,6 +91,42 @@ function toDependency(language: DependencyLanguage, text: string, options: Optio
 
 const OPTION_INPUT = "h-7 rounded-md bg-surface-inset px-2 font-mono text-[12px]";
 
+/** One option: a plain label, the tool's own term in small type, an input, and one line saying what it does. */
+function OptionField({
+  id,
+  label,
+  term,
+  help,
+  value,
+  placeholder,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  term: string;
+  help: string;
+  value: string;
+  placeholder: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-baseline gap-1.5">
+        <label htmlFor={id} className="text-[12px] font-medium text-on-surface">
+          {label}
+        </label>
+        <span aria-hidden className="font-mono text-[10.5px] text-on-surface-muted">
+          {term}
+        </span>
+      </div>
+      <Input id={id} value={value} placeholder={placeholder} aria-describedby={`${id}-help`} onChange={(e) => onChange(e.target.value)} className={OPTION_INPUT} />
+      <p id={`${id}-help`} className="text-[11px] leading-snug text-on-surface-muted">
+        {help}
+      </p>
+    </div>
+  );
+}
+
 function OptionFields({
   language,
   options,
@@ -102,32 +138,100 @@ function OptionFields({
 }) {
   const { t } = useI18n();
   const set = <K extends keyof Options>(key: K, value: Options[K]) => onChange({ ...options, [key]: value });
-  const field = (id: string, label: string, value: string, key: "features" | "extras" | "registry", hint: string) => (
-    <label htmlFor={id} className="flex flex-col gap-1">
-      <span className="text-[11px] text-on-surface-variant">{label}</span>
-      <Input id={id} value={value} placeholder={hint} onChange={(e) => set(key, e.target.value)} className={OPTION_INPUT} />
-    </label>
-  );
   return (
-    <div className="flex flex-col gap-2 pt-2">
+    <div className="flex flex-col gap-3 pt-2">
       {language === "rust" && (
         <>
-          {field("package-features", t("packages.features"), options.features, "features", "derive, rc")}
-          <label htmlFor="package-default-features" className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-on-surface-variant">{t("packages.defaultFeatures")}</span>
-            <Switch
-              id="package-default-features"
-              size="sm"
-              checked={options.defaultFeatures}
-              onCheckedChange={(on) => set("defaultFeatures", on)}
-            />
-          </label>
+          <OptionField
+            id="package-features"
+            label={t("packages.features")}
+            term="features"
+            help={t("packages.featuresHelp")}
+            value={options.features}
+            placeholder="derive"
+            onChange={(v) => set("features", v)}
+          />
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-baseline gap-1.5">
+                <label htmlFor="package-default-features" className="text-[12px] font-medium text-on-surface">
+                  {t("packages.defaultFeatures")}
+                </label>
+                <span aria-hidden className="font-mono text-[10.5px] text-on-surface-muted">
+                  default-features
+                </span>
+              </span>
+              <Switch
+                id="package-default-features"
+                size="sm"
+                aria-describedby="package-default-features-help"
+                checked={options.defaultFeatures}
+                onCheckedChange={(on) => set("defaultFeatures", on)}
+              />
+            </div>
+            <p id="package-default-features-help" className="text-[11px] leading-snug text-on-surface-muted">
+              {t("packages.defaultFeaturesHelp")}
+            </p>
+          </div>
         </>
       )}
-      {language === "python" && field("package-extras", t("packages.extras"), options.extras, "extras", "socks, security")}
-      {(language === "js" || language === "ts") &&
-        field("package-registry", t("packages.registry"), options.registry, "registry", "https://registry.example.com")}
+      {language === "python" && (
+        <OptionField
+          id="package-extras"
+          label={t("packages.extras")}
+          term="extras"
+          help={t("packages.extrasHelp")}
+          value={options.extras}
+          placeholder="socks"
+          onChange={(v) => set("extras", v)}
+        />
+      )}
+      {(language === "js" || language === "ts") && (
+        <OptionField
+          id="package-registry"
+          label={t("packages.registry")}
+          term="registry"
+          help={t("packages.registryHelp")}
+          value={options.registry}
+          placeholder="https://npm.example.com"
+          onChange={(v) => set("registry", v)}
+        />
+      )}
     </div>
+  );
+}
+
+/** What the field and options add up to, in words: shown once an option is set, so its effect is visible before Enter. */
+function InstallPreview({ language, text, options }: { language: DependencyLanguage; text: string; options: Options }) {
+  const { t } = useI18n();
+  if (text.trim() === "") return null;
+  const dep = toDependency(language, text, options);
+  const parts: string[] = [];
+  if (dep.language === "python" && dep.extras?.length) {
+    // pip's own spelling reads naturally: requests[socks]>=2.
+    const spec = specText({ ...dep, extras: undefined });
+    const at = spec.indexOf(dep.name) + dep.name.length;
+    parts.push(`${spec.slice(0, at)}[${dep.extras.join(",")}]${spec.slice(at)}`);
+  } else {
+    parts.push(specText(dep));
+  }
+  if (dep.features?.length) parts.push(t("packages.preview.with", { list: dep.features.join(", ") }));
+  if (dep.defaultFeatures === false) parts.push(t("packages.preview.noDefaults"));
+  if (dep.registry) {
+    let host = dep.registry;
+    try {
+      host = new URL(dep.registry).host || dep.registry;
+    } catch {
+      // Not a URL yet: show what was typed.
+    }
+    parts.push(t("packages.preview.from", { host }));
+  }
+  const optionSet = !!dep.extras?.length || !!dep.features?.length || dep.defaultFeatures === false || !!dep.registry;
+  if (!optionSet) return null;
+  return (
+    <p data-testid="package-preview" className="rounded-md bg-surface-inset px-2 py-1.5 text-[11px] text-on-surface-variant">
+      {t("packages.preview.label")} <span className="font-mono text-on-surface">{parts.join(" ")}</span>
+    </p>
   );
 }
 
@@ -251,8 +355,9 @@ function PackageEditor({
               <ChevronRight aria-hidden className={cn("size-3 transition-transform", showOptions && "rotate-90")} />
               {t("packages.options")}
             </CollapsibleTrigger>
-            <CollapsibleContent>
+            <CollapsibleContent className="flex flex-col gap-3">
               <OptionFields language={language} options={options} onChange={setOptions} />
+              <InstallPreview language={language} text={text} options={options} />
             </CollapsibleContent>
           </Collapsible>
         ) : (
