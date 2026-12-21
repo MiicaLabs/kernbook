@@ -1,8 +1,10 @@
 pub mod dependency;
 pub mod deps;
 pub mod markdown;
+pub mod revision;
 
 pub use dependency::{Dependency, DependencyLanguage};
+pub use revision::{ChangeSummary, summarize_change};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
