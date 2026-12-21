@@ -1229,18 +1229,6 @@ function KernbookShell({
             )}
 
             <div className="mt-auto p-3 border-t border-divider flex flex-col gap-1">
-              {doc && (
-                <SidebarBtn
-                  active={findMode !== null && view === "notebook"}
-                  onClick={() => {
-                    setRoute("notebook");
-                    setFindMode("replace");
-                  }}
-                  icon={<Search className="w-3.5 h-3.5" />}
-                  label={t("shortcuts.replace")}
-                  trailing={<Kbd>{shortcutLabel("find")}</Kbd>}
-                />
-              )}
               <SidebarBtn
                 active={view === "runtimes"}
                 onClick={() => setRoute("runtimes")}
