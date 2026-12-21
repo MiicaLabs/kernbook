@@ -166,7 +166,6 @@ pub fn run() {
             commands::cmd_export_doctor_report,
             commands::cmd_execute_cell,
             commands::cmd_start_kernel,
-            commands::cmd_sync_crates,
             commands::dependencies::cmd_sync_dependencies,
             commands::dependencies::cmd_get_dependency_status,
             commands::cmd_restart_kernel,

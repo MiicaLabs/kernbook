@@ -1353,14 +1353,6 @@ pub(crate) async fn apply_crates(
 }
 
 #[tauri::command]
-pub async fn cmd_sync_crates(
-    state: State<'_, AppState>,
-    crates: Vec<CrateDependency>,
-) -> Result<bool, String> {
-    apply_crates(&state, crates).await
-}
-
-#[tauri::command]
 pub async fn cmd_restart_kernel(state: State<'_, AppState>) -> Result<(), String> {
     let name = state
         .active_session
