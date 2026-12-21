@@ -50,15 +50,16 @@ import { languageStatuses, type LanguageId } from "./lib/language-status";
 import { themeStore, useDark, useThemeMode } from "./lib/theme-store";
 import { shortcutLabel, shortcutOf, type ShortcutId } from "./lib/shortcuts";
 import { languageItems, useAutoConfigure } from "./hooks/use-auto-configure";
+import { usePackages } from "./hooks/use-packages";
 import { useRustCache } from "./hooks/use-rust-cache";
+import { useUpdateCheck } from "./hooks/use-update-check";
+import { useVariables } from "./hooks/use-variables";
+import { useWorkspaceManifest } from "./hooks/use-workspace-manifest";
 import { useWorkspaceWatch } from "./hooks/use-workspace-watch";
 import type {
   CachedCellOutput,
   Cell,
-  Dependency,
-  DependencyLanguage,
   DoctorCheck,
-  EcosystemStatus,
   KernbookTransport,
   KernelDescriptor,
   NotebookDocument,
@@ -66,10 +67,7 @@ import type {
   PinMode,
   RecentWorkspace,
   RuntimeStatusSummary,
-  UpdateCheckResult,
   UserPreferences,
-  VariableInfo,
-  WorkspaceManifest,
   WorkspaceFile,
 } from "./ports";
 import { Badge, Button } from "./kit";
@@ -92,17 +90,9 @@ import { SidebarHeader } from "./components/sidebar/SidebarHeader";
 import { FavoritesList } from "./components/sidebar/FavoritesList";
 import { I18nProvider, translate, useI18n } from "./i18n";
 import { PreferencesProvider } from "./lib/preferences-context";
-import { emptyManifest, isIgnored } from "./lib/manifest-filter";
+import { isIgnored } from "./lib/manifest-filter";
 import { defaultUserPreferences, parseUserPreferences } from "./lib/preferences";
-import {
-  DEPENDENCY_LANGUAGES,
-  hasPackageCells,
-  notebookDependencies,
-  removeDependency,
-  upsertDependency,
-  versionLabel,
-  withDependencies,
-} from "./lib/dependencies";
+import { notebookDependencies } from "./lib/dependencies";
 import { followPreferences } from "./theme/apply";
 import { currentPlatform } from "./lib/platform";
 import { cellsToRun, type RunScope } from "./lib/run-scope";
@@ -274,8 +264,6 @@ function KernbookShell({
   // unsaved edits are left alone, except that a file removed from disk is flagged unsaved so Save restores it.
   const docRef = useRef(doc);
   docRef.current = doc;
-  const syncedPathRef = useRef<string | null>(null);
-  const [packageStatuses, setPackageStatuses] = useState<EcosystemStatus[]>([]);
   const filesRef = useRef(files);
   filesRef.current = files;
   const syncFilesFromDisk = useCallback(() => {
@@ -302,38 +290,17 @@ function KernbookShell({
     [transport],
   );
 
-  // Tables and kernel variables for the Inspector; the latest request wins when several overlap.
-  const [variables, setVariables] = useState<VariableInfo[]>([]);
-  const [variablesLoading, setVariablesLoading] = useState(false);
-  const variablesRequest = useRef(0);
+  const {
+    variables,
+    loading: variablesLoading,
+    refresh: refreshVariables,
+    clear: clearVariables,
+  } = useVariables(trusted, status?.workspace_dir);
   // Until a cell is focused, the first code cell counts as the active one.
   const activeCell =
     doc?.cells.find((c) => c.id === activeCellId) ?? doc?.cells.find((c) => c.kind === "code");
   const activeCellLanguage = activeCell?.kind === "code" ? activeCell.language : undefined;
   const rustCache = useRustCache(activeCellLanguage === "rust");
-  // Clears the list right away and ignores a request that was already in flight.
-  const clearVariables = useCallback(() => {
-    variablesRequest.current += 1;
-    setVariables([]);
-    setVariablesLoading(false);
-  }, []);
-  const refreshVariables = useCallback(async () => {
-    const request = ++variablesRequest.current;
-    if (!trusted) {
-      setVariables([]);
-      setVariablesLoading(false);
-      return;
-    }
-    setVariablesLoading(true);
-    const found = await transport.listVariables().catch(() => []);
-    if (request !== variablesRequest.current) return;
-    setVariables(found);
-    setVariablesLoading(false);
-  }, [transport, trusted]);
-  // A new workspace or a change of trust starts from a different set of tables and kernels.
-  useEffect(() => {
-    void refreshVariables();
-  }, [refreshVariables, status?.workspace_dir]);
 
   // A secret changed while a kernel runs: it keeps the old environment until it restarts.
   const [secretsStale, setSecretsStale] = useState(false);
@@ -433,35 +400,8 @@ function KernbookShell({
   }, [transport]);
 
   // The open folder's `.kernbook`, read again after each navigation so edits made in Settings apply.
-  const [manifest, setManifest] = useState<WorkspaceManifest | null>(null);
   const manifestRoot = status?.workspace_dir ?? "";
-  useEffect(() => {
-    if (!manifestRoot) {
-      setManifest(null);
-      return;
-    }
-    let live = true;
-    transport.readWorkspaceManifest().then(
-      (read) => live && setManifest(read?.manifest ?? null),
-      () => live && setManifest(null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [transport, manifestRoot, route]);
-  // The workspace's display name lives in `.kernbook`; the folder keeps its name on disk. A manifest that
-  // exists but cannot be read is never overwritten.
-  const renameWorkspace = (name: string) =>
-    guard(
-      transport.readWorkspaceManifest().then(async (read) => {
-        if (read && !read.manifest) return toast.error(t("tree.renameWorkspaceFailed"));
-        const base = read?.manifest ?? emptyManifest();
-        const next = { ...base, workspace: { ...base.workspace, name } };
-        const result = await transport.writeWorkspaceManifest(next);
-        if (result.ok) setManifest(next);
-        else toast.error(t("tree.renameWorkspaceFailed"));
-      }),
-    );
+  const { manifest, rename: renameWorkspace } = useWorkspaceManifest(manifestRoot, route);
   const ignorePaths = manifest?.workspace.ignore_paths ?? [];
   const visibleFiles = files.filter((f) => !isIgnored(manifestRoot, f.path, ignorePaths));
   // The manifest's default language wins over the personal one inside its folder.
@@ -470,14 +410,9 @@ function KernbookShell({
     defaultCellLanguage: manifest?.workspace.default_language ?? userPrefs.defaultCellLanguage,
   };
 
-  // One quiet, read-only release check at startup; every failure stays silent.
-  const [update, setUpdate] = useState<UpdateCheckResult | null>(null);
-  const [dismissedUpdate, setDismissedUpdate] = useState<string | null>(null);
-  const checkUpdatesOnStartup = userPrefs.checkForUpdatesOnStartup;
-  useEffect(() => {
-    if (!prefsLoaded || !checkUpdatesOnStartup) return;
-    transport.checkForUpdates().then(setUpdate, () => {});
-  }, [transport, prefsLoaded, checkUpdatesOnStartup]);
+  const { update, dismissed: dismissedUpdate, dismiss: dismissUpdate } = useUpdateCheck(
+    prefsLoaded && userPrefs.checkForUpdatesOnStartup,
+  );
 
   // The pre-warm waits until the UI is up, so it never competes with the first paint.
   useEffect(() => {
@@ -489,8 +424,7 @@ function KernbookShell({
 
   const showOpened = ({ cached_outputs, ...opened }: OpenedNotebook, navigate = true) => {
     clearVariables();
-    syncedPathRef.current = opened.path;
-    syncDependencies(opened.path, notebookDependencies(opened)).catch((err) => toast.error(String(err)));
+    packages.syncFor(opened.path, notebookDependencies(opened), true);
     setDoc(opened);
     setCachedOutputs(Object.fromEntries(cached_outputs.map((c) => [c.cell_id, c])));
     setDirty(false);
@@ -575,8 +509,7 @@ function KernbookShell({
     discardable(() => {
       clearVariables();
       void transport.stopKernel().catch(() => {});
-      syncedPathRef.current = "";
-      syncDependencies("", []).catch(() => {});
+      packages.syncFor("", []);
       setDoc({
         path: "",
         default_kernel: "rust",
@@ -603,8 +536,7 @@ function KernbookShell({
       clearVariables();
       void transport.stopKernel().catch(() => {});
       void transport.closeNotebook().catch(() => {});
-      syncedPathRef.current = null;
-      syncDependencies("", []).catch(() => {});
+      packages.syncFor(null, []);
       setDoc(null);
       setCachedOutputs({});
       setDirty(false);
@@ -804,83 +736,14 @@ function KernbookShell({
 
   const handleDeleteCell = (id: string) => updateCells((cells) => cells.filter((c) => c.id !== id));
 
-  // Hands the notebook's packages to the host. Crates load into the Rust kernel right away and the other
-  // ecosystems install in the background; their progress arrives as status events.
-  const syncDependencies = (path: string, dependencies: Dependency[], force = false) =>
-    transport.syncDependencies(path, dependencies, userPrefs.jsPackageManager, force).then((result) => {
-      setPackageStatuses(result.statuses);
-      if (result.restartRequired) toast.warning(t("app.restartForCrates"));
-    });
-
-  const changeDependencies = (dependencies: Dependency[], done: string) => {
-    if (!doc) return;
-    syncedPathRef.current = doc.path;
-    toast.promise(syncDependencies(doc.path, dependencies), {
-      loading: t("app.updatingPackages"),
-      success: () => {
-        setDoc((d) => d && withDependencies(d, dependencies));
-        setDirty(true);
-        return done;
-      },
-      error: (err) => String(err),
-    });
-  };
-
-  const handleSavePackage = (entered: Dependency, replacing?: Dependency) => {
-    if (!doc) return;
-    // A crate needs a version requirement; `*` means any.
-    const dependency = entered.language === "rust" && entered.version === "" ? { ...entered, version: "*" } : entered;
-    const current = notebookDependencies(doc);
-    const name = dependency.language === "go" && dependency.module ? dependency.module : dependency.name;
-    const existed = replacing !== undefined || current.some((d) => d.language === dependency.language && d.name === dependency.name);
-    changeDependencies(
-      upsertDependency(current, dependency, replacing),
-      existed ? t("app.packageUpdated", { name }) : t("app.packageAdded", { name, version: versionLabel(dependency) }),
-    );
-  };
-
-  const handleRemovePackage = (dependency: Dependency) =>
-    doc &&
-    changeDependencies(
-      removeDependency(notebookDependencies(doc), dependency),
-      t("app.packageRemoved", { name: dependency.name }),
-    );
-
-  // A notebook saved under a new name is another folder of packages: they install again for it.
-  useEffect(() => {
-    if (!doc || syncedPathRef.current === doc.path) return;
-    syncedPathRef.current = doc.path;
-    const dependencies = notebookDependencies(doc);
-    if (dependencies.length > 0) syncDependencies(doc.path, dependencies).catch((err) => toast.error(String(err)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new path re-syncs
-  }, [doc?.path]);
-
-  // Install progress comes from the host while the user keeps working.
-  useEffect(
-    () =>
-      transport.onDependencyStatusChanged((event) => {
-        if (event.notebookPath === docRef.current?.path) setPackageStatuses(event.statuses);
-      }),
-    [transport],
-  );
-
-  const packagesPanel = (() => {
-    if (!doc) return null;
-    const dependencies = notebookDependencies(doc);
-    if (dependencies.length === 0 && !hasPackageCells(doc)) return null;
-    const active = DEPENDENCY_LANGUAGES.find((l) => l === activeCellLanguage);
-    const fallback: DependencyLanguage = DEPENDENCY_LANGUAGES.find((l) => l === userPrefs.defaultCellLanguage) ?? "rust";
-    return {
-      trusted,
-      dependencies,
-      statuses: packageStatuses,
-      manager: userPrefs.jsPackageManager,
-      defaultLanguage: active ?? fallback,
-      onSave: handleSavePackage,
-      onRemove: handleRemovePackage,
-      onRetry: () => void syncDependencies(doc.path, dependencies, true).catch((err) => toast.error(String(err))),
-    };
-  })();
+  const packages = usePackages({
+    doc,
+    setDoc,
+    markDirty: () => setDirty(true),
+    prefs: userPrefs,
+    activeLanguage: activeCellLanguage,
+    trusted,
+  });
 
   // Code cells are numbered like their editors, which skip the notes.
   let codeCount = 0;
@@ -1128,7 +991,7 @@ function KernbookShell({
           update={update}
           platform={currentPlatform()}
           dismissedVersion={dismissedUpdate}
-          onDismiss={setDismissedUpdate}
+          onDismiss={dismissUpdate}
           onOpenUrl={(url) => void transport.openExternalUrl(url)}
         />
       )}
@@ -1449,7 +1312,7 @@ function KernbookShell({
         {showInspector && doc && (
           <InspectorDrawer
             trusted={trusted}
-            packages={packagesPanel}
+            packages={packages.panel}
             history={
               doc.path
                 ? {
