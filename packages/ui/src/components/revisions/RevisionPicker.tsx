@@ -32,13 +32,13 @@ export function RevisionPicker({
       <PopoverTrigger
         render={
           <Button
-            variant="outline"
-            size="sm"
+            variant="surface"
+            size="pill"
             role="combobox"
             aria-expanded={open}
             aria-label={t("revisions.compareWith")}
             data-testid="revision-base-picker"
-            className="h-8 max-w-64 min-w-0 justify-between gap-2 rounded-full border-divider bg-surface-card px-3.5 text-[12px] font-normal"
+            className="max-w-64 min-w-0 justify-between gap-2"
           />
         }
       >
@@ -68,8 +68,8 @@ export function RevisionPicker({
                     }}
                   >
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="truncate text-[13px]">{label}</span>
-                      <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-on-surface-muted">
+                      <span className="truncate type-body">{label}</span>
+                      <span className="flex flex-wrap items-center gap-1.5 type-caption text-on-surface-muted">
                         {date(r.createdAt)}
                         <RevisionBadges revision={r} />
                       </span>

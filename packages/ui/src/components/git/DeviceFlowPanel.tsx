@@ -110,49 +110,49 @@ export function DeviceFlowPanel({
     if (auth?.source === "github_oauth" && auth.connected) {
       return (
         <div className="flex items-center justify-between gap-2">
-          <p data-testid="device-connected" className="text-[13px] text-on-surface">
+          <p data-testid="device-connected" className="type-body text-on-surface">
             {t("device.connectedAs", { user: auth.username ?? "" })}
           </p>
-          <Button variant="outline" size="sm" data-testid="device-disconnect" onClick={() => void disconnect()} className="h-7 rounded-full border-divider text-xs">
+          <Button variant="surface" size="pill-sm" data-testid="device-disconnect" onClick={() => void disconnect()}>
             {t("device.disconnect")}
           </Button>
         </div>
       );
     }
-    if (!remoteOnGithub) return <p className="text-[12px] text-on-surface-muted">{t("device.notGithub")}</p>;
+    if (!remoteOnGithub) return <p className="type-label text-on-surface-muted">{t("device.notGithub")}</p>;
     if (auth && !auth.oauth_configured) {
-      return <p data-testid="device-guidance" className="text-[12px] text-on-surface-muted">{t("device.guidance")}</p>;
+      return <p data-testid="device-guidance" className="type-label text-on-surface-muted">{t("device.guidance")}</p>;
     }
     if (phase.kind === "waiting") {
       const { challenge: c } = phase;
       return (
         <div className="flex flex-col gap-2" data-testid="device-challenge">
-          <p className="text-[12px] text-on-surface-variant">{t("device.steps")}</p>
+          <p className="type-label text-on-surface-variant">{t("device.steps")}</p>
           <div className="flex items-center gap-2">
             <code
               data-testid="device-user-code"
               aria-label={t("device.codeLabel")}
-              className="rounded-lg border border-divider bg-surface-inset px-3 py-1.5 font-mono text-[22px] font-semibold tracking-[0.2em] text-on-surface select-all"
+              className="rounded-lg border border-divider bg-surface-inset px-3 py-1.5 type-code-display text-on-surface select-all"
             >
               {c.user_code}
             </code>
-            <Button variant="outline" size="sm" data-testid="device-copy" onClick={() => void copy(c.user_code)} className="h-8 gap-1 rounded-full border-divider text-xs">
+            <Button variant="surface" size="pill" data-testid="device-copy" onClick={() => void copy(c.user_code)} className="gap-1">
               {copied ? <Check className="size-3.5 text-emerald" /> : <Copy className="size-3.5" />}
               {copied ? t("common.copied") : t("common.copy")}
             </Button>
           </div>
           <Button
-            variant="outline"
-            size="sm"
+            variant="surface"
+            size="pill"
             data-testid="device-open"
             onClick={() => void transport.openExternalUrl(c.verification_uri)}
-            className="h-8 w-fit gap-1.5 rounded-full border-divider text-xs"
+            className="w-fit"
           >
             <ExternalLink className="size-3.5" />
             {t("device.openGithub")}
           </Button>
-          <p role="status" className="text-[12px] text-on-surface-muted">{t("device.waiting")}</p>
-          <Button variant="ghost" size="sm" data-testid="device-cancel" onClick={cancel} className="h-7 w-fit rounded-full text-xs text-on-surface-variant">
+          <p role="status" className="type-label text-on-surface-muted">{t("device.waiting")}</p>
+          <Button variant="quiet" size="pill-sm" data-testid="device-cancel" onClick={cancel} className="w-fit">
             {t("device.cancel")}
           </Button>
         </div>
@@ -161,16 +161,16 @@ export function DeviceFlowPanel({
     return (
       <div className="flex flex-col gap-2">
         {phase.kind === "failed" && (
-          <p role="alert" data-testid="device-error" className="text-[12px] text-on-error-container">
+          <p role="alert" data-testid="device-error" className="type-label text-on-error-container">
             {phase.reason === "error" ? t("device.error", { message: phase.message ?? "" }) : t(`device.${phase.reason}`)}
           </p>
         )}
         <Button
-          size="sm"
+          size="pill"
           data-testid="device-connect"
           disabled={phase.kind === "starting"}
           onClick={() => void start()}
-          className="h-8 w-fit rounded-full bg-primary px-4 text-xs text-on-primary hover:opacity-90"
+          className="w-fit px-4 hover:opacity-90"
         >
           {phase.kind === "starting" ? t("device.starting") : phase.kind === "failed" ? t("device.retry") : t("device.connect")}
         </Button>

@@ -74,19 +74,19 @@ function RevisionItem({
         aria-current={selected}
         onClick={onSelect}
         className={cn(
-          "flex w-full flex-col gap-0.5 rounded-[10px] border border-transparent px-3 py-2 text-left transition-colors hover:bg-surface-hover",
+          "flex w-full flex-col gap-0.5 rounded-md border border-transparent px-3 py-2 text-left transition-colors hover:bg-surface-hover",
           selected && "border-divider bg-surface-card hover:bg-surface-card",
         )}
       >
         <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-on-surface">{revisionLabel(revision, t)}</span>
+          <span className="min-w-0 flex-1 truncate type-body font-medium text-on-surface">{revisionLabel(revision, t)}</span>
           {head && (
-            <Badge variant="secondary" className="h-auto px-1.5 py-0 text-[11px] font-normal">
+            <Badge variant="secondary" size="sm" className="font-normal">
               {t("revisions.current")}
             </Badge>
           )}
         </span>
-        <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-on-surface-muted">
+        <span className="flex flex-wrap items-center gap-1.5 type-caption text-on-surface-muted">
           <time title={fullDate(revision.createdAt, locale)}>{relativeTime(revision.createdAt, locale)}</time>
           <RevisionBadges revision={revision} />
         </span>
@@ -105,7 +105,7 @@ function RevisionTitle({ revision, path, onRenamed }: { revision: Revision; path
   if (!editing) {
     return (
       <div className="flex min-w-0 items-center gap-1.5">
-        <h2 data-testid="revision-title" className="min-w-0 truncate text-[16px] font-semibold text-on-surface">
+        <h2 data-testid="revision-title" className="min-w-0 truncate type-lead font-semibold text-on-surface">
           {label}
         </h2>
         <Button
@@ -147,9 +147,9 @@ function RevisionTitle({ revision, path, onRenamed }: { revision: Revision; path
         maxLength={120}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
-        className="h-8 w-64 text-[13px]"
+        className="h-8 w-64 type-body"
       />
-      <Button type="submit" size="sm" className="h-8 rounded-full text-[12px]">
+      <Button type="submit" size="pill">
         {t("revisions.saveName")}
       </Button>
     </form>
@@ -238,7 +238,7 @@ export function RevisionsView({
       {!notebookPath || revisions.length === 0 ? (
         <div data-testid="revisions-empty" className="flex flex-col items-center gap-2 rounded-card border border-dashed border-divider px-6 py-12 text-center">
           <History aria-hidden className="size-6 text-on-surface-muted" />
-          <p className="max-w-sm text-[13px] text-on-surface-muted">{notebookPath ? t("revisions.empty") : t("revisions.noNotebook")}</p>
+          <p className="max-w-sm type-body text-on-surface-muted">{notebookPath ? t("revisions.empty") : t("revisions.noNotebook")}</p>
         </div>
       ) : (
         <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)]">
@@ -251,7 +251,7 @@ export function RevisionsView({
                 placeholder={t("revisions.search")}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="h-8 bg-surface-inset pl-8 text-[13px]"
+                className="h-8 bg-surface-inset pl-8 type-body"
               />
             </div>
             {/* Above the diff on a narrow window the list keeps a short cap (on the viewport: the root's height does not bound it); beside it, the list takes the column's height. */}
@@ -269,7 +269,7 @@ export function RevisionsView({
                     }}
                   />
                 ))}
-                {visible.length === 0 && <li className="px-3 py-2 text-[13px] text-on-surface-muted">{t("revisions.noMatch")}</li>}
+                {visible.length === 0 && <li className="px-3 py-2 type-body text-on-surface-muted">{t("revisions.noMatch")}</li>}
               </ol>
             </ScrollArea>
           </section>
@@ -279,7 +279,7 @@ export function RevisionsView({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-1">
                   <RevisionTitle key={selected.id} revision={selected} path={notebookPath} onRenamed={onRenamed} />
-                  <span className="flex flex-wrap items-center gap-1.5 text-[12px] text-on-surface-variant">
+                  <span className="flex flex-wrap items-center gap-1.5 type-label text-on-surface-variant">
                     <RevisionBadges revision={selected} />
                     {stats && (
                       <span data-testid="revision-stats" className="font-mono">
@@ -289,12 +289,11 @@ export function RevisionsView({
                   </span>
                 </div>
                 <Button
-                  size="sm"
+                  size="pill"
                   disabled={busy || identicalToFile}
                   data-testid="revision-use"
                   title={identicalToFile ? t("revisions.alreadyCurrent") : undefined}
                   onClick={() => (unsaved ? setConfirming(true) : void restore())}
-                  className="h-8 gap-1.5 rounded-full px-3.5 text-[12px]"
                 >
                   <RotateCcw className="size-3.5" aria-hidden />
                   {t("revisions.use")}
@@ -302,7 +301,7 @@ export function RevisionsView({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2 text-[12px] text-on-surface-variant">
+                <div className="flex min-w-0 items-center gap-2 type-label text-on-surface-variant">
                   <span className="shrink-0">{t("revisions.comparedWith")}</span>
                   {revisions.length > 1 ? (
                     <RevisionPicker
@@ -321,11 +320,11 @@ export function RevisionsView({
                   value={[mode]}
                   onValueChange={([next]) => (next === "split" || next === "unified") && setMode(next)}
                 >
-                  <ToggleGroupItem value="split" size="sm" variant="outline" data-testid="diff-mode-split" aria-label={t("revisions.sideBySide")} className="gap-1.5 px-2.5 text-[12px]">
+                  <ToggleGroupItem value="split" size="sm" variant="outline" data-testid="diff-mode-split" aria-label={t("revisions.sideBySide")} className="gap-1.5 px-2.5 type-label">
                     <Columns2 aria-hidden className="size-3.5" />
                     {t("revisions.sideBySide")}
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="unified" size="sm" variant="outline" data-testid="diff-mode-unified" aria-label={t("revisions.unified")} className="gap-1.5 px-2.5 text-[12px]">
+                  <ToggleGroupItem value="unified" size="sm" variant="outline" data-testid="diff-mode-unified" aria-label={t("revisions.unified")} className="gap-1.5 px-2.5 type-label">
                     <Rows2 aria-hidden className="size-3.5" />
                     {t("revisions.unified")}
                   </ToggleGroupItem>
@@ -333,13 +332,13 @@ export function RevisionsView({
               </div>
 
               {failed ? (
-                <p className="text-[13px] text-on-error-container">{t("revisions.loadFailed")}</p>
+                <p className="type-body text-on-error-container">{t("revisions.loadFailed")}</p>
               ) : ready ? (
                 <div data-testid="revision-diff-scroll" className="min-h-40 flex-1 overflow-y-auto overflow-x-hidden rounded-card">
                   <DiffView key={`${base?.id ?? "none"}-${selected.id}`} oldText={oldText ?? ""} newText={newText} mode={mode} />
                 </div>
               ) : (
-                <p className="text-[13px] text-on-surface-muted">{t("revisions.loading")}</p>
+                <p className="type-body text-on-surface-muted">{t("revisions.loading")}</p>
               )}
             </section>
           )}

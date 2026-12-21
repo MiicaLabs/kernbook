@@ -23,7 +23,7 @@ export function HistoryPanel({ revisions, onOpen }: HistoryPanelProps) {
   const tree = useMemo(() => revisionTree(revisions), [revisions]);
   if (tree.length === 0) {
     return (
-      <p data-testid="history-empty" className="text-[12px] text-on-surface-muted">
+      <p data-testid="history-empty" className="type-label text-on-surface-muted">
         {t("history.empty")}
       </p>
     );
@@ -57,8 +57,8 @@ export function HistoryPanel({ revisions, onOpen }: HistoryPanelProps) {
                 )}
               />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className={cn("truncate text-[12.5px] text-on-surface", head && "font-medium")}>{revisionLabel(revision, t)}</span>
-                <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-on-surface-muted">
+                <span className={cn("truncate type-body text-on-surface", head && "font-medium")}>{revisionLabel(revision, t)}</span>
+                <span className="flex min-w-0 items-center gap-1.5 type-caption text-on-surface-muted">
                   <time dateTime={new Date(revision.createdAt * 1000).toISOString()} title={fullDate(revision.createdAt, locale)} className="shrink-0">
                     {head ? t("revisions.current") : relativeTime(revision.createdAt, locale)}
                   </time>

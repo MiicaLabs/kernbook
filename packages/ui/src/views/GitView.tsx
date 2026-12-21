@@ -79,7 +79,7 @@ export function GitView({ strategy, unsaved, onChanged, onBranchSwitched, embedd
     <div data-testid="git-view" className={embedded ? "flex flex-col gap-6" : "mx-auto flex max-w-[1100px] flex-col gap-6 pb-8"}>
       {embedded ? (
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[13px] text-on-surface-variant">{current ? t("git.onBranch", { name: current }) : null}</p>
+          <p className="type-body text-on-surface-variant">{current ? t("git.onBranch", { name: current }) : null}</p>
           <Button variant="surface" size="pill" onClick={refresh}>
             <RefreshCw className="size-3.5" />
             {t("git.refresh")}
@@ -109,9 +109,9 @@ export function GitView({ strategy, unsaved, onChanged, onBranchSwitched, embedd
             {branches.map((b) => (
               <div key={b.name} className="flex items-center gap-3 px-4 py-2.5">
                 <GitBranch aria-hidden className="size-4 shrink-0 text-on-surface-muted" />
-                <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-on-surface">{b.name}</span>
+                <span className="min-w-0 flex-1 truncate font-mono type-body text-on-surface">{b.name}</span>
                 {b.current ? (
-                  <span className="inline-flex items-center gap-1 text-[12px] text-primary">
+                  <span className="inline-flex items-center gap-1 type-label text-primary">
                     <Check aria-hidden className="size-3.5" />
                     {t("git.currentBranch")}
                   </span>
@@ -145,7 +145,7 @@ export function GitView({ strategy, unsaved, onChanged, onBranchSwitched, embedd
                 spellCheck={false}
                 value={newBranch}
                 onChange={(e) => setNewBranch(e.target.value)}
-                className="h-8 bg-surface-inset font-mono text-[13px] placeholder:font-sans placeholder:text-on-surface-muted"
+                className="h-8 bg-surface-inset font-mono type-body placeholder:font-sans placeholder:text-on-surface-muted"
               />
               <Button variant="surface" size="pill" type="submit" disabled={busy || !newBranch.trim()}>
                 <Plus className="size-3.5" />
@@ -153,23 +153,23 @@ export function GitView({ strategy, unsaved, onChanged, onBranchSwitched, embedd
               </Button>
             </form>
           </RuntimeList>
-          {unsaved && <p className="-mt-4 px-1 text-[12px] text-on-surface-muted">{t("git.saveFirst")}</p>}
+          {unsaved && <p className="-mt-4 px-1 type-label text-on-surface-muted">{t("git.saveFirst")}</p>}
 
           <RuntimeList title={t("git.history")}>
             {history.length === 0 ? (
-              <p className="px-4 py-3 text-[13px] text-on-surface-muted">{t("git.noHistory")}</p>
+              <p className="px-4 py-3 type-body text-on-surface-muted">{t("git.noHistory")}</p>
             ) : (
               <ol data-testid="git-history" className="divide-y divide-divider">
                 {history.map((c) => (
                   <li key={c.sha} className="flex items-start gap-3 px-4 py-2.5">
                     <GitCommitHorizontal aria-hidden className="mt-0.5 size-4 shrink-0 text-on-surface-muted" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] text-on-surface" title={c.summary}>{c.summary}</p>
-                      <p className="text-[12px] text-on-surface-muted">
+                      <p className="truncate type-body text-on-surface" title={c.summary}>{c.summary}</p>
+                      <p className="type-label text-on-surface-muted">
                         {c.author} · {date(c.timestamp)}
                       </p>
                     </div>
-                    <code className="shrink-0 font-mono text-[12px] text-on-surface-variant select-text">{c.sha.slice(0, 7)}</code>
+                    <code className="shrink-0 font-mono type-label text-on-surface-variant select-text">{c.sha.slice(0, 7)}</code>
                   </li>
                 ))}
               </ol>

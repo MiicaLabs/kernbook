@@ -69,14 +69,14 @@ export function GitSyncPanel({
     });
 
   if (error && !status) {
-    return <p role="alert" data-testid="git-sync-panel" className="text-[12px] text-on-error-container">{t("git.statusError", { error })}</p>;
+    return <p role="alert" data-testid="git-sync-panel" className="type-label text-on-error-container">{t("git.statusError", { error })}</p>;
   }
-  if (!status) return <p data-testid="git-sync-panel" className="text-[12px] text-on-surface-muted">{t("git.loading")}</p>;
+  if (!status) return <p data-testid="git-sync-panel" className="type-label text-on-surface-muted">{t("git.loading")}</p>;
 
   if (!status.is_repo) {
     return (
       <div data-testid="git-sync-panel" className="flex flex-col gap-3">
-        <p className="text-[13px] text-on-surface-variant">{t("git.notRepo")}</p>
+        <p className="type-body text-on-surface-variant">{t("git.notRepo")}</p>
         <Button
           size="sm"
           data-testid="git-init"
@@ -86,7 +86,7 @@ export function GitSyncPanel({
               await transport.gitInit();
             })
           }
-          className="h-8 w-fit rounded-full bg-primary px-4 text-xs text-on-primary hover:opacity-90"
+          className="w-fit px-4 hover:opacity-90"
         >
           {t("git.init")}
         </Button>
@@ -103,17 +103,17 @@ export function GitSyncPanel({
       : t(`git.auth.${status.active_auth_source}`);
 
   return (
-    <div data-testid="git-sync-panel" className="flex flex-col gap-3 text-[13px] text-on-surface">
+    <div data-testid="git-sync-panel" className="flex flex-col gap-3 type-body text-on-surface">
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1 font-medium" data-testid="git-branch">
           <GitBranch aria-hidden className="size-3.5" />
           {status.branch ?? t("git.detached")}
         </span>
-        <Badge variant="outline" data-testid="git-remote" className="h-auto border-divider bg-surface-inset px-2 py-0.5 text-[11px] font-normal text-on-surface-variant">
+        <Badge variant="outline" size="sm" data-testid="git-remote" className="border-divider bg-surface-inset px-2 py-0.5 font-normal text-on-surface-variant">
           {status.github_repo ?? (status.remote_url ? t("git.remoteOther", { url: status.remote_url }) : t("git.noRemote"))}
         </Badge>
       </div>
-      <p className="text-[12px] text-on-surface-variant" data-testid="git-auth">
+      <p className="type-label text-on-surface-variant" data-testid="git-auth">
         {t("git.authLabel")} <span className="font-medium text-on-surface">{authName}</span>
       </p>
 
@@ -123,19 +123,19 @@ export function GitSyncPanel({
             <AlertTriangle aria-hidden className="size-4" />
             {t("git.conflictTitle")}
           </p>
-          <p className="text-[12px]">{t("git.conflictBody", { count: status.conflicted_files.length })}</p>
-          <ul className="font-mono text-[11px]">
+          <p className="type-label">{t("git.conflictBody", { count: status.conflicted_files.length })}</p>
+          <ul className="font-mono type-caption">
             {status.conflicted_files.map((f) => (
               <li key={f}>{f}</li>
             ))}
           </ul>
           <Button
-            variant="outline"
-            size="sm"
+            variant="surface-panel"
+            size="pill-sm"
             data-testid="git-abort"
             disabled={busy !== null}
             onClick={() => void sync("abort", "git.aborted")}
-            className="h-7 w-fit rounded-full border-divider bg-surface-panel text-xs text-on-surface"
+            className="w-fit"
           >
             {t("git.abort")}
           </Button>
@@ -143,15 +143,15 @@ export function GitSyncPanel({
       )}
 
       <section aria-label={t("git.changes")} className="flex flex-col gap-1">
-        <h3 className="text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">{t("git.changes")}</h3>
+        <h3 className="type-overline text-on-surface-muted">{t("git.changes")}</h3>
         {files.length === 0 ? (
-          <p className="text-[12px] text-on-surface-muted" data-testid="git-clean">{t("git.clean")}</p>
+          <p className="type-label text-on-surface-muted" data-testid="git-clean">{t("git.clean")}</p>
         ) : (
           <ul data-testid="git-files" className="max-h-36 overflow-y-auto rounded-lg border border-divider bg-surface-inset">
             {files.map((f) => (
               <li key={`${f.state}:${f.path}`} className="flex items-center justify-between gap-2 px-2 py-1">
-                <span className="truncate font-mono text-[12px]" title={f.path}>{f.path}</span>
-                <span className="shrink-0 text-[11px] text-on-surface-muted">{t(`git.file.${f.state}`)}</span>
+                <span className="truncate font-mono type-label" title={f.path}>{f.path}</span>
+                <span className="shrink-0 type-caption text-on-surface-muted">{t(`git.file.${f.state}`)}</span>
               </li>
             ))}
           </ul>
@@ -181,35 +181,35 @@ export function GitSyncPanel({
           placeholder={t("git.commitPlaceholder")}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          className="h-8 bg-surface-inset text-[13px] placeholder:text-on-surface-muted"
+          className="h-8 bg-surface-inset type-body placeholder:text-on-surface-muted"
         />
         <Button
           type="submit"
-          size="sm"
+          size="pill"
           data-testid="git-commit"
           disabled={busy !== null || message.trim() === "" || files.length === 0}
-          className="h-8 shrink-0 rounded-full bg-primary px-3 text-xs text-on-primary hover:opacity-90"
+          className="shrink-0 px-3 hover:opacity-90"
         >
           {t("git.commit")}
         </Button>
       </form>
 
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" data-testid="git-pull" disabled={busy !== null || status.has_conflicts} onClick={() => void sync("pull", "git.pulled")} className="h-8 gap-1 rounded-full border-divider text-xs">
+        <Button variant="surface" size="pill" data-testid="git-pull" disabled={busy !== null || status.has_conflicts} onClick={() => void sync("pull", "git.pulled")} className="gap-1">
           <ArrowDown aria-hidden className="size-3.5" />
           {t("git.pull")}
           {status.behind > 0 && <span className="tabular-nums">{status.behind}</span>}
         </Button>
-        <Button variant="outline" size="sm" data-testid="git-push" disabled={busy !== null || status.has_conflicts} onClick={() => void sync("push", "git.pushed")} className="h-8 gap-1 rounded-full border-divider text-xs">
+        <Button variant="surface" size="pill" data-testid="git-push" disabled={busy !== null || status.has_conflicts} onClick={() => void sync("push", "git.pushed")} className="gap-1">
           <ArrowUp aria-hidden className="size-3.5" />
           {t("git.push")}
           {status.ahead > 0 && <span className="tabular-nums">{status.ahead}</span>}
         </Button>
-        {busy && <span role="status" className="text-[12px] text-on-surface-muted">{t("git.working")}</span>}
+        {busy && <span role="status" className="type-label text-on-surface-muted">{t("git.working")}</span>}
       </div>
 
       {failure && (
-        <p role="alert" data-testid="git-error" data-kind={failure.kind} className="text-[12px] text-on-error-container">
+        <p role="alert" data-testid="git-error" data-kind={failure.kind} className="type-label text-on-error-container">
           {failure.kind === "other" ? t("git.error.other", { message: failure.message }) : t(`git.error.${failure.kind}`)}
         </p>
       )}
