@@ -41,7 +41,7 @@ export function RichImage({ output }: { output: RichOutputEvent }) {
   }, [output]);
 
   if (!url) {
-    return <p className="px-3 py-2 font-mono text-[13px] text-on-surface-variant">{t("rich.imageUnreadable")}</p>;
+    return <p className="px-3 py-2 font-mono type-body text-on-surface-variant">{t("rich.imageUnreadable")}</p>;
   }
 
   return (
@@ -51,7 +51,7 @@ export function RichImage({ output }: { output: RichOutputEvent }) {
         size="xs"
         aria-pressed={!fit}
         onClick={() => setFit(!fit)}
-        className="h-auto gap-1 px-1 text-[11px] text-on-surface-muted hover:text-on-surface"
+        className="h-auto gap-1 px-1 type-caption text-on-surface-muted hover:text-on-surface"
       >
         {fit ? <Maximize2 /> : <Minimize2 />}
         <span>{fit ? t("rich.actualSize") : t("rich.fitWidth")}</span>

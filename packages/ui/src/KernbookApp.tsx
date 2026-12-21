@@ -72,8 +72,7 @@ import type {
   WorkspaceManifest,
   WorkspaceFile,
 } from "./ports";
-import { Badge } from "./primitives/badge";
-import { Button } from "./primitives/button";
+import { Badge, Button } from "./kit";
 import { Kbd } from "./primitives/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./primitives/tooltip";
 import { Toaster } from "./primitives/sonner";
@@ -966,7 +965,7 @@ function KernbookShell({
             className="h-auto shrink-0 gap-1.5 p-0 hover:bg-transparent"
           >
             <BrandMonogram size={20} />
-            <span className="text-[14px] font-medium tracking-tight text-on-surface">
+            <span className="type-body-lg font-medium tracking-tight text-on-surface">
               Kernbook
             </span>
           </Button>
@@ -974,11 +973,11 @@ function KernbookShell({
           {!focusView && (
             <div className="flex items-center gap-1">
             <Button
-              variant="ghost"
-              size="icon-sm"
+              variant="quiet"
+              size="icon-toolbar"
               onClick={() => setLeftOpen((v) => !v)}
               aria-label={t("app.toggleSidebar")}
-              className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
+              
             >
               <PanelLeft className="w-4 h-4" />
             </Button>
@@ -990,9 +989,10 @@ function KernbookShell({
         <div data-tauri-drag-region className="flex min-w-0 flex-1 justify-center">
           {!focusView && (
           <Button
-            variant="outline"
+            variant="surface"
+            size="toolbar"
             onClick={() => setPaletteOpen(true)}
-            className="hidden h-7 w-full max-w-sm min-w-0 justify-between gap-2 rounded-full border-divider bg-surface px-3 text-xs font-normal text-on-surface-muted hover:border-outline hover:bg-surface lg:flex"
+            className="hidden w-full max-w-sm min-w-0 justify-between gap-2 bg-surface text-on-surface-muted hover:border-outline hover:bg-surface lg:flex dark:bg-surface dark:hover:bg-surface"
           >
             <span className="flex min-w-0 items-center gap-2">
               <Search className="w-3.5 h-3.5 shrink-0" />
@@ -1006,11 +1006,11 @@ function KernbookShell({
         <div className="flex items-center gap-2 shrink-0">
           {!focusView && (
             <Button
-              variant="ghost"
-              size="icon-sm"
+              variant="quiet"
+              size="icon-toolbar"
               onClick={() => setPaletteOpen(true)}
               aria-label={t("app.searchLabel")}
-              className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface lg:hidden"
+              className="lg:hidden"
             >
               <Search className="w-4 h-4" />
             </Button>
@@ -1021,17 +1021,18 @@ function KernbookShell({
           {doc && (
             <>
               {(dirty || !doc.path) && (
-                <Badge className="hidden h-auto bg-amber-container px-2.5 py-1 text-[11px] text-on-amber-container xl:inline-flex">
+                <Badge variant="soft" tone="warning" size="md" className="hidden xl:inline-flex">
                   {t("app.unsaved")}
                 </Badge>
               )}
               <ShortcutTip label={t("app.save")} keys={shortcutLabel("save")}>
                 <Button
-                  variant="outline"
+                  variant="surface-inset"
+            size="toolbar"
                   disabled={!dirty && !!doc.path}
                   onClick={() => void save()}
                   aria-label={t("app.save")}
-                  className="h-7 rounded-full border-divider bg-surface-inset px-3 text-xs text-on-surface hover:border-outline hover:bg-surface-inset"
+                  className="hover:border-outline"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span className="hidden lg:inline">{t("app.save")}</span>
@@ -1039,9 +1040,10 @@ function KernbookShell({
               </ShortcutTip>
               <ShortcutTip label={t("app.saveAs")} keys={shortcutLabel("saveAs")}>
                 <Button
-                  variant="ghost"
+                  variant="quiet"
+                  size="toolbar"
                   onClick={() => void save(true)}
-                  className="hidden h-7 rounded-full px-2.5 text-xs text-on-surface-variant hover:bg-surface-hover hover:text-on-surface xl:inline-flex"
+                  className="hidden px-2.5 xl:inline-flex"
                 >
                   {t("app.saveAs")}
                 </Button>
@@ -1055,7 +1057,7 @@ function KernbookShell({
             disabled={!trusted}
             aria-label={runningAll ? t("app.stop") : t("app.runAllCells")}
             onClick={runningAll ? interrupt : () => void runAll()}
-            className="h-full rounded-none bg-primary pr-2.5 pl-3 text-xs text-on-primary hover:bg-primary hover:opacity-90"
+            className="h-full rounded-none bg-primary pr-2.5 pl-3 type-label text-on-primary hover:bg-primary hover:opacity-90"
           >
             {runningAll ? (
               <Square className="w-3.5 h-3.5" />
@@ -1098,22 +1100,22 @@ function KernbookShell({
           {folderOpen && view !== "onboarding" && <GitSyncTrigger onOpen={() => { setHistoryTarget(null); setRoute("git"); }} active={view === "git"} refreshKey={gitVersion} />}
 
           <Button
-            variant="ghost"
-            size="icon-sm"
+            variant="quiet"
+            size="icon-toolbar"
             onClick={toggleDark}
             aria-label={t("app.toggleTheme")}
-            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
+            
           >
             {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </Button>
 
           {isNotebook && (
           <Button
-            variant="ghost"
-            size="icon-sm"
+            variant="quiet"
+            size="icon-toolbar"
             onClick={() => setRightOpen((v) => !v)}
             aria-label={t("app.toggleInspector")}
-            className="size-7 rounded-[6px] text-on-surface-variant hover:bg-surface-hover hover:text-on-surface"
+            
           >
             <PanelRight className="w-4 h-4" />
           </Button>
@@ -1179,7 +1181,7 @@ function KernbookShell({
                   {/* The open notebook, a draft and a file outside the folder included, keeps its own titled row while it is open. */}
                   {doc && (
                     <>
-                      <h2 className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">
+                      <h2 className="px-2.5 pb-1 type-overline text-on-surface-muted">
                         {t("sidebar.openNotebook")}
                       </h2>
                       <NotebookRow
@@ -1512,7 +1514,7 @@ function KernbookShell({
         icon={<ShieldAlert />}
         description={
           <>
-            <code className="rounded bg-surface-inset px-1.5 py-0.5 font-mono text-[12px] text-on-surface">
+            <code className="rounded bg-surface-inset px-1.5 py-0.5 font-mono type-label text-on-surface">
               {status?.workspace_dir ?? t("app.thisFolder")}
             </code>{" "}
             {t("app.broadBody")}
@@ -1542,7 +1544,7 @@ function KernbookShell({
         extra={
           dirty && (
             <Button
-              className="h-9 rounded-full px-4 text-[13px] font-medium"
+              className="h-9 rounded-full px-4 type-body font-medium"
               onClick={() =>
                 void save().then((saved) => {
                   if (saved) return transport.quitApp();
@@ -1593,7 +1595,7 @@ function NotebookRow({
   const { t } = useI18n();
   return (
     <div
-      className={`group flex items-center rounded-full text-xs font-medium transition-colors ${
+      className={`group flex items-center rounded-full type-label font-medium transition-colors ${
         active
           ? "bg-primary-container text-on-primary-container"
           : "text-on-surface-variant hover:text-on-surface hover:bg-surface-hover"
@@ -1602,7 +1604,7 @@ function NotebookRow({
       <Button
         variant="ghost"
         onClick={onOpen}
-        className="h-auto min-w-0 flex-1 justify-start gap-2 rounded-full px-2.5 py-1.5 text-left text-xs hover:bg-transparent"
+        className="h-auto min-w-0 flex-1 justify-start gap-2 rounded-full px-2.5 py-1.5 text-left type-label hover:bg-transparent"
       >
         <FileText className="w-3.5 h-3.5 shrink-0" />
         <span className="truncate">{name}</span>
@@ -1647,7 +1649,7 @@ function SidebarBtn({
     <Button
       variant="ghost"
       onClick={onClick}
-      className={`h-auto justify-between rounded-full px-2.5 py-1.5 text-xs ${
+      className={`h-auto justify-between rounded-full px-2.5 py-1.5 type-label ${
         active
           ? "bg-primary-container text-on-primary-container hover:bg-primary-container"
           : "text-on-surface-variant hover:text-on-surface hover:bg-surface-hover"

@@ -46,7 +46,7 @@ export function MarkdownCell({
       {source.trim() ? (
         <StaticMarkdown source={source} />
       ) : (
-        <p className="text-[13px] text-on-surface-muted">{t("mdcell.empty")}</p>
+        <p className="type-body text-on-surface-muted">{t("mdcell.empty")}</p>
       )}
     </div>
   );
@@ -105,7 +105,7 @@ export function MarkdownCell({
             placeholder={t("mdcell.rawPlaceholder")}
             aria-label={t("mdcell.rawAriaLabel")}
             onChange={(e) => onChange(e.target.value)}
-            className="min-h-12 font-mono text-[13px] leading-relaxed bg-surface-inset"
+            className="min-h-12 font-mono type-body leading-relaxed bg-surface-inset"
           />
         ) : active ? (
           <Suspense fallback={preview}>

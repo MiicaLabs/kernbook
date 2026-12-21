@@ -422,13 +422,13 @@ export function CodeCell({
               {dragHandle}
               {running ? (
                 <Button
-                  variant="ghost"
-                  size="sm"
+                  variant="quiet"
+                  size="pill-xs"
                   onClick={() => {
                     stopped.current = true;
                     void transport.interruptKernel();
                   }}
-                  className="h-6 px-2 rounded-full text-[11px] text-on-surface-variant hover:text-on-surface gap-1"
+                  className="px-2"
                 >
                   <Square className="w-3 h-3" />
                   <span>{t("cell.stop")}</span>
@@ -455,7 +455,7 @@ export function CodeCell({
               )}
               <DropdownMenu>
                 <DropdownMenuTrigger
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium cursor-pointer hover:opacity-90 transition-opacity ${langMeta.pillClass}`}
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full type-caption font-medium cursor-pointer hover:opacity-90 transition-opacity ${langMeta.pillClass}`}
                 >
                   <span>{langMeta.label}</span>
                   <ChevronDown className="w-3 h-3" />
@@ -485,7 +485,7 @@ export function CodeCell({
               {running && (
                 <span
                   role="status"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-container text-on-amber-container text-[11px] font-medium tabular-nums"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-container text-on-amber-container type-caption font-medium tabular-nums"
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-amber" />
                   <span>{t("cell.running", { seconds: (elapsedMs / 1000).toFixed(1) })}</span>
@@ -495,14 +495,14 @@ export function CodeCell({
               {!running && !errorBlock && stale && (
                 <span
                   role="status"
-                  className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-container text-on-amber-container text-[11px] font-medium"
+                  className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-container text-on-amber-container type-caption font-medium"
                 >
                   {t("cell.stale")}
                 </span>
               )}
 
               {readonly && (
-                <Badge variant="outline" data-testid="cell-readonly" className="gap-1 border-divider text-[11px] text-on-surface-variant">
+                <Badge variant="outline" data-testid="cell-readonly" className="gap-1 border-divider type-caption text-on-surface-variant">
                   <Lock aria-hidden className="size-3" />
                   {t("cellActions.readonly")}
                 </Badge>
@@ -522,7 +522,7 @@ export function CodeCell({
             theme="none"
             extensions={extensions}
             basicSetup={basicSetup}
-            className="text-[length:var(--qs-code-font-size)] leading-[1.6] [font-family:var(--qs-code-font)] [&_.cm-editor.cm-focused]:outline-none"
+            className="type-code [&_.cm-editor.cm-focused]:outline-none"
           />
 
           {showOutput && (

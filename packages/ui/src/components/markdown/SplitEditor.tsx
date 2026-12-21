@@ -80,7 +80,7 @@ export function SplitEditor({ value, onChange }: { value: string; onChange: (val
           aria-label={t("mdcell.rawAriaLabel")}
           placeholder={t("mdcell.rawPlaceholder")}
           onChange={(e) => onChange(e.target.value)}
-          className="min-h-40 font-mono text-[13px] leading-relaxed bg-surface-inset"
+          className="min-h-40 font-mono type-body leading-relaxed bg-surface-inset"
         />
         <div aria-label={t("split.preview")} className="min-h-40 overflow-auto rounded-md border border-divider px-3 py-2">
           <StaticMarkdown source={value} />

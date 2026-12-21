@@ -121,7 +121,7 @@ export function BubbleToolbar({ editor, linkRequest }: { editor: Editor; linkReq
                 editor.commands.focus();
               }
             }}
-            className="h-7 w-52 text-[12px]"
+            className="h-7 w-52 type-label"
           />
           <Button type="submit" size="xs" disabled={!valid}>
             {t("bubble.apply")}
@@ -138,7 +138,7 @@ export function BubbleToolbar({ editor, linkRequest }: { editor: Editor; linkReq
             aria-label={t("bubble.turnInto")}
             value={state.block}
             onChange={(e) => turnInto(editor, e.target.value as Block)}
-            className="h-7 rounded-md bg-transparent px-1 text-[12px] text-on-surface outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="h-7 rounded-md bg-transparent px-1 type-label text-on-surface outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             {BLOCKS.map((b) => (
               <option key={b.value} value={b.value}>

@@ -27,7 +27,7 @@ function ResultTable({ table, durationMs }: { table: TableResult; durationMs: nu
   return (
     <div>
       <div className="overflow-auto max-h-[360px] border-l-2 border-emerald bg-surface-inset [&_[data-slot=table-container]]:overflow-visible">
-        <Table className="border-collapse [font-family:var(--qs-code-font)] text-[13px] leading-relaxed text-on-surface">
+        <Table className="border-collapse [font-family:var(--qs-code-font)] type-body leading-relaxed text-on-surface">
           <TableHeader className="sticky top-0 bg-surface-panel">
             <TableRow className="border-0 hover:bg-transparent">
               {table.columns.map((name, i) => (
@@ -62,7 +62,7 @@ function ResultTable({ table, durationMs }: { table: TableResult; durationMs: nu
           </TableBody>
         </Table>
       </div>
-      <p className="px-3 pt-1 font-mono text-[11px] text-on-surface-muted tabular-nums">
+      <p className="px-3 pt-1 font-mono type-caption text-on-surface-muted tabular-nums">
         {table.truncated
           ? t("output.rowsTruncated", { shown: table.rows.length.toLocaleString(), total: table.total_rows.toLocaleString() })
           : table.total_rows === 1
@@ -74,7 +74,7 @@ function ResultTable({ table, durationMs }: { table: TableResult; durationMs: nu
   );
 }
 
-const TEXT = "px-3 py-2 [font-family:var(--qs-code-font)] text-[13px] leading-relaxed whitespace-pre-wrap break-words select-text";
+const TEXT = "px-3 py-2 [font-family:var(--qs-code-font)] type-body leading-relaxed whitespace-pre-wrap break-words select-text";
 
 /** Result panel under a cell's editor: header, then stdout/result, stderr, error or table. */
 export function CellOutput({
@@ -138,7 +138,7 @@ export function CellOutput({
 
   return (
     <section data-cell-output aria-label={t("output.title")} className="flex flex-col gap-1">
-      <header className="flex items-center justify-between gap-3 text-[11px] select-none">
+      <header className="flex items-center justify-between gap-3 type-caption select-none">
         <div className="flex items-center gap-2">
           <Button
             variant="ghost"
@@ -168,7 +168,7 @@ export function CellOutput({
             <Badge
               variant="outline"
               title={t("output.restored")}
-              className="h-auto px-1.5 py-0 border-divider bg-surface-inset text-[10px] font-normal text-on-surface-muted"
+              className="h-auto px-1.5 py-0 border-divider bg-surface-inset type-micro font-normal text-on-surface-muted"
             >
               {stale ? t("output.cachedEdited") : t("output.cached")}
             </Badge>
@@ -179,7 +179,7 @@ export function CellOutput({
             variant="ghost"
             size="xs"
             onClick={() => void copy()}
-            className="h-auto gap-1 px-1 text-[11px] text-on-surface-muted hover:text-on-surface"
+            className="h-auto gap-1 px-1 type-caption text-on-surface-muted hover:text-on-surface"
           >
             {copied ? <Check className="text-emerald" /> : <Copy />}
             <span>{t("output.copy")}</span>
@@ -188,7 +188,7 @@ export function CellOutput({
             variant="ghost"
             size="xs"
             onClick={onClear}
-            className="h-auto px-1 text-[11px] text-on-surface-muted hover:text-on-surface"
+            className="h-auto px-1 type-caption text-on-surface-muted hover:text-on-surface"
           >
             {t("output.clear")}
           </Button>
@@ -196,7 +196,7 @@ export function CellOutput({
       </header>
 
       {folded ? null : empty ? (
-        <p className="font-mono text-[13px] text-on-surface-variant">
+        <p className="font-mono type-body text-on-surface-variant">
           {t("output.executedNoOutput", { ms: durationMs ?? 0 })}
         </p>
       ) : (
@@ -222,10 +222,10 @@ export function CellOutput({
               <pre className={`${TEXT} font-medium text-on-error-container pb-0`}>{error.title}</pre>
               {error.setUp && (
                 <Button
-                  variant="outline"
+                  variant="surface-panel"
                   size="xs"
                   onClick={error.setUp.onClick}
-                  className="mx-3 mb-2 mt-1 border-divider bg-surface-panel text-on-surface"
+                  className="mx-3 mb-2 mt-1"
                 >
                   {error.setUp.label}
                 </Button>
@@ -241,7 +241,7 @@ export function CellOutput({
                       size="xs"
                       aria-expanded={showFullTrace}
                       onClick={() => setShowFullTrace(!showFullTrace)}
-                      className="mx-3 mb-2 h-auto gap-1 px-1 text-[11px] text-on-surface-muted hover:text-on-surface"
+                      className="mx-3 mb-2 h-auto gap-1 px-1 type-caption text-on-surface-muted hover:text-on-surface"
                     >
                       {showFullTrace ? <ChevronDown /> : <ChevronRight />}
                       <span>

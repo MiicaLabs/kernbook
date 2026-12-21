@@ -26,8 +26,6 @@ const STATUS: Record<string, { label: TranslationKey; className: string }> = {
   failed: { label: "pinned.failed", className: "bg-error-container text-on-error-container" },
 };
 
-const ICON_BUTTON = "h-6 gap-1 px-2 text-[11px] text-on-surface-variant hover:text-on-surface disabled:opacity-40";
-
 function BackgroundItem({
   item,
   task,
@@ -57,25 +55,25 @@ function BackgroundItem({
           role="status"
           data-testid="pinned-status"
           title={task.state.state === "failed" ? task.state.message : undefined}
-          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${status.className}`}
+          className={`inline-flex items-center rounded-full px-2.5 py-0.5 type-caption font-medium ${status.className}`}
         >
           {t(status.label)}
         </span>
-        <Button variant="ghost" size="xs" disabled={!idle} data-testid="pinned-start" onClick={() => onStart(item.cellId)} className={ICON_BUTTON}>
+        <Button variant="quiet" size="xs" disabled={!idle} data-testid="pinned-start" onClick={() => onStart(item.cellId)} className="type-caption disabled:opacity-40">
           <Play />
           <span>{t("pinned.start")}</span>
         </Button>
-        <Button variant="ghost" size="xs" disabled={!active} data-testid="pinned-stop" onClick={() => onStop(item.cellId)} className={ICON_BUTTON}>
+        <Button variant="quiet" size="xs" disabled={!active} data-testid="pinned-stop" onClick={() => onStop(item.cellId)} className="type-caption disabled:opacity-40">
           <Square />
           <span>{t("pinned.stop")}</span>
         </Button>
         <Button
-          variant="ghost"
+          variant="quiet"
           size="xs"
           disabled={!active && !idle}
           data-testid="pinned-restart"
           onClick={() => onRestart(item.cellId)}
-          className={ICON_BUTTON}
+          className="type-caption disabled:opacity-40"
         >
           <RotateCw />
           <span>{t("pinned.restart")}</span>
@@ -87,7 +85,7 @@ function BackgroundItem({
             data-testid="pinned-port"
             data-url={`http://127.0.0.1:${port}`}
             onClick={() => void transport.openExternalUrl(`http://127.0.0.1:${port}`)}
-            className="cursor-pointer font-mono text-[11px] text-on-surface"
+            className="cursor-pointer font-mono type-caption text-on-surface"
           >
             localhost:{port}
           </Badge>
@@ -97,7 +95,7 @@ function BackgroundItem({
           size="xs"
           aria-expanded={logsOpen}
           onClick={() => setLogsOpen(!logsOpen)}
-          className="h-6 gap-1 px-1 text-[11px] text-on-surface-muted hover:text-on-surface"
+          className="h-6 gap-1 px-1 type-caption text-on-surface-muted hover:text-on-surface"
         >
           {logsOpen ? <ChevronDown /> : <ChevronRight />}
           <span>{t("pinned.logs")}</span>
@@ -108,7 +106,7 @@ function BackgroundItem({
           data-testid="pinned-logs"
           tabIndex={0}
           aria-label={t("pinned.logsOf", { preview: item.preview })}
-          className="max-h-40 overflow-auto whitespace-pre-wrap break-words bg-surface-inset px-2 py-1 font-mono text-[11px] text-on-surface select-text"
+          className="max-h-40 overflow-auto whitespace-pre-wrap break-words bg-surface-inset px-2 py-1 font-mono type-caption text-on-surface select-text"
         >
           {task.logs.length === 0 ? t("pinned.noOutput") : task.logs.map((l) => l.text).join("\n")}
         </pre>
@@ -146,24 +144,24 @@ export function PinnedBar({
             {item.language && (
               <span
                 data-testid="pinned-language"
-                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${LANGUAGE_META[item.language].pillClass}`}
+                className={`shrink-0 rounded-full px-2 py-0.5 type-caption font-medium ${LANGUAGE_META[item.language].pillClass}`}
               >
                 {LANGUAGE_META[item.language].label}
               </span>
             )}
-            <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-on-surface" title={item.preview}>
+            <code className="min-w-0 flex-1 truncate font-mono type-label text-on-surface" title={item.preview}>
               {item.preview || t("pinned.emptyCell")}
             </code>
             {item.pin === "shortcut" && (
               <>
-                {item.lastRun && <span className="text-[11px] text-on-surface-muted tabular-nums">{item.lastRun}</span>}
-                <Button variant="ghost" size="xs" data-testid="pinned-run" onClick={() => onRun(item.cellId)} className={ICON_BUTTON}>
+                {item.lastRun && <span className="type-caption text-on-surface-muted tabular-nums">{item.lastRun}</span>}
+                <Button variant="quiet" size="xs" data-testid="pinned-run" onClick={() => onRun(item.cellId)} className="type-caption disabled:opacity-40">
                   <Play />
                   <span>{t("pinned.run")}</span>
                 </Button>
               </>
             )}
-            <Button variant="ghost" size="xs" data-testid="pinned-jump" onClick={() => onJump(item.cellId)} className={ICON_BUTTON}>
+            <Button variant="quiet" size="xs" data-testid="pinned-jump" onClick={() => onJump(item.cellId)} className="type-caption disabled:opacity-40">
               <CornerDownRight />
               <span>{t("pinned.jump")}</span>
             </Button>

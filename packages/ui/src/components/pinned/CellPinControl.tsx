@@ -49,7 +49,7 @@ export function CellPinControl({
               title={t(hint)}
               data-testid={`cell-pin-mode-${mode}`}
               onClick={() => pin !== mode && onChange(mode)}
-              className={`h-5 rounded-full px-2 text-[11px] ${
+              className={`h-5 rounded-full px-2 type-caption ${
                 pin === mode ? "bg-primary-container text-on-primary-container" : "text-on-surface-variant"
               }`}
             >

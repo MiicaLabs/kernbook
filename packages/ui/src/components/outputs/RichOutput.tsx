@@ -7,7 +7,7 @@ import { parseTablePayload, RichTable } from "./RichTable";
 export type { RichOutputEvent } from "./RichImage";
 
 const MIME_KEYS = ["text/html", "image/svg+xml", "image/png", "image/jpeg", "image/webp"] as const;
-const TEXT = "px-3 py-2 [font-family:var(--qs-code-font)] text-[13px] text-on-surface-variant";
+const TEXT = "px-3 py-2 [font-family:var(--qs-code-font)] type-body text-on-surface-variant";
 
 /** Turns a Jupyter `display_data` bundle into the richest output kernbook can render, or null. */
 export function richFromDisplayData(data: Record<string, unknown>): RichOutputEvent | null {
@@ -46,7 +46,7 @@ export function RichOutput({ output, trusted }: { output: ExecutionEvent & { typ
   return (
     <div className="flex flex-col gap-1">
       {output.truncated && (
-        <p data-testid="rich-output-truncated" role="status" className="bg-amber-container px-3 py-1 text-[11px] text-on-amber-container">
+        <p data-testid="rich-output-truncated" role="status" className="bg-amber-container px-3 py-1 type-caption text-on-amber-container">
           {t("rich.truncated")}
           {output.original_bytes !== null && t("rich.truncatedSize", { bytes: output.original_bytes.toLocaleString() })}
           {t("rich.truncatedTail")}

@@ -32,12 +32,12 @@ function ExternalLink({ href, children }: { href?: string; children?: React.Reac
 }
 
 const COMPONENTS: Components = {
-  h1: styled("h1", "text-[24px] leading-8 font-semibold tracking-[-0.4px] text-on-surface mt-1 mb-2"),
-  h2: styled("h2", "text-[19px] leading-7 font-semibold tracking-[-0.2px] text-on-surface mt-3 mb-1.5"),
-  h3: styled("h3", "text-[16px] leading-6 font-semibold text-on-surface mt-2 mb-1"),
-  p: styled("p", "text-[14px] leading-[22px] text-on-surface-variant my-1.5"),
-  ul: styled("ul", "list-disc pl-5 my-1.5 text-[14px] leading-[22px] text-on-surface-variant"),
-  ol: styled("ol", "list-decimal pl-5 my-1.5 text-[14px] leading-[22px] text-on-surface-variant"),
+  h1: styled("h1", "type-heading text-on-surface mt-1 mb-2"),
+  h2: styled("h2", "type-title-lg text-on-surface mt-3 mb-1.5"),
+  h3: styled("h3", "type-lead leading-6 font-semibold text-on-surface mt-2 mb-1"),
+  p: styled("p", "type-prose text-on-surface-variant my-1.5"),
+  ul: styled("ul", "list-disc pl-5 my-1.5 type-prose text-on-surface-variant"),
+  ol: styled("ol", "list-decimal pl-5 my-1.5 type-prose text-on-surface-variant"),
   blockquote: styled("blockquote", "border-l-2 border-outline pl-3 my-2 text-on-surface-variant italic"),
   hr: styled("hr", "my-3 border-divider"),
   a: ({ node: _node, href, children }) => <ExternalLink href={href}>{children}</ExternalLink>,
@@ -47,15 +47,15 @@ const COMPONENTS: Components = {
       {...props}
       className={
         className
-          ? `font-mono text-[12px] ${className}`
-          : "font-mono text-[12px] px-1 py-0.5 rounded-[4px] bg-surface-inset text-on-surface"
+          ? `font-mono type-label ${className}`
+          : "font-mono type-label px-1 py-0.5 rounded-xs bg-surface-inset text-on-surface"
       }
     />
   ),
-  pre: styled("pre", "font-mono text-[12px] leading-relaxed my-2 p-3 rounded-[10px] bg-surface-inset border border-divider overflow-x-auto"),
+  pre: styled("pre", "font-mono type-label leading-relaxed my-2 p-3 rounded-md bg-surface-inset border border-divider overflow-x-auto"),
   table: ({ node: _node, ...props }) => (
     <div className="my-2 overflow-x-auto">
-      <table {...props} className="border-collapse text-[13px] text-on-surface-variant" />
+      <table {...props} className="border-collapse type-body text-on-surface-variant" />
     </div>
   ),
   th: styled("th", "px-3 py-1 text-left font-medium text-on-surface border-b border-divider"),

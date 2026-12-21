@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useI18n } from "../i18n";
+import { kitButtonClass } from "../kit";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,7 +13,7 @@ import {
   AlertDialogTitle,
 } from "../primitives/alert-dialog";
 
-const PILL = "h-9 rounded-full px-4 text-[13px] font-medium";
+const PILL = `${kitButtonClass("ghost", "pill-lg")} font-medium`;
 
 /**
  * Asks before an irreversible or risky action. Escape and the cancel button dismiss it without acting.
@@ -47,7 +48,7 @@ export function ConfirmDialog({
   const { t } = useI18n();
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
-      <AlertDialogContent className="gap-6 rounded-2xl bg-surface-card p-6 shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35)] ring-divider data-[size=default]:sm:max-w-[26rem]">
+      <AlertDialogContent className="gap-6 rounded-2xl bg-surface-card p-6 shadow-overlay ring-divider data-[size=default]:sm:max-w-[26rem]">
         <AlertDialogHeader className="flex flex-col items-stretch gap-0 text-left place-items-start">
           <div className="flex items-start gap-4">
             {icon && (
@@ -62,10 +63,10 @@ export function ConfirmDialog({
               </AlertDialogMedia>
             )}
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <AlertDialogTitle className="text-[17px] font-semibold tracking-[-0.2px] text-on-surface">
+              <AlertDialogTitle className="type-title text-on-surface">
                 {title}
               </AlertDialogTitle>
-              <AlertDialogDescription className="text-[13px] leading-5 text-on-surface-variant">
+              <AlertDialogDescription className="type-body leading-5 text-on-surface-variant">
                 {description}
               </AlertDialogDescription>
             </div>

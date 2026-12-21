@@ -13,15 +13,15 @@ export function DraftNotice({ folder, onChooseFolder }: { folder: string; onChoo
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <FolderOpen className="w-4 h-4 text-on-amber-container shrink-0" />
-        <p className="text-[13px] text-on-amber-container truncate">
+        <p className="type-body text-on-amber-container truncate">
           {t("draft.body", { folder: folder || t("draft.defaultFolder") })}
         </p>
       </div>
       <Button
-        variant="outline"
-        size="sm"
+        variant="surface"
+        size="pill-sm"
         onClick={onChooseFolder}
-        className="h-7 shrink-0 rounded-full bg-surface-panel border-divider text-on-surface hover:bg-surface-hover text-[11px]"
+        className="shrink-0"
       >
         {t("draft.changeFolder")}
       </Button>
