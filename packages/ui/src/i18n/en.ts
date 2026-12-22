@@ -691,7 +691,7 @@ export const en = {
   "inspector.mirror": "Mirror",
   "inspector.mirrorHint": "The output follows the cell as it runs again.",
   "inspector.packages": "Packages",
-  "inspector.history": "History",
+  "inspector.history": "Versions",
   "history.empty": "No saved revisions yet. Save the notebook to start its history.",
   "revisions.title": "Versions",
   "revisions.noNotebook": "Open a saved notebook to see its history.",

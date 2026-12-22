@@ -139,10 +139,10 @@ describe("tab bar", () => {
         outlineItems={[]}
       />,
     );
-    const history = screen.getByRole("tab", { name: "History" });
+    const history = screen.getByRole("tab", { name: "Versions" });
     expect(history.textContent).toBe("");
     expect(history.querySelector("svg")).toBeTruthy();
     fireEvent.focus(history);
-    await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("History"));
+    await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Versions"));
   });
 });

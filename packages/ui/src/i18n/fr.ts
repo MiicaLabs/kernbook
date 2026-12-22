@@ -692,7 +692,7 @@ export const fr = {
   "inspector.mirror": "Miroir",
   "inspector.mirrorHint": "La sortie suit la cellule à chaque nouvelle exécution.",
   "inspector.packages": "Paquets",
-  "inspector.history": "Historique",
+  "inspector.history": "Versions",
   "history.empty": "Aucune révision enregistrée. Enregistrez le notebook pour démarrer son historique.",
   "revisions.title": "Versions",
   "revisions.noNotebook": "Ouvrez un notebook enregistré pour voir son historique.",
