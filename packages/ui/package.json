@@ -6,7 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./tokens.css": "./src/styles/tokens.css",
-    "./ports": "./src/ports.ts"
+    "./ports": "./src/ports/index.ts"
   },
   "peerDependencies": {
     "react": "^19.0.0",
