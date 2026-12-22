@@ -132,7 +132,7 @@ brew install --cask miicalabs/tap/kernbook
 brew audit --cask --online miicalabs/tap/kernbook
 ```
 
-If the app is refused at the first launch (the default for an unsigned build), run `xattr -dr com.apple.quarantine /Applications/kernbook.app`. Open the app, then Settings, About, and confirm the version shown is `1.0.0`.
+The Homebrew cask clears the quarantine flag during install and upgrade. If the app is still refused at the first launch (the default for an unsigned build), run `xattr -dr com.apple.quarantine /Applications/kernbook.app`. Open the app, then Settings, About, and confirm the version shown is `1.0.0`.
 
 On Linux, install the `.deb` with `sudo apt install ./kernbook_1.0.0_amd64.deb` or run the `.AppImage` after `chmod +x`, and check the app starts.
 
@@ -158,6 +158,6 @@ gh secret set APPLE_PASSWORD --repo MiicaLabs/kernbook
 gh secret set APPLE_TEAM_ID --repo MiicaLabs/kernbook
 ```
 
-With the secrets set, the `macos` job signs, notarizes, then also runs `spctl --assess` and `xcrun stapler validate` on the app, and the release notes drop the quarantine instructions. The `caveats` block of the cask still mentions the `xattr` command; edit the cask template in `release.yml` when you stop shipping unsigned builds.
+With the secrets set, the `macos` job signs, notarizes, then also runs `spctl --assess` and `xcrun stapler validate` on the app, and the release notes drop the quarantine instructions. The cask rendered for a signed release omits the `postflight_steps` quarantine clearing and the unsigned-build `caveats`.
 
 Run a dry run after adding the secrets and before the next tag, to confirm notarization works.
