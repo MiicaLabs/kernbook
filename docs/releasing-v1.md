@@ -14,7 +14,7 @@ A push of a tag `vX.Y.Z`, or a manual run, goes through five jobs:
 | `macos` | Builds a universal `.app` and `.dmg`, runs `codesign --verify --deep --strict` and checks the binary has no WebDriver plugin. Signs and notarizes only if the Apple secrets exist. |
 | `linux` | Builds the `.deb` and the `.AppImage`, then checks both contain the app, `uv` and `evcxr_jupyter`. |
 | `publish` | Writes `SHA256SUMS.txt` over every file and creates the GitHub Release, with the matching `CHANGELOG.md` section as its "What's changed" notes. Skipped on a dry run. |
-| `homebrew` | Rewrites `Casks/kernbook.rb` in `miicalabs/homebrew-tap`. Skipped on a dry run, for pre-release tags and when `HOMEBREW_TAP_TOKEN` is not set. |
+| `homebrew` | Rewrites `Casks/kernbook.rb` in `miicalabs/homebrew-tap`. Skipped on a dry run, for pre-release tags and when `HOMEBREW_TAP_TOKEN` is not set. Homebrew versions that ship `brew trust` require trusting third-party taps with `brew trust --cask miicalabs/tap/kernbook` before install or upgrade. |
 
 The shipped bundles use the default Cargo features, so DuckDB is compiled into the app. Only the `gate` tests link a prebuilt `libduckdb`, as `ci.yml` does.
 
@@ -127,6 +127,7 @@ Every line must report `OK`. Open the release page and confirm the "What's chang
 
 ```sh
 brew update
+brew trust --cask miicalabs/tap/kernbook
 brew install --cask miicalabs/tap/kernbook
 brew audit --cask --online miicalabs/tap/kernbook
 ```

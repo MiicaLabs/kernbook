@@ -54,10 +54,28 @@ kernbook runs on macOS 13 or later, on Apple Silicon and Intel.
 
 ### macOS with Homebrew
 
+Recent Homebrew versions refuse third-party taps until they are trusted. Trust the cask once:
+
+```sh
+brew trust --cask miicalabs/tap/kernbook
+```
+
+Then install and update:
+
 ```sh
 brew install --cask miicalabs/tap/kernbook
 brew upgrade --cask kernbook   # later, to update
 ```
+
+On Homebrew versions without `brew trust`, skip the trust command.
+
+If kernbook was installed from the `.dmg`, Homebrew does not track it: `brew upgrade --cask kernbook` says it is not installed, and a plain `brew install --cask` stops on the existing app. Quit kernbook, then let Homebrew take over once:
+
+```sh
+brew install --cask --force miicalabs/tap/kernbook
+```
+
+Later upgrades then work with `brew upgrade --cask kernbook`.
 
 Builds that are not notarized by Apple can be refused by Gatekeeper, or reported as damaged, after an install or an upgrade. Homebrew no longer accepts `--no-quarantine`, so clear the quarantine flag once the command finishes:
 
