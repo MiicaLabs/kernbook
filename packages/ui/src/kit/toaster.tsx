@@ -9,7 +9,9 @@ import { Toaster as PrimitiveToaster } from "../primitives/sonner";
 /** One card for every toast: card surface, overlay shadow, a round icon chip, title and description on the type scale. */
 const BASE = {
   toast:
-    "cn-toast items-start! gap-3! rounded-xl! border-divider! bg-surface-card! py-3! pr-4! pl-3! text-on-surface! shadow-overlay!",
+    "cn-toast items-start! gap-3! rounded-xl! bg-surface-card! py-3! pr-4! pl-3! text-on-surface! shadow-overlay!",
+  // `toast()` without a kind lands here; the kinds below each carry their own border tint.
+  default: "border-divider!",
   icon: "m-0! size-7! justify-center! rounded-full! bg-surface-inset! text-on-surface-variant! [&_svg]:m-0!",
   content: "gap-0.5! pt-1",
   title: "type-body! font-medium! text-on-surface!",
@@ -27,7 +29,8 @@ const TONES = {
   warning:
     "border-amber/30! bg-linear-to-br! from-amber-container/70! via-surface-card! via-40%! to-surface-card! [&_[data-icon]]:bg-amber-container! [&_[data-icon]]:text-on-amber-container!",
   info: "border-sky/30! bg-linear-to-br! from-sky-container/70! via-surface-card! via-40%! to-surface-card! [&_[data-icon]]:bg-sky-container! [&_[data-icon]]:text-on-sky-container!",
-  loading: "[&_[data-icon]]:bg-primary-container! [&_[data-icon]]:text-on-primary-container!",
+  loading:
+    "border-divider! [&_[data-icon]]:bg-primary-container! [&_[data-icon]]:text-on-primary-container!",
 };
 
 /** The app's toaster: the shadcn one, with a look per kind of message (success, error, warning, info, loading). */
