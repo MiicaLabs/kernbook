@@ -19,14 +19,14 @@ const trigger = (version: string) => within(screen.getByTestId(`release-${versio
 describe("ReleaseNotesSheet", () => {
   it("opens the newest release and lets an older one expand and collapse", () => {
     show("en");
-    expect(trigger("0.1.1").getAttribute("aria-expanded")).toBe("true");
-    expect(trigger("0.1.1").textContent).toContain("Latest");
+    expect(trigger("0.2.0").getAttribute("aria-expanded")).toBe("true");
+    expect(trigger("0.2.0").textContent).toContain("Latest");
     const beta = trigger("0.1.0-beta.1");
     expect(beta.getAttribute("aria-expanded")).toBe("false");
     expect(beta.textContent).toContain("Beta");
     fireEvent.click(beta);
     expect(beta.getAttribute("aria-expanded")).toBe("true");
-    expect(trigger("0.1.1").getAttribute("aria-expanded")).toBe("true");
+    expect(trigger("0.2.0").getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(beta);
     expect(beta.getAttribute("aria-expanded")).toBe("false");
   });
@@ -34,7 +34,7 @@ describe("ReleaseNotesSheet", () => {
   it("shows the notes in the interface language", () => {
     show("fr");
     expect(screen.getByRole("heading", { name: "Notes de version" })).toBeTruthy();
-    expect(trigger("0.1.1").textContent).toContain("Actuelle");
+    expect(trigger("0.2.0").textContent).toContain("Actuelle");
     expect(trigger("0.1.0-beta.1").textContent).toContain("Bêta");
     expect(screen.getByText("Nouveautés", { selector: "h3" })).toBeTruthy();
   });
