@@ -51,10 +51,26 @@ ui_gate "UI: no arbitrary radius, tracking, line height, shadow or font weight" 
   '(rounded(-[trblxyse]{1,2})?|tracking|leading|shadow|font)-\[[^]]+\]'
 ui_gate "UI: colours come from the theme tokens, not hex, rgb() or the Tailwind palette" \
   '(bg|text|border|ring|fill|stroke|from|to|via|outline|decoration|divide)-(\[(#|rgb|hsl)|(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]{2,3})'
+ui_gate "UI: no arbitrary values read from CSS variables ([var(--..)] or [prop:..]); name a token in tokens.css" \
+  '(-\[var\(|\[(font-family|color|background|border-color|box-shadow|font-size|line-height|letter-spacing|border-radius):)'
 ui_gate "UI: Button, Badge and Toaster come from the kit, which adds Kernbook's variants to the shadcn ones" \
   'from "(\./|(\.\./)+)primitives/(button|badge|sonner)"'
 ui_gate "UI: no npm package named cn (a shadcn registry quirk); cn() lives in lib/utils" \
   'from "cn"'
+
+# One concern per file: a UI source over 300 lines mixes several and is split (hooks, sub-components, data).
+# The shadcn primitives, the i18n dictionaries and tests are exempt.
+max_lines=300
+big=$(find $ui \( -name '*.ts' -o -name '*.tsx' \) ! -name '*.test.ts' ! -name '*.test.tsx' \
+  ! -path '*/primitives/*' ! -path '*/i18n/*' -exec wc -l {} + 2>/dev/null \
+  | awk -v max=$max_lines '$2 != "total" && $1 > max { print $2 ": " $1 " lines" }')
+if [ -n "$big" ]; then
+  echo "FAIL UI: no source file over $max_lines lines"
+  echo "$big"
+  fail=1
+else
+  echo "ok   UI: no source file over $max_lines lines"
+fi
 
 if [ "${1:-}" = "--tree" ]; then
   # A release build enables no feature, so the tree must hold neither WebDriver plugin.
