@@ -128,6 +128,7 @@ pub fn create_entry(
     name: &str,
     kind: EntryKind,
     guard: &EchoGuard,
+    locale: &str,
 ) -> Result<PathBuf> {
     let root = canonical_root(root)?;
     let parent = confine_dir(&root, parent)?;
@@ -142,16 +143,20 @@ pub fn create_entry(
         EntryKind::Folder => fs::create_dir(&target)?,
         EntryKind::Notebook => {
             let title = name.trim_end_matches(".md");
+            let note = if locale == "fr" {
+                "Écrivez vos notes en Markdown ici, puis exécutez le code dans la cellule ci-dessous."
+            } else {
+                "Write notes in Markdown here, and run code in the cell below."
+            };
             let doc = NotebookDocument {
                 path: target.to_string_lossy().into_owned(),
                 default_kernel: "rust".into(),
                 crates: Vec::new(),
+                dependencies: Vec::new(),
                 cells: vec![
                     Cell::Markdown {
                         id: uuid::Uuid::new_v4().to_string(),
-                        source: format!(
-                            "# {title}\n\nWrite notes in Markdown here, and run code in the cell below."
-                        ),
+                        source: format!("# {title}\n\n{note}"),
                     },
                     Cell::Code {
                         id: uuid::Uuid::new_v4().to_string(),
@@ -283,17 +288,36 @@ mod tests {
     #[test]
     fn create_notebook_appends_md_and_parses_back() {
         let (_d, root, g) = setup();
-        let path = create_entry(&root, &root, "idea", EntryKind::Notebook, &g).unwrap();
+        let path = create_entry(&root, &root, "idea", EntryKind::Notebook, &g, "en").unwrap();
         assert_eq!(path, root.join("idea.md"));
         let doc = kernbook_core::markdown::parse_markdown_notebook(
             "idea.md",
             &fs::read_to_string(&path).unwrap(),
         );
         assert_eq!(doc.cells.len(), 2);
-        let again = create_entry(&root, &root, "idea.md", EntryKind::Notebook, &g);
+        let again = create_entry(&root, &root, "idea.md", EntryKind::Notebook, &g, "en");
         assert!(again.is_err(), "never overwrites");
-        let folder = create_entry(&root, &root, "sub", EntryKind::Folder, &g).unwrap();
+        let folder = create_entry(&root, &root, "sub", EntryKind::Folder, &g, "en").unwrap();
         assert!(folder.is_dir());
+    }
+
+    #[test]
+    fn a_new_notebook_note_follows_the_interface_language() {
+        let (_d, root, g) = setup();
+        let english = create_entry(&root, &root, "idea", EntryKind::Notebook, &g, "en").unwrap();
+        let text = fs::read_to_string(&english).unwrap();
+        assert!(text.contains("Write notes in Markdown here, and run code in the cell below."));
+
+        let french = create_entry(&root, &root, "idee", EntryKind::Notebook, &g, "fr").unwrap();
+        let text = fs::read_to_string(&french).unwrap();
+        assert!(text.contains("# idee"));
+        assert!(text.contains("Écrivez vos notes en Markdown ici"));
+        let doc = kernbook_core::markdown::parse_markdown_notebook("idee.md", &text);
+        assert_eq!(doc.cells.len(), 2);
+        assert!(matches!(
+            &doc.cells[1],
+            Cell::Code { language, source, .. } if language == "rust" && source.is_empty()
+        ));
     }
 
     #[test]
@@ -332,7 +356,7 @@ mod tests {
         assert!(move_entry(&root, &out.join("secret.md"), &root, &g).is_err());
         fs::write(root.join("a.md"), "a").unwrap();
         assert!(move_entry(&root, &root.join("a.md"), &out, &g).is_err());
-        assert!(create_entry(&root, &out, "n", EntryKind::Notebook, &g).is_err());
+        assert!(create_entry(&root, &out, "n", EntryKind::Notebook, &g, "en").is_err());
         assert!(delete_entry(&root, Path::new("relative.md"), &g).is_err());
         assert!(out.join("secret.md").exists());
     }
@@ -347,7 +371,17 @@ mod tests {
         std::os::unix::fs::symlink(&out, root.join("link")).unwrap();
 
         assert!(delete_entry(&root, &root.join("link/secret.md"), &g).is_err());
-        assert!(create_entry(&root, &root.join("link"), "n", EntryKind::Notebook, &g).is_err());
+        assert!(
+            create_entry(
+                &root,
+                &root.join("link"),
+                "n",
+                EntryKind::Notebook,
+                &g,
+                "en"
+            )
+            .is_err()
+        );
         assert!(
             list_tree(&root).unwrap().is_empty(),
             "symlinked dir is not listed"

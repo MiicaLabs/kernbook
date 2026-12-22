@@ -12,10 +12,7 @@ afterEach(cleanup);
 const drawer = (props: { activeCellLanguage?: string; cacheBytes: number; onClearCache?: () => void }) => (
   <InspectorDrawer
     trusted
-    showCrates={false}
-    crates={[]}
-    onAddCrate={() => {}}
-    onRemoveCrate={() => {}}
+    packages={null}
     width={270}
     onClearCache={() => {}}
     variables={[]}
@@ -123,5 +120,29 @@ describe("outline", () => {
     scrollToOutlineItem("code1");
     scrollToOutlineItem("note1:1");
     expect(scrolled).toEqual(["code1", "B"]);
+  });
+});
+
+describe("tab bar", () => {
+  it("shows each tab as an icon that names itself to screen readers, with a tooltip on hover", async () => {
+    render(
+      <InspectorDrawer
+        trusted
+        packages={null}
+        history={{ revisions: [], onOpen: () => {} }}
+        width={180}
+        cacheBytes={0}
+        onClearCache={() => {}}
+        variables={[]}
+        variablesLoading={false}
+        onRefreshVariables={() => {}}
+        outlineItems={[]}
+      />,
+    );
+    const history = screen.getByRole("tab", { name: "History" });
+    expect(history.textContent).toBe("");
+    expect(history.querySelector("svg")).toBeTruthy();
+    fireEvent.focus(history);
+    await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("History"));
   });
 });

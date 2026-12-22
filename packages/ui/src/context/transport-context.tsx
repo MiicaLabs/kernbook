@@ -235,11 +235,18 @@ export const mockTransport: KernbookTransport = {
   restartBackgroundTask: async () => {},
   listBackgroundTasks: async () => [],
   openNotebookDialog: async () => OPENED_DOC,
-  loadNotebook: async () => OPENED_DOC,
+  loadNotebook: async () => {
+    mockSql = false;
+    mockKernel = null;
+    return OPENED_DOC;
+  },
   saveNotebook: async () => {},
   saveNotebookAs: async (doc) => doc.path || "/Users/demo/notebooks/untitled.md",
   restoreSession: async () => null,
-  closeNotebook: async () => {},
+  closeNotebook: async () => {
+    mockSql = false;
+    mockKernel = null;
+  },
   openFolderDialog: async () => null,
   openWorkspaceInFinder: async () => {},
   listRecentNotebooks: async () => mockRecents,
@@ -395,7 +402,10 @@ export const mockTransport: KernbookTransport = {
     return found;
   },
   resetSql: async () => void (mockSql = false),
-  stopKernel: async () => void (mockKernel = null),
+  stopKernel: async () => {
+    mockKernel = null;
+    mockSql = false;
+  },
   setWorkspaceTrust: async (trusted) => (mockTrusted = trusted),
   starterExists: async () => mockStarter,
   createStarterWorkspace: async (trust, template = "welcome") => {
@@ -408,7 +418,17 @@ export const mockTransport: KernbookTransport = {
       cells: [{ kind: "markdown", id: "w1", source: template === "welcome" ? "# Welcome to kernbook" : `# ${name}` }],
     };
   },
-  syncCrates: async () => false,
+  syncDependencies: async () => ({ restartRequired: false, statuses: [] }),
+  getDependencyStatus: async () => [],
+  listRevisions: async () => [],
+  getRevision: async () => {
+    throw new Error("no such revision");
+  },
+  renameRevision: async () => {},
+  restoreRevision: async () => {
+    throw new Error("no such revision");
+  },
+  onDependencyStatusChanged: () => () => {},
   setCloseHandler: () => {},
   quitApp: async () => {},
   autoConfigure: async (steps, onEvent) => {

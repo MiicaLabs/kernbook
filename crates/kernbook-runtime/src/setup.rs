@@ -226,7 +226,7 @@ fn uv_bin(bin: &Path) -> PathBuf {
     bin.join("uv")
 }
 
-fn venv_dir(app: &Path) -> PathBuf {
+pub(crate) fn venv_dir(app: &Path) -> PathBuf {
     app.join("python/venv")
 }
 
@@ -359,7 +359,7 @@ fn rust_kernelspec(binary: &Path) -> Value {
 
 /// A `uv` command that keeps everything it installs or caches inside the app's data folder and never
 /// looks at the Pythons of the system.
-fn uv_command(bin: &Path, app: &Path) -> Command {
+pub(crate) fn uv_command(bin: &Path, app: &Path) -> Command {
     let python = app.join("python");
     let mut uv = command(uv_bin(bin));
     uv.env("UV_PYTHON_INSTALL_DIR", python.join("interpreters"))

@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use kernbook_core::{CrateDependency, StreamKind};
+use kernbook_core::{CrateDependency, Dependency, StreamKind};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::time::{MissedTickBehavior, interval, timeout};
@@ -120,9 +120,13 @@ pub struct TaskSpec {
     pub language: Language,
     pub code: String,
     pub crates: Vec<CrateDependency>,
+    /// The notebook's unified dependencies; Rust and Go runners read the entries of their language.
+    pub dependencies: Vec<Dependency>,
     pub workspace: PathBuf,
     /// Passed with `Command::envs` only, never written to a file.
     pub envs: Vec<(String, String)>,
+    /// Non-secret package environment (PYTHONPATH, DENO_CONFIG, Go caches) for the task's process.
+    pub package_env: Vec<(String, String)>,
 }
 
 pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;

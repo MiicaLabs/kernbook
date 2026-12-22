@@ -55,8 +55,10 @@ import { useWorkspaceWatch } from "./hooks/use-workspace-watch";
 import type {
   CachedCellOutput,
   Cell,
-  CrateDependency,
+  Dependency,
+  DependencyLanguage,
   DoctorCheck,
+  EcosystemStatus,
   KernbookTransport,
   KernelDescriptor,
   NotebookDocument,
@@ -76,7 +78,8 @@ import { Kbd } from "./primitives/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./primitives/tooltip";
 import { Toaster } from "./primitives/sonner";
 import { DoctorView } from "./views/DoctorView";
-import { GitView } from "./views/GitView";
+import { RevisionsView } from "./views/RevisionsView";
+import { useRevisions } from "./components/revisions/use-revisions";
 import { NotebookView, type NewCellKind } from "./views/NotebookView";
 import { OnboardingView, type OnboardingFinish } from "./views/OnboardingView";
 import { RuntimesView } from "./views/RuntimesView";
@@ -92,6 +95,15 @@ import { I18nProvider, translate, useI18n } from "./i18n";
 import { PreferencesProvider } from "./lib/preferences-context";
 import { emptyManifest, isIgnored } from "./lib/manifest-filter";
 import { defaultUserPreferences, parseUserPreferences } from "./lib/preferences";
+import {
+  DEPENDENCY_LANGUAGES,
+  hasPackageCells,
+  notebookDependencies,
+  removeDependency,
+  upsertDependency,
+  versionLabel,
+  withDependencies,
+} from "./lib/dependencies";
 import { followPreferences } from "./theme/apply";
 import { currentPlatform } from "./lib/platform";
 import { cellsToRun, type RunScope } from "./lib/run-scope";
@@ -213,6 +225,11 @@ function KernbookShell({
   const [route, setRoute] = useState<ActiveRoute>("welcome");
   // Bumped by the Git page after a commit, sync or branch switch so the title bar pill re-reads the status.
   const [gitVersion, setGitVersion] = useState(0);
+  // Bumped whenever a revision may have been recorded, so the history lists read again.
+  const [revisionsVersion, setRevisionsVersion] = useState(0);
+  const bumpRevisions = () => setRevisionsVersion((v) => v + 1);
+  // The revision the Inspector asked the history page to open on.
+  const [historyTarget, setHistoryTarget] = useState<number | null>(null);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -258,6 +275,8 @@ function KernbookShell({
   // unsaved edits are left alone, except that a file removed from disk is flagged unsaved so Save restores it.
   const docRef = useRef(doc);
   docRef.current = doc;
+  const syncedPathRef = useRef<string | null>(null);
+  const [packageStatuses, setPackageStatuses] = useState<EcosystemStatus[]>([]);
   const filesRef = useRef(files);
   filesRef.current = files;
   const syncFilesFromDisk = useCallback(() => {
@@ -293,6 +312,12 @@ function KernbookShell({
     doc?.cells.find((c) => c.id === activeCellId) ?? doc?.cells.find((c) => c.kind === "code");
   const activeCellLanguage = activeCell?.kind === "code" ? activeCell.language : undefined;
   const rustCache = useRustCache(activeCellLanguage === "rust");
+  // Clears the list right away and ignores a request that was already in flight.
+  const clearVariables = useCallback(() => {
+    variablesRequest.current += 1;
+    setVariables([]);
+    setVariablesLoading(false);
+  }, []);
   const refreshVariables = useCallback(async () => {
     const request = ++variablesRequest.current;
     if (!trusted) {
@@ -464,13 +489,18 @@ function KernbookShell({
   }, [transport, booted]);
 
   const showOpened = ({ cached_outputs, ...opened }: OpenedNotebook, navigate = true) => {
-    syncCrates(opened.crates).catch((err) => toast.error(String(err)));
+    clearVariables();
+    syncedPathRef.current = opened.path;
+    syncDependencies(opened.path, notebookDependencies(opened)).catch((err) => toast.error(String(err)));
     setDoc(opened);
     setCachedOutputs(Object.fromEntries(cached_outputs.map((c) => [c.cell_id, c])));
     setDirty(false);
+    // Opening a notebook may have recorded a revision of what changed outside the app.
+    bumpRevisions();
     if (navigate) setRoute("notebook");
     void refreshFiles();
     void refreshStatus();
+    void refreshVariables();
   };
 
   const guard = (task: Promise<unknown>) => task.catch((err) => toast.error(String(err)));
@@ -486,18 +516,15 @@ function KernbookShell({
     path === doc?.path
       ? setRoute("notebook")
       : discardable(() => void guard(transport.loadNotebook(path).then(showOpened)));
-  // A branch switch rewrote the files on disk: read the open notebook again, or close it if that branch lacks it.
-  const reloadAfterBranchSwitch = () => {
-    const path = doc?.path;
-    if (!path) return;
-    transport.loadNotebook(path).then(
-      (opened) => showOpened(opened, false),
-      () => {
-        closeNotebook();
-        setRoute("git");
-      },
-    );
+  // Makes the notebook file hold a revision, then shows the notebook as it now is.
+  const handleRestoreRevision = async (revisionId: number) => {
+    if (!doc?.path) return;
+    const opened = await transport.restoreRevision(doc.path, revisionId);
+    showOpened(opened, false);
+    bumpRevisions();
+    toast.success(t("revisions.restored", { name: basename(doc.path) }));
   };
+  const revisions = useRevisions(doc?.path, revisionsVersion);
   const removeRecentWorkspace = (path: string) =>
     guard(transport.removeRecentWorkspace(path).then(refreshWorkspaces));
   const openWorkspace = (path: string) =>
@@ -547,11 +574,15 @@ function KernbookShell({
 
   const newNotebook = () =>
     discardable(() => {
-      syncCrates([]).catch(() => {});
+      clearVariables();
+      void transport.stopKernel().catch(() => {});
+      syncedPathRef.current = "";
+      syncDependencies("", []).catch(() => {});
       setDoc({
         path: "",
         default_kernel: "rust",
         crates: [],
+        dependencies: [],
         cells: [newCell("rust")],
       });
       setCachedOutputs({});
@@ -570,8 +601,11 @@ function KernbookShell({
 
   const closeNotebook = () =>
     discardable(() => {
+      clearVariables();
+      void transport.stopKernel().catch(() => {});
       void transport.closeNotebook().catch(() => {});
-      syncCrates([]).catch(() => {});
+      syncedPathRef.current = null;
+      syncDependencies("", []).catch(() => {});
       setDoc(null);
       setCachedOutputs({});
       setDirty(false);
@@ -590,6 +624,7 @@ function KernbookShell({
         if (!path) return false;
         setDoc((d) => d && { ...d, path });
         setDirty(false);
+        bumpRevisions();
         toast.success(t("app.saved", { name: basename(path) }));
         // The backend moved the workspace to the file's folder; list it again.
         await Promise.all([refreshFiles(), refreshStatus()]);
@@ -610,7 +645,10 @@ function KernbookShell({
     const timer = window.setTimeout(() => {
       transport.saveNotebook(doc).then(
         // An edit made while writing leaves the notebook dirty, and the next pause saves it.
-        () => docRef.current === doc && setDirty(false),
+        () => {
+          if (docRef.current === doc) setDirty(false);
+          bumpRevisions();
+        },
         (err) => toast.error(t("app.saveFailed", { error: String(err) })),
       );
     }, AUTOSAVE_DELAY_MS);
@@ -767,20 +805,21 @@ function KernbookShell({
 
   const handleDeleteCell = (id: string) => updateCells((cells) => cells.filter((c) => c.id !== id));
 
-  // Hands the notebook's crates to the host; a restart is needed once the kernel holds one that was removed.
-  const syncCrates = (crates: CrateDependency[]) =>
-    transport.syncCrates(crates).then((needsRestart) => {
-      if (needsRestart) {
-        toast.warning(t("app.restartForCrates"));
-      }
+  // Hands the notebook's packages to the host. Crates load into the Rust kernel right away and the other
+  // ecosystems install in the background; their progress arrives as status events.
+  const syncDependencies = (path: string, dependencies: Dependency[], force = false) =>
+    transport.syncDependencies(path, dependencies, userPrefs.jsPackageManager, force).then((result) => {
+      setPackageStatuses(result.statuses);
+      if (result.restartRequired) toast.warning(t("app.restartForCrates"));
     });
 
-  const changeCrates = (crates: CrateDependency[], done: string) => {
+  const changeDependencies = (dependencies: Dependency[], done: string) => {
     if (!doc) return;
-    toast.promise(syncCrates(crates), {
-      loading: t("app.updatingCrates"),
+    syncedPathRef.current = doc.path;
+    toast.promise(syncDependencies(doc.path, dependencies), {
+      loading: t("app.updatingPackages"),
       success: () => {
-        setDoc((d) => d && { ...d, crates });
+        setDoc((d) => d && withDependencies(d, dependencies));
         setDirty(true);
         return done;
       },
@@ -788,29 +827,61 @@ function KernbookShell({
     });
   };
 
-  const handleAddCrate = (spec: string) => {
+  const handleSavePackage = (entered: Dependency, replacing?: Dependency) => {
     if (!doc) return;
-    const at = spec.indexOf("@");
-    const name = (at < 0 ? spec : spec.slice(0, at)).trim();
-    const version = (at < 0 ? "" : spec.slice(at + 1)).trim() || "*";
-    const kept = doc.crates.find((c) => c.name === name);
-    if (kept?.version === version) {
-      toast.info(t("app.crateAlreadyAdded", { name }));
-      return;
-    }
-    changeCrates(
-      [...doc.crates.filter((c) => c.name !== name), { name, version, features: kept?.features ?? [] }],
-      t("app.crateAdded", { name, version }),
+    // A crate needs a version requirement; `*` means any.
+    const dependency = entered.language === "rust" && entered.version === "" ? { ...entered, version: "*" } : entered;
+    const current = notebookDependencies(doc);
+    const name = dependency.language === "go" && dependency.module ? dependency.module : dependency.name;
+    const existed = replacing !== undefined || current.some((d) => d.language === dependency.language && d.name === dependency.name);
+    changeDependencies(
+      upsertDependency(current, dependency, replacing),
+      existed ? t("app.packageUpdated", { name }) : t("app.packageAdded", { name, version: versionLabel(dependency) }),
     );
   };
 
-  const handleRemoveCrate = (name: string) =>
+  const handleRemovePackage = (dependency: Dependency) =>
     doc &&
-    changeCrates(
-      doc.crates.filter((c) => c.name !== name),
-      t("app.crateRemoved", { name }),
+    changeDependencies(
+      removeDependency(notebookDependencies(doc), dependency),
+      t("app.packageRemoved", { name: dependency.name }),
     );
 
+  // A notebook saved under a new name is another folder of packages: they install again for it.
+  useEffect(() => {
+    if (!doc || syncedPathRef.current === doc.path) return;
+    syncedPathRef.current = doc.path;
+    const dependencies = notebookDependencies(doc);
+    if (dependencies.length > 0) syncDependencies(doc.path, dependencies).catch((err) => toast.error(String(err)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new path re-syncs
+  }, [doc?.path]);
+
+  // Install progress comes from the host while the user keeps working.
+  useEffect(
+    () =>
+      transport.onDependencyStatusChanged((event) => {
+        if (event.notebookPath === docRef.current?.path) setPackageStatuses(event.statuses);
+      }),
+    [transport],
+  );
+
+  const packagesPanel = (() => {
+    if (!doc) return null;
+    const dependencies = notebookDependencies(doc);
+    if (dependencies.length === 0 && !hasPackageCells(doc)) return null;
+    const active = DEPENDENCY_LANGUAGES.find((l) => l === activeCellLanguage);
+    const fallback: DependencyLanguage = DEPENDENCY_LANGUAGES.find((l) => l === userPrefs.defaultCellLanguage) ?? "rust";
+    return {
+      trusted,
+      dependencies,
+      statuses: packageStatuses,
+      manager: userPrefs.jsPackageManager,
+      defaultLanguage: active ?? fallback,
+      onSave: handleSavePackage,
+      onRemove: handleRemovePackage,
+      onRetry: () => void syncDependencies(doc.path, dependencies, true).catch((err) => toast.error(String(err))),
+    };
+  })();
 
   // Code cells are numbered like their editors, which skip the notes.
   let codeCount = 0;
@@ -1024,7 +1095,7 @@ function KernbookShell({
               onChange={(locale) => updateUserPrefs({ locale })}
             />
           )}
-          {folderOpen && view !== "onboarding" && <GitSyncTrigger onOpen={() => setRoute("git")} active={view === "git"} refreshKey={gitVersion} />}
+          {folderOpen && view !== "onboarding" && <GitSyncTrigger onOpen={() => { setHistoryTarget(null); setRoute("git"); }} active={view === "git"} refreshKey={gitVersion} />}
 
           <Button
             variant="ghost"
@@ -1158,18 +1229,6 @@ function KernbookShell({
             )}
 
             <div className="mt-auto p-3 border-t border-divider flex flex-col gap-1">
-              {doc && (
-                <SidebarBtn
-                  active={findMode !== null && view === "notebook"}
-                  onClick={() => {
-                    setRoute("notebook");
-                    setFindMode("replace");
-                  }}
-                  icon={<Search className="w-3.5 h-3.5" />}
-                  label={t("shortcuts.replace")}
-                  trailing={<Kbd>{shortcutLabel("find")}</Kbd>}
-                />
-              )}
               <SidebarBtn
                 active={view === "runtimes"}
                 onClick={() => setRoute("runtimes")}
@@ -1295,11 +1354,19 @@ function KernbookShell({
             />
           )}
           {view === "git" && (
-            <GitView
-              strategy={userPrefs.gitPullStrategy}
+            <RevisionsView
+              key={historyTarget ?? "none"}
+              notebookPath={doc?.path || null}
               unsaved={!!doc && dirty}
-              onChanged={() => setGitVersion((v) => v + 1)}
-              onBranchSwitched={reloadAfterBranchSwitch}
+              version={revisionsVersion}
+              initialRevisionId={historyTarget}
+              strategy={userPrefs.gitPullStrategy}
+              onRestore={handleRestoreRevision}
+              onRenamed={bumpRevisions}
+              onGitChanged={() => {
+                setGitVersion((v) => v + 1);
+                bumpRevisions();
+              }}
             />
           )}
           {view === "doctor" && (
@@ -1380,12 +1447,18 @@ function KernbookShell({
         {showInspector && doc && (
           <InspectorDrawer
             trusted={trusted}
-            showCrates={
-              doc.crates.length > 0 || doc.cells.some((c) => c.kind === "code" && c.language === "rust")
+            packages={packagesPanel}
+            history={
+              doc.path
+                ? {
+                    revisions,
+                    onOpen: (id) => {
+                      setHistoryTarget(id);
+                      setRoute("git");
+                    },
+                  }
+                : null
             }
-            crates={doc.crates}
-            onAddCrate={handleAddCrate}
-            onRemoveCrate={handleRemoveCrate}
             width={widths.right}
             activeCellLanguage={activeCellLanguage}
             cacheBytes={rustCache.bytes}

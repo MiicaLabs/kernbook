@@ -5,7 +5,7 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
-use kernbook_core::{CrateDependency, StreamKind};
+use kernbook_core::{CrateDependency, Dependency, DependencyLanguage, StreamKind};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{mpsc, watch};
@@ -39,8 +39,12 @@ pub(super) struct ScratchDir(pub(super) PathBuf);
 
 impl ScratchDir {
     pub(super) fn create() -> std::io::Result<Self> {
-        let dir =
-            std::env::temp_dir().join(format!("kernbook-bg-{}", uuid::Uuid::new_v4().simple()));
+        Self::create_in(&std::env::temp_dir())
+    }
+
+    /// A scratch folder inside `base`, for a script that must sit next to the `deno.json` it resolves through.
+    pub(super) fn create_in(base: &Path) -> std::io::Result<Self> {
+        let dir = base.join(format!("kernbook-bg-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&dir)?;
         Ok(Self(dir))
     }
@@ -171,7 +175,8 @@ impl BackgroundRunner for PythonRunner {
             cmd.arg("-u")
                 .arg(&script)
                 .current_dir(&spec.workspace)
-                .envs(spec.envs);
+                .envs(spec.envs)
+                .envs(spec.package_env);
             spawn_group(cmd, scratch)
         })
     }
@@ -185,9 +190,20 @@ pub struct RustRunner {
 
 /// `name = spec` lines of the micro-crate's `[dependencies]`: the `:dep` directives of the cell, then the
 /// notebook's crates that the cell does not already name. Also returns the code without its directives.
+#[cfg(test)]
 fn split_dependencies(
     code: &str,
     crates: &[CrateDependency],
+) -> Result<(Vec<String>, String), String> {
+    split_unified_dependencies(code, crates, &[])
+}
+
+/// Like [`split_dependencies`], then the notebook's unified Rust dependencies that no `:dep` directive
+/// or legacy crate already names; they keep their `defaultFeatures` setting.
+fn split_unified_dependencies(
+    code: &str,
+    crates: &[CrateDependency],
+    dependencies: &[Dependency],
 ) -> Result<(Vec<String>, String), String> {
     let (mut deps, mut names, mut body) = (Vec::new(), Vec::<String>::new(), Vec::new());
     for line in code.lines() {
@@ -207,7 +223,10 @@ fn split_dependencies(
         names.push(name.to_owned());
         deps.push(dep.to_owned());
     }
-    for krate in crates.iter().filter(|c| !names.contains(&c.name)) {
+    for krate in crates {
+        if names.contains(&krate.name) {
+            continue;
+        }
         krate.validate()?;
         let features: Vec<String> = krate.features.iter().map(|f| format!("\"{f}\"")).collect();
         deps.push(format!(
@@ -216,6 +235,18 @@ fn split_dependencies(
             krate.version,
             features.join(", ")
         ));
+        names.push(krate.name.clone());
+    }
+    for dep in dependencies
+        .iter()
+        .filter(|d| d.language == DependencyLanguage::Rust)
+    {
+        let name = dep.effective_name();
+        if names.iter().any(|n| n == name) {
+            continue;
+        }
+        deps.push(dep.cargo_manifest_line()?);
+        names.push(name.to_owned());
     }
     Ok((deps, body.join("\n")))
 }
@@ -259,7 +290,8 @@ impl RustRunner {
         scratch: &ScratchDir,
         package: &str,
     ) -> Result<PathBuf, String> {
-        let (deps, body) = split_dependencies(&spec.code, &spec.crates)?;
+        let (deps, body) =
+            split_unified_dependencies(&spec.code, &spec.crates, &spec.dependencies)?;
         let manifest = format!(
             "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n\n[dependencies]\n{}\n",
             deps.join("\n")
@@ -334,7 +366,9 @@ impl BackgroundRunner for RustRunner {
             drop(scratch);
             (ctx.report)(BackgroundTaskState::Starting);
             let mut cmd = Command::new(binary);
-            cmd.current_dir(&spec.workspace).envs(spec.envs);
+            cmd.current_dir(&spec.workspace)
+                .envs(spec.envs)
+                .envs(spec.package_env);
             spawn_group(cmd, ())
         })
     }
@@ -460,8 +494,10 @@ mod tests {
             language: Language::Rust,
             code: "fn main() {}".into(),
             crates: Vec::new(),
+            dependencies: Vec::new(),
             workspace: dir.path().to_path_buf(),
             envs: Vec::new(),
+            package_env: Vec::new(),
         };
         let launch = tokio::spawn(runner.launch(spec, ctx));
         let sleeper = loop {
@@ -501,8 +537,10 @@ mod tests {
                    loop { std::thread::sleep(std::time::Duration::from_secs(1)); } }"
                 .into(),
             crates: Vec::new(),
+            dependencies: Vec::new(),
             workspace: workspace.path().to_path_buf(),
             envs: vec![("KERNBOOK_TEST".into(), "1".into())],
+            package_env: Vec::new(),
         };
         actor
             .start(

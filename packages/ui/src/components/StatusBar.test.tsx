@@ -49,4 +49,20 @@ describe("StatusBar", () => {
     expect(screen.queryByRole("button", { name: "Variables" })).toBeNull();
     expect(screen.getByRole("button", { name: "Release notes" })).toBeTruthy();
   });
+
+  it("names the running kernel after its language: Deno is TypeScript / JavaScript and GoNB is Go, never Rust", () => {
+    show({ activeKernel: "deno", kernelReady: true, defaultKernel: "rust" });
+    expect(screen.getByRole("button", { name: "Notebook kernel" }).textContent).toContain("TypeScript / JavaScript");
+    cleanup();
+    show({ activeKernel: "gonb", kernelReady: true, defaultKernel: "rust" });
+    expect(screen.getByRole("button", { name: "Notebook kernel" }).textContent).toContain("Go");
+    cleanup();
+    show({ activeKernel: "python3", kernelReady: true, defaultKernel: "rust" });
+    expect(screen.getByRole("button", { name: "Notebook kernel" }).textContent).toContain("Python");
+    cleanup();
+    show({ activeKernel: "julia-1.10", kernelReady: true, defaultKernel: "rust" });
+    const label = screen.getByRole("button", { name: "Notebook kernel" }).textContent ?? "";
+    expect(label).toContain("julia-1.10");
+    expect(label).not.toContain("Rust");
+  });
 });

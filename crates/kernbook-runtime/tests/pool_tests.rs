@@ -19,6 +19,7 @@ fn acquire(language: &str, notebook: &str) -> AcquireRequest {
         language: language.into(),
         notebook_id: notebook.into(),
         env: Vec::new(),
+        extra_env: Vec::new(),
     }
 }
 

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTransport } from "../../context/transport-context";
 import { useI18n, type TranslationKey } from "../../i18n";
-import { CODE_FONT_PRESETS, CODE_LANGUAGES, sanitizeCodeFontFamily } from "../../lib/preferences";
+import { CODE_FONT_PRESETS, CODE_LANGUAGES, JS_PACKAGE_MANAGERS, sanitizeCodeFontFamily } from "../../lib/preferences";
 import type { CodeLanguage } from "../../ports";
 import { Input } from "../../primitives/input";
 import { Switch } from "../../primitives/switch";
@@ -253,6 +253,24 @@ function Prewarm() {
   );
 }
 
+function JsPackageManagerSetting() {
+  const { t } = useI18n();
+  const { prefs, onUpdate } = useSettings();
+  return (
+    <Segmented
+      label={t("settings.jsManager.title")}
+      testId="js-package-manager"
+      value={prefs.jsPackageManager}
+      onChange={(jsPackageManager) => onUpdate({ jsPackageManager })}
+      options={JS_PACKAGE_MANAGERS.map((manager) => ({
+        value: manager,
+        label: manager,
+        testId: `js-package-manager-${manager}`,
+      }))}
+    />
+  );
+}
+
 export const editorSection: SettingsSection = {
   id: "editor",
   label: "settings.section.editor",
@@ -267,6 +285,7 @@ export const editorSection: SettingsSection = {
     { id: "tab-size", title: "settings.tabSize.title", description: "settings.tabSize.desc", layout: "row", control: <TabSize /> },
     { id: "cell-language", title: "settings.cellLanguage.title", description: "settings.cellLanguage.desc", keywords: CODE_LANGUAGES.map((l) => `lang.${l}` as const), control: <CellLanguage /> },
     { id: "markdown-mode", title: "settings.markdownMode.title", description: "settings.markdownMode.desc", layout: "row", keywords: ["settings.markdownMode.rich", "settings.markdownMode.raw"], control: <MarkdownMode /> },
+    { id: "js-manager", title: "settings.jsManager.title", description: "settings.jsManager.desc", layout: "row", rawKeywords: ["pnpm", "npm", "bun", "deno", "packages"], control: <JsPackageManagerSetting /> },
     { id: "prewarm", title: "settings.prewarm.title", description: "settings.prewarm.desc", layout: "row", control: <Prewarm /> },
   ],
 };

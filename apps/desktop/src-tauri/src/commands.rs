@@ -1,10 +1,11 @@
 use crate::watcher::{WORKSPACE_FILES_CHANGED, WorkspaceWatcher};
 use kernbook_core::markdown::{parse_markdown_notebook, serialize_markdown_notebook};
 use kernbook_core::{
-    Cell, CrateDependency, DoctorCheck, ExecutionEvent, KernelDescriptor, NotebookDocument,
-    SecretMeta, VariableInfo,
+    Cell, CrateDependency, Dependency, DoctorCheck, ExecutionEvent, KernelDescriptor,
+    NotebookDocument, SecretMeta, VariableInfo,
 };
 use kernbook_runtime::background::BackgroundTaskActor;
+use kernbook_runtime::packages::EcosystemStatus;
 use kernbook_runtime::pool::{AcquireRequest, KernelPool};
 use kernbook_runtime::session::Session;
 use kernbook_runtime::setup::SetupEvent;
@@ -27,8 +28,10 @@ use zeroize::Zeroizing;
 
 pub mod background;
 pub mod cache;
+pub mod dependencies;
 pub mod git;
 pub mod manifest;
+pub mod revisions;
 pub mod runtime;
 pub mod updates;
 pub mod window;
@@ -65,6 +68,22 @@ pub struct AppState {
     /// The values injected into the running kernel's environment, kept (wiped on drop) to filter its outputs
     /// even after a secret is edited, deleted or becomes unreadable. Empty while no kernel runs.
     pub kernel_secret_values: Mutex<Vec<Zeroizing<String>>>,
+    /// The open notebook's package state: its dependencies, the environment its kernels and tasks start with,
+    /// and what each ecosystem's install is doing.
+    pub packages: Mutex<PackageState>,
+    /// Bumped whenever a new sync or a trust change supersedes the install in flight.
+    pub package_epoch: std::sync::atomic::AtomicU64,
+    /// Cancel handle of the install in flight.
+    pub package_cancel: Mutex<Option<Arc<Notify>>>,
+}
+
+/// What the open notebook has asked for, and where its package installs stand.
+#[derive(Default)]
+pub struct PackageState {
+    pub notebook: String,
+    pub dependencies: Vec<Dependency>,
+    pub env: Vec<(String, String)>,
+    pub statuses: Vec<EcosystemStatus>,
 }
 
 impl AppState {
@@ -544,6 +563,7 @@ async fn ensure_session(
             language: name.to_string(),
             notebook_id: notebook.to_string(),
             env,
+            extra_env: dependencies::kernel_package_env(state, name),
         })
         .await
         .map_err(|e| start_error(name, e))?;
@@ -756,10 +776,29 @@ pub async fn cmd_load_notebook(
     }
     let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
     state.enter_folder_of(&file).await;
+    // The notebook being replaced leaves no tables or variables behind.
+    reset_notebook_runtime(&state).await;
     state.remember(None, Some(&file)).await;
-    let doc = parse_markdown_notebook(path.as_str(), &text);
+    revisions::record_revision(
+        &state,
+        &file,
+        &text,
+        kernbook_storage::revisions::source::EXTERNAL,
+        None,
+    )
+    .await;
+    open_parsed(&state, &path, &text).await
+}
+
+/// The notebook `text` of the file at `path`, with the cell runs the cache holds for it.
+pub(crate) async fn open_parsed(
+    state: &AppState,
+    path: &str,
+    text: &str,
+) -> Result<OpenedNotebook, String> {
+    let doc = parse_markdown_notebook(path, text);
     let mut cached_outputs = Vec::new();
-    if let Some(key) = canonical(&path) {
+    if let Some(key) = canonical(path) {
         state.record_recent(&key).await;
         match state.db.notebook_outputs(&key).await {
             Ok(rows) => cached_outputs = hydrate(&doc, rows),
@@ -788,8 +827,16 @@ pub async fn cmd_save_notebook(
             std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf());
         shared_echo_guard().record(&canonical_parent.join(name));
     }
-    kernbook_storage::fs::write_atomic(&file, &serialize_markdown_notebook(&doc))
-        .map_err(|e| e.to_string())?;
+    let text = serialize_markdown_notebook(&doc);
+    kernbook_storage::fs::write_atomic(&file, &text).map_err(|e| e.to_string())?;
+    revisions::record_revision(
+        &state,
+        &file,
+        &text,
+        kernbook_storage::revisions::source::SAVE,
+        None,
+    )
+    .await;
     state.enter_folder_of(&file).await;
     state.remember(None, Some(&file)).await;
     if let Some(key) = canonical(&file.to_string_lossy()) {
@@ -821,7 +868,15 @@ pub async fn cmd_forget_notebook(
     if let Some(path) = state.db.get_setting("last_notebook_path").await? {
         background.stop_notebook_tasks(&path).await;
     }
+    reset_notebook_runtime(&state).await;
     state.db.delete_setting("last_notebook_path").await
+}
+
+/// Drops what the previous notebook's cells left behind: the SQL tables and the running kernel.
+async fn reset_notebook_runtime(state: &AppState) {
+    state.sql.reset().await;
+    stop_active_session(state).await;
+    dependencies::clear(state);
 }
 
 /// Points the sidebar at another folder.
@@ -1299,9 +1354,8 @@ pub async fn cmd_start_kernel(state: State<'_, AppState>, name: String) -> Resul
 /// Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel.
 /// Returns whether the kernel holds crates that are no longer wanted: EvCxR cannot unload them, so it must restart.
 /// On failure the previous crates stay in force.
-#[tauri::command]
-pub async fn cmd_sync_crates(
-    state: State<'_, AppState>,
+pub(crate) async fn apply_crates(
+    state: &AppState,
     crates: Vec<CrateDependency>,
 ) -> Result<bool, String> {
     let wanted = crates
@@ -1315,7 +1369,7 @@ pub async fn cmd_sync_crates(
     let live = state.active_session.lock().await.clone();
     if let Some(session) = live
         && session.is_alive().await
-        && let Err(e) = load_deps(&state, &session).await
+        && let Err(e) = load_deps(state, &session).await
     {
         *state.crates.lock().unwrap_or_else(|e| e.into_inner()) = previous;
         return Err(e);
@@ -1484,6 +1538,7 @@ pub async fn cmd_trust_workspace(
 pub(crate) async fn revoke_trust(state: &AppState, background: &BackgroundTaskActor) {
     state.trusted.store(false, Ordering::Relaxed);
     state.pool.set_trusted(false).await;
+    dependencies::stop_installs(state);
     background.on_trust_revoked().await;
     // A kernel started while trusted may hold secrets: no process outlives the trust it got them under.
     state.sql.reset().await;
@@ -1511,6 +1566,7 @@ impl StarterTemplate {
             Self::Welcome if locale == "fr" => ("welcome.md", STARTER_NOTEBOOK_FR),
             Self::Welcome => ("welcome.md", STARTER_NOTEBOOK),
             Self::Runbook => ("runbook.md", RUNBOOK_NOTEBOOK),
+            Self::Blank if locale == "fr" => ("untitled.md", "# Sans titre\n"),
             Self::Blank => ("untitled.md", "# Untitled\n"),
         }
     }
@@ -1689,6 +1745,13 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&file)?, "mine");
         let parsed: StarterTemplate = serde_json::from_str("\"blank\"").unwrap_or_default();
         assert_eq!(parsed, StarterTemplate::Blank);
+
+        let (blank_en, _) =
+            ensure_starter(&root.path().join("blank-en"), StarterTemplate::Blank, "en")?;
+        assert_eq!(std::fs::read_to_string(&blank_en)?, "# Untitled\n");
+        let (blank_fr, _) =
+            ensure_starter(&root.path().join("blank-fr"), StarterTemplate::Blank, "fr")?;
+        assert_eq!(std::fs::read_to_string(&blank_fr)?, "# Sans titre\n");
         Ok(())
     }
 
@@ -1874,6 +1937,7 @@ mod tests {
             path: "/n.md".into(),
             default_kernel: "rust".into(),
             crates: Vec::new(),
+            dependencies: Vec::new(),
             cells: vec![
                 Cell::Markdown {
                     id: "m".into(),

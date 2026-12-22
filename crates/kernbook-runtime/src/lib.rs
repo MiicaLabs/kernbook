@@ -13,6 +13,7 @@ pub mod kernels;
 pub mod linux;
 pub mod manifest;
 pub mod metrics;
+pub mod packages;
 pub mod pool;
 pub mod rich_output;
 pub mod session;

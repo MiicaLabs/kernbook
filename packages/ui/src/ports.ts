@@ -130,10 +130,98 @@ export interface CrateDependency {
   features: string[];
 }
 
+/** The languages a notebook dependency can belong to; `js` and `ts` share the JavaScript packages. */
+export type DependencyLanguage = "rust" | "python" | "js" | "ts" | "go";
+
+/** One notebook dependency: a Rust crate, a Python or JavaScript package, or a Go module. */
+export interface Dependency {
+  language: DependencyLanguage;
+  name: string;
+  version: string;
+  /** Rust only. */
+  features?: string[];
+  /** Rust only; absent means the crate's default features are on. */
+  defaultFeatures?: boolean;
+  /** Python only: `requests[socks]`. */
+  extras?: string[];
+  /** JavaScript only: a custom registry URL. */
+  registry?: string | null;
+  /** Go only: the module path, which may stand in for `name`. */
+  module?: string | null;
+}
+
+/** The package manager that installs JavaScript and TypeScript packages. */
+export type JsPackageManager = "pnpm" | "npm" | "bun" | "deno";
+
+/** The package worlds the host installs for a notebook. */
+export type PackageEcosystem = "python" | "js" | "go" | "rust";
+
+export type InstallState = "idle" | "installing" | "ready" | "error";
+
+/** How one ecosystem's packages stand: idle, installing, ready or failed (with the installer's log). */
+export interface EcosystemStatus {
+  ecosystem: PackageEcosystem;
+  state: InstallState;
+  message?: string | null;
+  log: string[];
+}
+
+export interface DependencySyncResult {
+  /** The Rust kernel still holds crates that were removed, so it must restart. */
+  restartRequired: boolean;
+  statuses: EcosystemStatus[];
+}
+
+/** What a save changed, as counts: the interface words it. */
+export interface ChangeSummary {
+  first: boolean;
+  cellsAdded: number;
+  cellsRemoved: number;
+  cellsEdited: number;
+  packages: boolean;
+  kernel: boolean;
+  other: boolean;
+}
+
+export type RevisionSource = "save" | "restore" | "git" | "external";
+
+/** One saved state of a notebook. Revisions live in the app's database, never in the `.md` file. */
+export interface Revision {
+  id: number;
+  notebookPath: string;
+  sha: string;
+  /** A name the user gave; absent means the change is described from `change`. */
+  title: string | null;
+  /** The `ChangeSummary` as JSON. */
+  change: string;
+  source: RevisionSource;
+  /** The revision this one grew from: the previous save, or the one a restore went back to. */
+  parentId: number | null;
+  /** The Git commit that holds exactly this text. */
+  gitCommitOid: string | null;
+  /** Seconds since the Unix epoch. */
+  createdAt: number;
+  bytes: number;
+}
+
+export interface RevisionDetail {
+  revision: Revision;
+  /** The notebook's Markdown at that revision. */
+  content: string;
+}
+
+export interface DependencyStatusEvent {
+  notebookPath: string;
+  statuses: EcosystemStatus[];
+}
+
 export interface NotebookDocument {
   path: string;
   default_kernel: string;
+  /** The Rust entries of `dependencies`, kept for background tasks and older documents. */
   crates: CrateDependency[];
+  /** Every dependency of the notebook; absent in documents saved before polyglot packages. */
+  dependencies?: Dependency[];
   cells: Cell[];
 }
 
@@ -429,6 +517,8 @@ export interface UserPreferences {
   tabSize: 2 | 4;
   prewarmRustKernel: boolean;
   gitPullStrategy: GitPullStrategy;
+  /** Installs JavaScript and TypeScript packages; `pnpm` unless changed. */
+  jsPackageManager: JsPackageManager;
   checkForUpdatesOnStartup: boolean;
   /** Absolute paths of the starred notebooks, pinned on top of Welcome and the sidebar, in starring order. */
   favoriteNotebooks: string[];
@@ -507,7 +597,7 @@ export interface KernbookTransport {
   // Workspace folder tree (every path is confined to the workspace root by the host)
   listWorkspaceTree(): Promise<WorkspaceTreeNode[]>;
   /** Creates a folder, or a notebook (`.md` is added when missing) inside `parent`; returns the new path. */
-  createWorkspaceEntry(parent: string, name: string, kind: WorkspaceEntryKind): Promise<string>;
+  createWorkspaceEntry(parent: string, name: string, kind: WorkspaceEntryKind, locale?: Locale): Promise<string>;
   /** Renames a notebook file in place (`.md` is kept when missing) and carries its cached outputs over; returns the new path. */
   renameNotebook(oldPath: string, newName: string): Promise<string>;
   /** Renames the entry in place; returns the new path. */
@@ -561,6 +651,7 @@ export interface KernbookTransport {
   listVariables(): Promise<VariableInfo[]>;
   /** Drops the embedded SQL engine's connection and every table in it. */
   resetSql(): Promise<void>;
+  /** Stops the running kernel and drops the SQL engine's tables. */
   stopKernel(): Promise<void>;
   /** Trusts or distrusts the current workspace folder for good; rejects when no folder is open. */
   setWorkspaceTrust(trusted: boolean, confirmBroad?: boolean): Promise<boolean>;
@@ -574,10 +665,30 @@ export interface KernbookTransport {
    */
   createStarterWorkspace(trust: boolean, template?: StarterTemplate, inWorkspace?: boolean, locale?: Locale): Promise<OpenedNotebook>;
   /**
-   * Makes `crates` the notebook's crates and loads the new ones into the running Rust kernel;
-   * rejects with the kernel's error. Resolves to true when the kernel still holds removed crates and must restart.
+   * Makes `dependencies` the notebook's packages. Rust crates load into the running Rust kernel (rejects with its
+   * error); Python, JavaScript/TypeScript and Go packages install in the background with the chosen manager, only
+   * in a trusted workspace. `force` reinstalls an unchanged manifest (Retry). Progress comes through
+   * `onDependencyStatusChanged`.
    */
-  syncCrates(crates: CrateDependency[]): Promise<boolean>;
+  syncDependencies(
+    notebookPath: string,
+    dependencies: Dependency[],
+    jsPackageManager: JsPackageManager,
+    force?: boolean,
+  ): Promise<DependencySyncResult>;
+  getDependencyStatus(): Promise<EcosystemStatus[]>;
+  /** The notebook's revisions, newest first; empty for a notebook never saved. */
+  listRevisions(notebookPath: string): Promise<Revision[]>;
+  getRevision(notebookPath: string, revisionId: number): Promise<RevisionDetail>;
+  /** Names a revision; an empty name goes back to the description of the change. */
+  renameRevision(notebookPath: string, revisionId: number, title: string): Promise<void>;
+  /**
+   * Makes the notebook file hold that revision. The text the file had is kept as a revision first, and the
+   * restore becomes a new revision that grows from the restored one. Resolves to the notebook as it now is.
+   */
+  restoreRevision(notebookPath: string, revisionId: number): Promise<OpenedNotebook>;
+  /** Calls `cb` when an ecosystem's install state changes. Returns the unsubscribe function. */
+  onDependencyStatusChanged(cb: (event: DependencyStatusEvent) => void): () => void;
 
   /** While set, closing the window calls `handler` instead of closing; call `quitApp` to close for real. */
   setCloseHandler(handler: (() => void) | null): void;

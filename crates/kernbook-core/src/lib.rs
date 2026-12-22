@@ -1,6 +1,10 @@
+pub mod dependency;
 pub mod deps;
 pub mod markdown;
+pub mod revision;
 
+pub use dependency::{Dependency, DependencyLanguage};
+pub use revision::{ChangeSummary, summarize_change};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -8,11 +12,16 @@ use std::collections::BTreeMap;
 pub struct NotebookDocument {
     pub path: String,
     pub default_kernel: String,
+    /// Legacy Rust-only crates, kept in sync with the Rust entries of `dependencies`.
+    #[serde(default)]
     pub crates: Vec<CrateDependency>,
+    /// Unified polyglot dependencies.
+    #[serde(default)]
+    pub dependencies: Vec<Dependency>,
     pub cells: Vec<Cell>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CrateDependency {
     pub name: String,
     pub version: String,

@@ -151,7 +151,12 @@ impl Session {
         write_private(&connection_file, &serde_json::to_vec(&conn)?)?;
 
         let file_arg = connection_file.to_string_lossy();
-        let started = crate::toolpath::command(program)
+        let mut launch = crate::toolpath::command(program);
+        // A kernelspec may name the folder the kernel starts in (the notebook's JavaScript packages).
+        if let Some(cwd) = spec["cwd"].as_str() {
+            launch.current_dir(cwd);
+        }
+        let started = launch
             .args(
                 args.iter()
                     .map(|a| a.replace("{connection_file}", &file_arg)),

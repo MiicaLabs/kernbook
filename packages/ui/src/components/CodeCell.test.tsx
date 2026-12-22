@@ -199,3 +199,18 @@ describe("endless output", () => {
     await screen.findByText(`${total} / ${total}`);
   });
 });
+
+describe("error styling", () => {
+  it("shows the error in the output panel without painting a left border on the cell", async () => {
+    const executeCell = vi.fn(async (_kernel: string, _code: string, onEvent: (event: never) => void) => {
+      onEvent({ type: "error", ename: "RuntimeError", evalue: "boom", traceback: [] } as never);
+    });
+    const { container } = renderCell("python", executeCell as unknown as typeof mockTransport.executeCell);
+    fireEvent.click(screen.getByTestId("cell-run"));
+    const output = await screen.findByTestId("cell-output");
+    await waitFor(() => expect(output.textContent).toContain("RuntimeError: boom"));
+    const article = container.querySelector("article") as HTMLElement;
+    expect(article.getAttribute("style")).toBeNull();
+    expect(article.style.borderLeft).toBe("");
+  });
+});

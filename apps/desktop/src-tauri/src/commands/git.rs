@@ -79,7 +79,9 @@ pub async fn cmd_git_commit(
     message: String,
 ) -> Result<GitCommitResult, String> {
     let ws = trusted_workspace(&state)?;
-    blocking(move || git::commit(&ws, &message)).await
+    let committed = blocking(move || git::commit(&ws, &message)).await?;
+    super::revisions::tag_commit(&state, &committed.sha).await;
+    Ok(committed)
 }
 
 #[tauri::command]
@@ -114,7 +116,10 @@ pub async fn cmd_git_pull(
     strategy: GitPullStrategy,
 ) -> Result<GitSyncResult, String> {
     let ws = trusted_workspace(&state)?;
-    blocking(move || git::pull(&ws, strategy, &KeychainTokenStore)).await
+    let pulled = blocking(move || git::pull(&ws, strategy, &KeychainTokenStore)).await?;
+    // A pull may have rewritten the open notebook.
+    super::revisions::record_disk_state(&state, kernbook_storage::revisions::source::GIT).await;
+    Ok(pulled)
 }
 
 #[tauri::command]

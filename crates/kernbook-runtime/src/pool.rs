@@ -75,6 +75,8 @@ pub struct AcquireRequest {
     pub notebook_id: String,
     /// The notebook's secrets as environment variables. A kernel that gets any is never shared.
     pub env: Vec<(String, Zeroizing<String>)>,
+    /// Non-secret package environment (PYTHONPATH, DENO_CONFIG, Go caches); it does not block the warm slot.
+    pub extra_env: Vec<(String, String)>,
 }
 
 struct ClaimInfo {
@@ -401,6 +403,7 @@ impl<S: KernelSpawner> Actor<S> {
                         .spawn(SpawnRequest {
                             language: RUST.into(),
                             env: Vec::new(),
+                            extra_env: Vec::new(),
                         })
                         .await?,
                 );
@@ -670,6 +673,7 @@ impl<S: KernelSpawner> KernelPool<S> {
                 .spawn(SpawnRequest {
                     language: req.language.clone(),
                     env: req.env,
+                    extra_env: req.extra_env,
                 })
                 .await?,
         );

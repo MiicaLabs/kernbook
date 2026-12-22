@@ -9,7 +9,10 @@ import {
   type BackgroundTaskEvent,
   type BackgroundTaskInfo,
   type CacheStats,
+  type DependencyStatusEvent,
+  type DependencySyncResult,
   type DoctorCheck,
+  type EcosystemStatus,
   type ExecutionEvent,
   type GitBranchInfo,
   type GitCommitResult,
@@ -28,6 +31,8 @@ import {
   type PoolStateDto,
   type RecentNotebook,
   type RecentWorkspace,
+  type Revision,
+  type RevisionDetail,
   type RuntimeStatusSummary,
   type RustCacheStatus,
   type SecretMeta,
@@ -63,8 +68,8 @@ export const tauriTransport: KernbookTransport = {
     return () => void unlisten.then((off) => off());
   },
   listWorkspaceTree: () => invoke<WorkspaceTreeNode[]>("cmd_list_workspace_tree"),
-  createWorkspaceEntry: (parent, name, kind) =>
-    invoke<string>("cmd_create_workspace_entry", { parent, name, kind }),
+  createWorkspaceEntry: (parent, name, kind, locale) =>
+    invoke<string>("cmd_create_workspace_entry", { parent, name, kind, locale }),
   renameNotebook: (oldPath, newName) => invoke<string>("cmd_rename_notebook", { oldPath, newName }),
   renameWorkspaceEntry: (path, newName) => invoke<string>("cmd_rename_workspace_entry", { path, newName }),
   moveWorkspaceEntry: (path, newParent) => invoke<string>("cmd_move_workspace_entry", { path, newParent }),
@@ -211,7 +216,24 @@ export const tauriTransport: KernbookTransport = {
   starterExists: () => invoke<boolean>("cmd_starter_exists"),
   createStarterWorkspace: (trust, template, inWorkspace, locale) =>
     invoke<OpenedNotebook>("cmd_create_starter_workspace", { trust, template, inWorkspace, locale }),
-  syncCrates: (crates) => invoke<boolean>("cmd_sync_crates", { crates }),
+  syncDependencies: (notebookPath, dependencies, jsPackageManager, force = false) =>
+    invoke<DependencySyncResult>("cmd_sync_dependencies", {
+      notebookPath,
+      dependencies,
+      jsPackageManager,
+      force,
+    }),
+  getDependencyStatus: () => invoke<EcosystemStatus[]>("cmd_get_dependency_status"),
+  listRevisions: (notebookPath) => invoke<Revision[]>("cmd_list_revisions", { notebookPath }),
+  getRevision: (notebookPath, revisionId) => invoke<RevisionDetail>("cmd_get_revision", { notebookPath, revisionId }),
+  renameRevision: (notebookPath, revisionId, title) =>
+    invoke<void>("cmd_rename_revision", { notebookPath, revisionId, title }),
+  restoreRevision: (notebookPath, revisionId) =>
+    invoke<OpenedNotebook>("cmd_restore_revision", { notebookPath, revisionId }),
+  onDependencyStatusChanged: (cb) => {
+    const unlisten = listen<DependencyStatusEvent>("dependency-status-changed", (event) => cb(event.payload));
+    return () => void unlisten.then((off) => off());
+  },
   setCloseHandler: (handler) => {
     closeHandler = handler;
     if (closeListening) return;

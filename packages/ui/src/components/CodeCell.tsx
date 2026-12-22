@@ -414,7 +414,6 @@ export function CodeCell({
             ? "active-cell-glow border-[var(--qs-active-border)]"
             : "border-divider cell-elevation"
         }`}
-        style={errorBlock ? { borderLeft: "3px solid var(--qs-error)" } : undefined}
       >
         {running && <div className="compiling-shimmer-bar w-full" aria-hidden="true" />}
 

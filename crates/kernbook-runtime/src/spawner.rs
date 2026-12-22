@@ -39,6 +39,8 @@ pub struct SpawnRequest {
     /// Kernelspec name, e.g. `rust` or `python3`.
     pub language: String,
     pub env: Vec<(String, Zeroizing<String>)>,
+    /// Non-secret environment for the notebook's package directories, applied after secrets.
+    pub extra_env: Vec<(String, String)>,
 }
 
 pub trait KernelSpawner: Send + Sync + 'static {
@@ -76,8 +78,31 @@ impl KernelSpawner for JupyterSpawner {
         .map_err(|e| Error::Kernel(e.to_string()))?
         .or_else(|| builtin_spec(&req.language))
         .ok_or_else(|| Error::NotInstalled(req.language.clone()))?;
-        Session::start(&req.language, spec, &spawn_env(&req.language, &req.env)).await
+        let spec = with_package_cwd(spec, &req.language, &req.extra_env);
+        Session::start(
+            &req.language,
+            spec,
+            &spawn_env_with_extra(&req.language, &req.env, &req.extra_env),
+        )
+        .await
     }
+}
+
+/// The Deno kernel resolves bare imports from the `deno.json` of its working folder, so it starts in the
+/// folder of the notebook's JavaScript packages when it has any.
+fn with_package_cwd(
+    mut spec: serde_json::Value,
+    language: &str,
+    extra: &[(String, String)],
+) -> serde_json::Value {
+    if language == crate::deno::KERNEL
+        && let Some((_, dir)) = extra.iter().find(|(k, _)| k == crate::packages::JS_DIR_ENV)
+        && std::path::Path::new(dir).is_dir()
+        && let Some(object) = spec.as_object_mut()
+    {
+        object.insert("cwd".into(), dir.clone().into());
+    }
+    spec
 }
 
 /// The kernelspec of a kernel the app knows how to launch without any registered spec: `deno` and `gonb`.
@@ -95,6 +120,15 @@ pub fn spawn_env<'a>(
     language: &str,
     secrets: &'a [(String, Zeroizing<String>)],
 ) -> Vec<(&'a str, &'a str)> {
+    spawn_env_with_extra(language, secrets, &[])
+}
+
+/// Like [`spawn_env`], then the notebook's package environment (Python `PYTHONPATH`, Deno config, Go caches).
+pub fn spawn_env_with_extra<'a>(
+    language: &str,
+    secrets: &'a [(String, Zeroizing<String>)],
+    extra: &'a [(String, String)],
+) -> Vec<(&'a str, &'a str)> {
     let mut env: Vec<_> = secrets
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
@@ -102,6 +136,7 @@ pub fn spawn_env<'a>(
     if language == "rust" {
         env.extend(evcxr_config::KERNEL_ENV);
     }
+    env.extend(extra.iter().map(|(k, v)| (k.as_str(), v.as_str())));
     env
 }
 
