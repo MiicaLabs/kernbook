@@ -3,6 +3,49 @@
 Traduction française de [CHANGELOG.md](../CHANGELOG.md), affichée dans **Notes de version** quand
 l'interface est en français. Chaque version doit y figurer avec les mêmes titres `## [x.y.z] - date`.
 
+## [0.2.0] - 2026-12-22
+
+Dépendances polyglottes, révisions de notebooks et kit de design partagé.
+
+### Nouveautés
+
+- Panneau Paquets pour Rust, Python, TypeScript, JavaScript et Go. Chaque notebook garde son propre
+  dossier de paquets dans le dossier de données de l’application. Les options avancées expliquent les
+  fonctionnalités, les compléments et les registres, et prévisualisent la commande d’installation.
+- Historique de révisions local pour chaque notebook : résumés d’enregistrement, restauration,
+  renommage, historique ramifié, page Versions et onglet d’historique de l’Inspecteur avec chronologie
+  et diff mot à mot.
+- Versions, Récupérer et Publier remplacent le panneau Git.
+- Un kit de design au-dessus des primitives shadcn, avec échelle typographique, surfaces, densité,
+  bordure active et police de code. Chaque type de notification a son propre aspect.
+- Les contrôles d’hygiène refusent les valeurs visuelles hors primitives et kit, imposent un sujet par
+  fichier et limitent les fichiers source UI à 300 lignes.
+
+### Améliorations
+
+- Les environnements de paquets atteignent les noyaux et les tâches de fond, et l’état d’installation
+  remonte dans l’interface.
+- Les fichiers UI de l’espace de travail, des réglages, des paquets, des révisions, des secrets et de la
+  coque sont découpés par sujet.
+- L’onglet d’historique de l’Inspecteur s’appelle Versions en anglais et en français.
+
+### Correctifs
+
+- L’état SQL et des noyaux est réinitialisé au changement de notebook.
+- Les erreurs de sortie de cellule gardent leur style, le séparateur d’insertion est retiré, et
+  l’en-tête de la boîte de confirmation s’aligne sur son icône.
+- La barre d’état nomme correctement les noyaux Deno et GoNB.
+- L’état de redémarrage du noyau vit dans la coque pour que l’alerte de noyau obsolète reste désactivée
+  pendant un redémarrage.
+
+### Sécurité
+
+- Les registres de paquets distants exigent HTTPS. Le HTTP simple est autorisé uniquement sur les hôtes
+  de boucle locale, et les informations utilisateur sont refusées.
+- Les installations de paquets utilisent des commandes fixes sans shell et n’exécutent jamais les
+  scripts de cycle de vie. Les scripts de cycle de vie Deno restent désactivés et sont couverts par un
+  test explicite.
+
 ## [0.1.1] - 2026-12-20
 
 Première version stable : cinq langages, des builds Linux, la synchronisation Git et un nouvel éditeur de notes.

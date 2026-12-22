@@ -39,7 +39,7 @@ describe("releases", () => {
     const en = releases(changelogEn);
     const fr = releases(changelogFr);
     expect(fr.map((r) => [r.version, r.date])).toEqual(en.map((r) => [r.version, r.date]));
-    expect(en[0].version).toBe("0.1.1");
+    expect(en[0].version).toBe("0.2.0");
     expect(fr.every((r) => r.summary && r.body)).toBe(true);
   });
 });

@@ -8,6 +8,44 @@ the stable `1.0.0`.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+Polyglot dependencies, notebook revisions and a shared design kit.
+
+### Added
+
+- Packages panel for Rust, Python, TypeScript, JavaScript and Go. Each notebook keeps its own package
+  folder under the app data directory. Advanced options explain features, extras and registries, and
+  preview the install command.
+- Local revision history for each notebook: save summaries, restore, rename, branching history, a
+  Versions page and an Inspector history tab with a timeline and word-level diff.
+- Versions, Get updates and Publish replace the Git panel.
+- A design kit over the shadcn primitives, with a type scale, surface, density, active-border and
+  code-font tokens. Each notification kind has its own look.
+- Hygiene gates reject visual values outside the primitives and kit, enforce one concern per file and
+  cap UI source files at 300 lines.
+
+### Changed
+
+- Package environments reach kernels and background tasks, and install status is reported in the UI.
+- Workspace, settings, packages, revisions, secrets and shell UI files are split by concern.
+- The Inspector history tab is named Versions in English and French.
+
+### Fixed
+
+- SQL and kernel state reset when switching notebooks.
+- Cell output errors keep their styling, the insert-row divider is removed, and the confirm dialog header
+  aligns with its icon.
+- The status bar names Deno and GoNB kernels correctly.
+- The kernel restart state lives in the shell so the stale-kernel alert stays disabled during a restart.
+
+### Security
+
+- Remote package registries require HTTPS. Plain HTTP is allowed only on loopback hosts, and userinfo is
+  rejected.
+- Package installs use fixed commands without a shell and never run lifecycle scripts. Deno lifecycle
+  scripts stay off and are covered by an explicit test.
+
 ## [0.1.1] - 2026-12-20
 
 First stable release: five languages, Linux builds, Git sync and a new notes editor.
@@ -80,6 +118,7 @@ First public beta.
   then Privacy & Security, and click **Open Anyway** next to kernbook, or run
   `xattr -dr com.apple.quarantine /Applications/kernbook.app`.
 
-[Unreleased]: https://github.com/MiicaLabs/kernbook/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/MiicaLabs/kernbook/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/MiicaLabs/kernbook/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/MiicaLabs/kernbook/compare/v0.1.0-beta.1...v0.1.1
 [0.1.0-beta.1]: https://github.com/MiicaLabs/kernbook/releases/tag/v0.1.0-beta.1
