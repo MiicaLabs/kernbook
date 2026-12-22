@@ -308,6 +308,10 @@ jobs:
     outputs:
       released: ${{ steps.release.outputs.released }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.ref }}
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
@@ -336,7 +340,17 @@ jobs:
           SIGNED: ${{ needs.macos.outputs.signed }}
         run: |
           version="${TAG#v}"
+          section=$(awk -v ver="$version" '
+            index($0, "## [" ver "]") == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md)
           {
+            if [ -n "$section" ]; then
+              echo "## What's changed"
+              echo
+              printf '%s\n' "$section"
+            fi
             echo "## Install"
             echo
             echo "### macOS (Apple silicon and Intel, macOS 13 or later)"
@@ -378,7 +392,7 @@ jobs:
             echo "shasum -a 256 -c SHA256SUMS.txt --ignore-missing"
             echo '```'
             echo
-            echo "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/CHANGELOG.md) for what changed."
+            echo "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/CHANGELOG.md) for the full history."
           } > notes.md
           flags=()
           case "$TAG" in *-*) flags+=(--prerelease) ;; esac

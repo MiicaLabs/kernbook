@@ -13,7 +13,7 @@ A push of a tag `vX.Y.Z`, or a manual run, goes through five jobs:
 | `gate` | Checks that the tag matches every version in the repository, then runs `scripts/check-hygiene.sh --tree`, `cargo deny check`, `pnpm typecheck`, the UI tests and `cargo test --workspace`. |
 | `macos` | Builds a universal `.app` and `.dmg`, runs `codesign --verify --deep --strict` and checks the binary has no WebDriver plugin. Signs and notarizes only if the Apple secrets exist. |
 | `linux` | Builds the `.deb` and the `.AppImage`, then checks both contain the app, `uv` and `evcxr_jupyter`. |
-| `publish` | Writes `SHA256SUMS.txt` over every file and creates the GitHub Release. Skipped on a dry run. |
+| `publish` | Writes `SHA256SUMS.txt` over every file and creates the GitHub Release, with the matching `CHANGELOG.md` section as its "What's changed" notes. Skipped on a dry run. |
 | `homebrew` | Rewrites `Casks/kernbook.rb` in `miicalabs/homebrew-tap`. Skipped on a dry run, for pre-release tags and when `HOMEBREW_TAP_TOKEN` is not set. |
 
 The shipped bundles use the default Cargo features, so DuckDB is compiled into the app. Only the `gate` tests link a prebuilt `libduckdb`, as `ci.yml` does.
@@ -123,7 +123,7 @@ cd v1.0.0
 shasum -a 256 -c SHA256SUMS.txt        # macOS; use sha256sum -c on Linux
 ```
 
-Every line must report `OK`. Then check the Homebrew path on a Mac:
+Every line must report `OK`. Open the release page and confirm the "What's changed" section matches the version section in `CHANGELOG.md`, then check the Homebrew path on a Mac:
 
 ```sh
 brew update
