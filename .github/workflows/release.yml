@@ -355,6 +355,14 @@ jobs:
             echo
             echo "### macOS (Apple silicon and Intel, macOS 13 or later)"
             echo
+            echo "On Homebrew versions that refuse third-party taps, trust the cask once:"
+            echo
+            echo '```sh'
+            echo "brew trust --cask miicalabs/tap/kernbook"
+            echo '```'
+            echo
+            echo "Then install:"
+            echo
             echo '```sh'
             echo "brew install --cask miicalabs/tap/kernbook"
             echo '```'
@@ -461,7 +469,7 @@ jobs:
               strategy :github_latest
             end
 
-            depends_on macos: ">= :ventura"
+            depends_on macos: :ventura
 
             app "kernbook.app"
 
