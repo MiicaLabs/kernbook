@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, Copy, Filter, ChevronsUpDown } from "lucide-react";
 import { useI18n } from "../i18n";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 import { Input } from "../primitives/input";
 
 /** Scrollable, filterable list for long outputs (more than 100 lines). */
@@ -43,11 +43,11 @@ export function VirtualizedOutput({ lines }: { lines: string[] }) {
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("output.filterLines", { count: lines.length.toLocaleString() })}
             aria-label={t("output.filterLabel")}
-            className="h-auto rounded-none border-0 bg-transparent p-0 font-mono text-[11px] text-on-surface placeholder:text-on-surface-muted focus-visible:ring-0 dark:bg-transparent md:text-[11px]"
+            className="h-auto rounded-none border-0 bg-transparent p-0 font-mono type-caption text-on-surface placeholder:text-on-surface-muted focus-visible:ring-0 dark:bg-transparent md:type-caption"
           />
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="font-mono text-[11px] text-on-surface-muted tabular-nums">
+          <span className="font-mono type-caption text-on-surface-muted tabular-nums">
             {filtered.length.toLocaleString()} / {lines.length.toLocaleString()}
           </span>
           <Button
@@ -64,7 +64,7 @@ export function VirtualizedOutput({ lines }: { lines: string[] }) {
 
       <div
         ref={parentRef}
-        className="overflow-y-auto px-3 py-2 font-mono text-[11px] text-on-surface-variant tabular-nums"
+        className="overflow-y-auto px-3 py-2 font-mono type-caption text-on-surface-variant tabular-nums"
         style={{ height: expanded ? 420 : 150 }}
       >
         <div
@@ -94,10 +94,10 @@ export function VirtualizedOutput({ lines }: { lines: string[] }) {
 
       <div className="border-t border-divider/60 bg-surface-inset/90 py-2 px-3 flex justify-center">
         <Button
-          variant="outline"
-          size="sm"
+          variant="surface"
+          size="pill-sm"
           onClick={() => setExpanded((v) => !v)}
-          className="h-7 rounded-full bg-surface-panel border-divider text-on-surface text-[11px] gap-1.5"
+          className="gap-1.5"
         >
           <ChevronsUpDown className="w-3.5 h-3.5 text-primary" />
           <span>

@@ -54,6 +54,18 @@
   --radius-lg: 14px;
   --radius-md: 10px;
   --radius-sm: 6px;
+  --radius-xs: 4px;
+  /* The focused cell's border, and the cell padding and spacing chosen by the Density setting. */
+  --color-active-border: var(--qs-active-border);
+  --spacing-density-pad: var(--qs-density-pad);
+  --spacing-density-gap: var(--qs-density-gap);
+  /* The code font chosen in Settings, for outputs that keep their own size. */
+  --font-code: var(--qs-code-font);
+  /* Floating surfaces (dialogs) and the ring around a picked card. */
+  --shadow-overlay: 0 24px 64px -16px rgb(0 0 0 / 0.35);
+  --shadow-active-ring: var(--qs-active-ring);
+  /* Letters spaced out so a code can be read aloud: the GitHub device code. */
+  --tracking-code: 0.2em;
   /* Preset-driven shapes: notebook cells, cards and panels, and buttons. */
   --radius-cell: var(--qs-radius-cell);
   --radius-card: var(--qs-radius-card);
@@ -500,3 +512,91 @@ html:not(.dark) .welcome-glow { opacity: 0.12; }
 /* Find and replace: every match, then the current one. */
 ::highlight(find-match) { background-color: var(--qs-amber-container); color: var(--qs-on-amber-container); }
 ::highlight(find-current) { background-color: var(--qs-primary); color: var(--qs-on-primary); }
+
+/*
+ * Type scale. Components set text size only through these utilities, so the whole app's typography is changed
+ * here. Body sizes keep the inherited line height; headings fix theirs, with weight and tracking. Colour stays a separate token class.
+ * (`type-*`, not `text-*`: cn() would read an unknown `text-*` as a colour and drop it next to a real one.)
+ */
+@utility type-micro {
+  font-size: 10.5px;
+}
+@utility type-caption {
+  font-size: 11px;
+}
+/* Small uppercase heading of a group or a section. */
+@utility type-overline {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+}
+@utility type-label {
+  font-size: 12px;
+}
+@utility type-body {
+  font-size: 13px;
+}
+@utility type-body-lg {
+  font-size: 14px;
+}
+@utility type-lead {
+  font-size: 16px;
+}
+@utility type-title {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+@utility type-title-lg {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+@utility type-heading {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.017em;
+}
+@utility type-page-title {
+  font-size: 29px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+@utility type-display {
+  font-size: 35px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+/* Rendered Markdown body text. */
+@utility type-prose {
+  font-size: 14px;
+  line-height: 22px;
+}
+/* Code in the editor and its previews: the font and size chosen in Settings. */
+@utility type-code {
+  font-family: var(--qs-code-font);
+  font-size: var(--qs-code-font-size);
+  line-height: 1.6;
+}
+/* Tool output shown as a log: installer and setup lines. */
+@utility type-log {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+/* A short code to read aloud or type elsewhere: the GitHub device code. */
+@utility type-code-display {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+}

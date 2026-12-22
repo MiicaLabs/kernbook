@@ -16,7 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useI18n, type TranslationKey } from "../../i18n";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "../../primitives/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../../primitives/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../primitives/tooltip";

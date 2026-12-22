@@ -42,10 +42,10 @@ function CodePreview({ polarity, palette }: { polarity: "light" | "dark"; palett
       data-polarity={polarity}
       className="flex min-w-0 flex-col gap-1.5"
     >
-      <figcaption className="text-[12px] font-medium text-on-surface-variant">{t(`settings.preview.${polarity}`)}</figcaption>
+      <figcaption className="type-label font-medium text-on-surface-variant">{t(`settings.preview.${polarity}`)}</figcaption>
       <pre
         data-testid={`code-preview-body-${polarity}`}
-        className="overflow-x-auto rounded-xl border p-3.5 leading-[1.6]"
+        className="overflow-x-auto rounded-xl border p-3.5 type-code"
         style={{
           background: palette["surface-card"],
           borderColor: palette.divider,
@@ -117,10 +117,10 @@ function FontFamily() {
                 active ? "border-primary bg-primary-container/40" : "border-divider hover:bg-surface-hover",
               )}
             >
-              <span aria-hidden className="text-[17px] leading-none text-on-surface" style={{ fontFamily: codeFontStack(preset) }}>
+              <span aria-hidden className="type-lead leading-none text-on-surface" style={{ fontFamily: codeFontStack(preset) }}>
                 {"Aa {} 0O1l"}
               </span>
-              <span className="flex items-center justify-between gap-2 text-[12px] font-medium text-on-surface-variant">
+              <span className="flex items-center justify-between gap-2 type-label font-medium text-on-surface-variant">
                 {preset === "system" ? t("settings.font.system") : preset}
                 {active && <Check aria-hidden className="size-3.5 text-primary" />}
               </span>
@@ -138,9 +138,9 @@ function FontFamily() {
           setDraft(e.target.value);
           onUpdate({ codeFontFamily: sanitizeCodeFontFamily(e.target.value) });
         }}
-        className="h-9 max-w-xs rounded-xl bg-surface-inset text-[13px] placeholder:text-on-surface-muted"
+        className="h-9 max-w-xs rounded-xl bg-surface-inset type-body placeholder:text-on-surface-muted"
       />
-      <p className="text-[12px] text-on-surface-muted">{t("settings.font.customHint")}</p>
+      <p className="type-label text-on-surface-muted">{t("settings.font.customHint")}</p>
     </div>
   );
 }
@@ -204,7 +204,7 @@ function CellLanguage() {
         }))}
       />
       {folderDefault && (
-        <p data-testid="cell-language-override" className="text-[12px] text-on-surface-muted">
+        <p data-testid="cell-language-override" className="type-label text-on-surface-muted">
           {t("settings.cellLanguage.overridden", { language: t(`lang.${folderDefault}`) })}
         </p>
       )}

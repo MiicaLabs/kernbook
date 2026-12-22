@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { useTransport } from "../../context/transport-context";
 import { useI18n } from "../../i18n";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import { frameDocument, sanitizeHtml } from "./sanitizeHtml";
 
 /**
@@ -18,9 +18,9 @@ export function RichHtml({ html, trusted }: { html: string; trusted: boolean }) 
 
   if (!clean) {
     return (
-      <div className="flex items-center gap-3 border-l-2 border-amber bg-surface-inset px-3 py-2 text-[12px] text-on-surface-variant">
+      <div className="flex items-center gap-3 border-l-2 border-amber bg-surface-inset px-3 py-2 type-label text-on-surface-variant">
         <span>{t("rich.htmlHidden")}</span>
-        <Button variant="outline" size="xs" onClick={() => setRevealed(true)} className="border-divider bg-surface-panel text-on-surface">
+        <Button variant="surface-panel" size="xs" onClick={() => setRevealed(true)} >
           {t("rich.htmlPreview")}
         </Button>
       </div>
@@ -40,7 +40,7 @@ export function RichHtml({ html, trusted }: { html: string; trusted: boolean }) 
         />
       </div>
       {clean.links.length > 0 && (
-        <ul aria-label={t("rich.links")} className="flex flex-wrap gap-x-3 gap-y-0.5 px-1 text-[11px]">
+        <ul aria-label={t("rich.links")} className="flex flex-wrap gap-x-3 gap-y-0.5 px-1 type-caption">
           {clean.links.map((url) => (
             <li key={url} className="min-w-0">
               <Button
@@ -48,7 +48,7 @@ export function RichHtml({ html, trusted }: { html: string; trusted: boolean }) 
                 size="xs"
                 title={url}
                 onClick={() => void transport.openExternalUrl(url)}
-                className="h-auto max-w-[320px] gap-1 px-0 text-[11px]"
+                className="h-auto max-w-[320px] gap-1 px-0 type-caption"
               >
                 <ExternalLink />
                 <span className="truncate">{url}</span>

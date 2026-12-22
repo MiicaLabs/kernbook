@@ -1,6 +1,6 @@
 import { ShieldAlert } from "lucide-react";
 import { useI18n } from "../i18n";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 
 export function RestrictedBanner({
   folder,
@@ -20,23 +20,21 @@ export function RestrictedBanner({
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <ShieldAlert className="w-4 h-4 text-on-amber-container shrink-0" />
-        <p className="text-[13px] text-on-amber-container truncate">
+        <p className="type-body text-on-amber-container truncate">
           {t("restricted.body", { folder })}
         </p>
       </div>
       <div className="flex items-center gap-2 shrink-0">
         <Button
-          variant="outline"
-          size="sm"
+          variant="surface"
+          size="pill-sm"
           onClick={onInspect}
-          className="h-7 rounded-full bg-surface-panel border-divider text-on-surface hover:bg-surface-hover text-[11px]"
         >
           {t("restricted.inspect")}
         </Button>
         <Button
-          size="sm"
+          size="pill-sm"
           onClick={onTrust}
-          className="h-7 rounded-full bg-primary text-on-primary hover:opacity-90 text-[11px]"
         >
           {t("restricted.trust")}
         </Button>

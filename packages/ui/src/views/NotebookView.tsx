@@ -11,7 +11,7 @@ import { applyTaskEvent, taskKey, useTasksByCell } from "../stores/pinnedStore";
 import { CodeCell, type CellLanguage } from "../components/CodeCell";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MarkdownCell } from "../components/MarkdownCell";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 import type { CachedCellOutput, Cell, MissingRuntime, NotebookDocument, PinMode } from "../ports";
 
 /** What the insert bar can add: a code cell in a language, or a Markdown note. */
@@ -29,9 +29,6 @@ const TAGS: Record<string, CellLanguage> = {
 };
 
 const toLanguage = (l: string): CellLanguage => (l.startsWith("python") ? "python" : (TAGS[l] ?? "rust"));
-
-const INSERT_BUTTON =
-  "h-6 rounded-full border-divider bg-surface-panel px-2.5 text-[11px] text-on-surface-variant hover:border-outline hover:bg-surface-panel hover:text-primary";
 
 /**
  * "+ Code" adds a cell in the default language of the preferences, "+ Notes" a note. Only those two:
@@ -56,7 +53,13 @@ function InsertRow({ onInsert, always = false }: { onInsert: (kind: NewCellKind)
         }`}
       >
         {insertKinds(defaultCellLanguage).map(({ kind, label }) => (
-          <Button key={label} variant="outline" onClick={() => onInsert(kind)} className={INSERT_BUTTON}>
+          <Button
+            key={label}
+            variant="surface-panel"
+            size="pill-xs"
+            onClick={() => onInsert(kind)}
+            className="text-on-surface-variant hover:border-outline hover:bg-surface-panel hover:text-primary dark:hover:bg-surface-panel"
+          >
             {t(label)}
           </Button>
         ))}
@@ -186,7 +189,7 @@ export function NotebookView({
 
   return (
     <div
-      className="mx-auto flex flex-col gap-[var(--qs-density-gap)]"
+      className="mx-auto flex flex-col gap-density-gap"
       style={{ maxWidth: fullWidth ? "100%" : 860 }}
     >
       {/* Only an empty notebook shows this row; otherwise the first cell starts the page. */}

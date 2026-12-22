@@ -1,7 +1,7 @@
 import { Pin, PinOff } from "lucide-react";
 import { useI18n, type TranslationKey } from "../../i18n";
 import type { PinMode } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 
 const MODES: { mode: PinMode; label: TranslationKey; hint: TranslationKey }[] = [
   { mode: "shortcut", label: "pin.shortcut", hint: "pin.shortcutHint" },
@@ -49,7 +49,7 @@ export function CellPinControl({
               title={t(hint)}
               data-testid={`cell-pin-mode-${mode}`}
               onClick={() => pin !== mode && onChange(mode)}
-              className={`h-5 rounded-full px-2 text-[11px] ${
+              className={`h-5 rounded-full px-2 type-caption ${
                 pin === mode ? "bg-primary-container text-on-primary-container" : "text-on-surface-variant"
               }`}
             >

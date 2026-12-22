@@ -2,7 +2,7 @@ import { Check, Circle, Loader2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n, type TranslationKey } from "../i18n";
 import { percentOf, SETUP_STEPS, type SetupRun, type StepState } from "../hooks/use-auto-configure";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 import { Progress, ProgressIndicator, ProgressTrack } from "../primitives/progress";
 
 // How close to the bottom the log counts as followed.
@@ -94,16 +94,12 @@ export function SetupProgress({ run, owner, onCancel }: { run: SetupRun; owner: 
       aria-label={t("setup.ariaLabel")}
       className="mt-3 w-full flex flex-col gap-3 rounded-xl border border-divider bg-surface-inset p-3"
     >
-      <div className="flex items-center justify-between gap-3 text-xs">
+      <div className="flex items-center justify-between gap-3 type-label">
         <span className="font-medium text-on-surface">{title}</span>
         <span className="flex items-center gap-3 text-on-surface-muted tabular-nums">
           {started.length > 0 && <time aria-label={t("setup.elapsed")}>{clock(elapsed)}</time>}
           {working && (
-            <Button
-              variant="outline"
-              onClick={onCancel}
-              className="h-6 rounded-full bg-surface-card border-divider px-2.5 text-[11px]"
-            >
+            <Button variant="surface" size="pill-xs" onClick={onCancel}>
               {t("setup.cancel")}
             </Button>
           )}
@@ -118,7 +114,7 @@ export function SetupProgress({ run, owner, onCancel }: { run: SetupRun; owner: 
           const idle = step.state === "pending" && !run.running;
           return (
             <li key={step.id} aria-current={active ? "step" : undefined} className="flex flex-col gap-1.5">
-              <div className="flex items-start gap-2 text-xs">
+              <div className="flex items-start gap-2 type-label">
                 <StepIcon state={step.state} />
                 <span className={active ? "font-medium text-on-surface" : "text-on-surface-variant"}>
                   {(SETUP_STEPS[step.id] ? t(SETUP_STEPS[step.id].label) : step.id)}
@@ -147,7 +143,7 @@ export function SetupProgress({ run, owner, onCancel }: { run: SetupRun; owner: 
                 </Progress>
               )}
               {detail && (
-                <p className="truncate pl-6 font-mono text-[11px] text-on-surface-muted" title={detail}>
+                <p className="truncate pl-6 font-mono type-caption text-on-surface-muted" title={detail}>
                   {detail}
                 </p>
               )}
@@ -163,7 +159,7 @@ export function SetupProgress({ run, owner, onCancel }: { run: SetupRun; owner: 
             size="xs"
             aria-expanded={logOpen}
             onClick={() => setLogOpen((open) => !open)}
-            className="h-5 w-fit px-1 text-[11px] text-on-surface-muted"
+            className="h-5 w-fit px-1 type-caption text-on-surface-muted"
           >
             {logOpen ? t("setup.hideLog") : t("setup.showLog")}
           </Button>
@@ -176,7 +172,7 @@ export function SetupProgress({ run, owner, onCancel }: { run: SetupRun; owner: 
                 const el = e.currentTarget;
                 following.current = el.scrollHeight - el.scrollTop - el.clientHeight <= FOLLOW_SLACK_PX;
               }}
-              className="max-h-36 overflow-auto rounded-lg border border-divider bg-surface-card px-3 py-2 font-mono text-[11px] leading-[18px] text-on-surface-variant"
+              className="max-h-36 overflow-auto rounded-lg border border-divider bg-surface-card px-3 py-2 type-log text-on-surface-variant"
             >
               {lines.map((line, i) => (
                 <div key={i} className={line.stream === "stderr" ? "text-on-surface-muted" : undefined}>

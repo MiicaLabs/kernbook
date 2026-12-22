@@ -51,7 +51,7 @@ export function RichTable({ table }: { table: TablePayload }) {
       aria-rowcount={table.rows.length + 1}
       aria-colcount={columns}
       data-testid="rich-output-table"
-      className="max-h-[360px] overflow-auto border-l-2 border-emerald bg-surface-inset [font-family:var(--qs-code-font)] text-[13px] leading-relaxed text-on-surface focus-visible:outline-2 focus-visible:outline-ring"
+      className="max-h-[360px] overflow-auto border-l-2 border-emerald bg-surface-inset font-code type-body leading-relaxed text-on-surface focus-visible:outline-2 focus-visible:outline-ring"
     >
       <div role="rowgroup" className="sticky top-0 z-10 bg-surface-panel">
         <div role="row" style={grid} className="border-b border-divider">

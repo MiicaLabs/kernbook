@@ -4,11 +4,11 @@ import { toast } from "sonner";
 import { useTransport } from "../../context/transport-context";
 import { useI18n } from "../../i18n";
 import type { TrustedWorkspaceEntry } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Badge, Button } from "../../kit";
 import { Switch } from "../../primitives/switch";
 import { isLinux } from "../../lib/platform";
 import { cn } from "../../lib/utils";
-import { InsetRow, PILL_BUTTON, useSettings, type SettingsSection } from "./kit";
+import { InsetRow, useSettings, type SettingsSection } from "./kit";
 
 function ActiveWorkspace() {
   const { t } = useI18n();
@@ -18,19 +18,14 @@ function ActiveWorkspace() {
       icon={<FolderOpen />}
       action={
         workspacePath && (
-          <span
-            className={cn(
-              "flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium",
-              trusted ? "bg-emerald-container text-on-emerald-container" : "bg-amber-container text-on-amber-container",
-            )}
-          >
+          <Badge variant="soft" tone={trusted ? "success" : "warning"} size="lg" className="shrink-0 font-medium">
             {trusted ? <ShieldCheck aria-hidden className="size-3" /> : <ShieldAlert aria-hidden className="size-3" />}
             {trusted ? t("settings.trust.trusted") : t("settings.trust.restricted")}
-          </span>
+          </Badge>
         )
       }
     >
-      <code data-testid="active-workspace" className="block truncate text-[12px] text-on-surface" title={workspacePath ?? undefined}>
+      <code data-testid="active-workspace" className="block truncate type-label text-on-surface" title={workspacePath ?? undefined}>
         {workspacePath ?? t("settings.trust.noWorkspace")}
       </code>
     </InsetRow>
@@ -41,7 +36,7 @@ function ActiveWorkspace() {
 function SecretStore() {
   const { t } = useI18n();
   return (
-    <span className="flex items-center gap-1.5 rounded-full border border-divider bg-surface-inset px-3 py-1 text-[12px] font-medium text-on-surface-variant">
+    <span className="flex items-center gap-1.5 rounded-full border border-divider bg-surface-inset px-3 py-1 type-label font-medium text-on-surface-variant">
       <KeyRound aria-hidden className="size-3.5" />
       {isLinux() ? t("settings.keychain.linux") : t("settings.keychain.mac")}
     </span>
@@ -73,7 +68,7 @@ function TrustedFolders() {
   };
 
   if (entries === null) return null;
-  if (entries.length === 0) return <p className="text-[13px] text-on-surface-muted">{t("settings.trusted.empty")}</p>;
+  if (entries.length === 0) return <p className="type-body text-on-surface-muted">{t("settings.trusted.empty")}</p>;
   return (
     <ul data-testid="trusted-list" className="flex flex-col gap-2">
       {entries.map((entry) => (
@@ -82,17 +77,17 @@ function TrustedFolders() {
             icon={<Folder />}
             action={
               <Button
-                variant="outline"
+                variant="surface"
                 data-testid="trusted-revoke"
                 aria-label={t("settings.trusted.revokeLabel", { path: entry.path })}
                 onClick={() => void revoke(entry.path)}
-                className={PILL_BUTTON}
+                size="pill" className="w-fit shrink-0"
               >
                 {t("settings.trusted.revoke")}
               </Button>
             }
           >
-            <code className="block truncate text-[12px] text-on-surface" title={entry.path}>{entry.path}</code>
+            <code className="block truncate type-label text-on-surface" title={entry.path}>{entry.path}</code>
           </InsetRow>
         </li>
       ))}

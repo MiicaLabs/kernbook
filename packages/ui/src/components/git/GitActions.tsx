@@ -4,12 +4,11 @@ import { toast } from "sonner";
 import { useTransport } from "../../context/transport-context";
 import { useI18n } from "../../i18n";
 import type { GitPullStrategy, GitSyncResult } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import { Input } from "../../primitives/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../primitives/popover";
 import { Spinner } from "../../primitives/spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../primitives/tooltip";
-import { PAGE_BUTTON } from "../RuntimeRow";
 import { changedCount, useGitStatus } from "./use-git-status";
 
 type Busy = "pull" | "push" | "abort" | "init" | null;
@@ -73,13 +72,10 @@ export function GitActions({
 
   if (!status.is_repo) {
     return (
-      <Button
-        variant="outline"
-        size="sm"
+      <Button variant="surface" size="pill"
         data-testid="git-init"
         disabled={busy !== null}
         onClick={() => void run("init", async () => void (await transport.gitInit()))}
-        className={PAGE_BUTTON}
       >
         <GitBranch aria-hidden className="size-3.5" />
         {t("git.init")}
@@ -105,17 +101,17 @@ export function GitActions({
     <TooltipProvider delay={300}>
       <div data-testid="git-actions" className="flex flex-wrap items-center gap-2">
         {status.has_conflicts && (
-          <div role="alert" data-testid="git-conflict" className="flex items-center gap-2 rounded-full bg-amber-container py-1 pr-1 pl-3 text-[12px] text-on-amber-container">
+          <div role="alert" data-testid="git-conflict" className="flex items-center gap-2 rounded-full bg-amber-container py-1 pr-1 pl-3 type-label text-on-amber-container">
             <AlertTriangle aria-hidden className="size-3.5" />
             {t("git.conflictShort")}
-            <Button size="xs" variant="outline" data-testid="git-abort" disabled={busy !== null} onClick={() => void run("abort", async () => report(await transport.gitAbortSync(), "git.aborted"))} className="h-6 rounded-full border-divider bg-surface-panel text-[11px]">
+            <Button size="pill-xs" variant="surface-panel" data-testid="git-abort" disabled={busy !== null} onClick={() => void run("abort", async () => report(await transport.gitAbortSync(), "git.aborted"))}>
               {t("git.abort")}
             </Button>
           </div>
         )}
 
         <Explained tip={noRemoteTip}>
-          <Button variant="outline" size="sm" data-testid="git-pull" disabled={blocked || noRemote} onClick={() => void pull()} className={PAGE_BUTTON}>
+          <Button variant="surface" size="pill" data-testid="git-pull" disabled={blocked || noRemote} onClick={() => void pull()}>
             {busy === "pull" ? <Spinner className="size-3.5" aria-hidden /> : <ArrowDown aria-hidden className="size-3.5" />}
             {t("git.pull")}
             {status.behind > 0 && <span className="tabular-nums text-primary">{status.behind}</span>}
@@ -126,7 +122,7 @@ export function GitActions({
           <Popover open={publishing} onOpenChange={setPublishing}>
             <PopoverTrigger
               disabled={blocked}
-              render={<Button size="sm" data-testid="git-push" className="h-8 gap-1.5 rounded-full px-3.5 text-[12px]" />}
+              render={<Button size="pill" data-testid="git-push" />}
             >
               {busy === "push" ? <Spinner className="size-3.5" aria-hidden /> : <ArrowUp aria-hidden className="size-3.5" />}
               {noRemote ? t("git.commit") : t("git.commitAndPush")}
@@ -144,7 +140,7 @@ export function GitActions({
                   void commitAndPush(text);
                 }}
               >
-                <p className="text-[12px] text-on-surface-variant">
+                <p className="type-label text-on-surface-variant">
                   {changes === 1 ? t("git.changedOne") : t("git.changedFiles", { count: changes })}
                 </p>
                 <Input
@@ -154,9 +150,9 @@ export function GitActions({
                   placeholder={t("git.commitPlaceholder")}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  className="h-8 text-[13px]"
+                  className="h-8 type-body"
                 />
-                <Button type="submit" size="sm" data-testid="git-commit" disabled={message.trim() === ""} className="h-8 rounded-full text-[12px]">
+                <Button type="submit" size="pill" data-testid="git-commit" disabled={message.trim() === ""}>
                   <Check aria-hidden className="size-3.5" />
                   {noRemote ? t("git.commit") : t("git.commitAndPush")}
                 </Button>
@@ -165,7 +161,7 @@ export function GitActions({
           </Popover>
         ) : (
           <Explained tip={noRemoteTip ?? (status.ahead === 0 ? t("git.upToDate") : null)}>
-            <Button variant="outline" size="sm" data-testid="git-push" disabled={blocked || noRemote || status.ahead === 0} onClick={() => void push()} className={PAGE_BUTTON}>
+            <Button variant="surface" size="pill" data-testid="git-push" disabled={blocked || noRemote || status.ahead === 0} onClick={() => void push()}>
               {busy === "push" ? <Spinner className="size-3.5" aria-hidden /> : <ArrowUp aria-hidden className="size-3.5" />}
               {t("git.push")}
               {status.ahead > 0 && <span className="tabular-nums text-primary">{status.ahead}</span>}

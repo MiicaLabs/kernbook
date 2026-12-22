@@ -69,7 +69,7 @@ export function WorkspaceTreePanel({
   return (
     <>
       {error && (
-        <p role="alert" className="px-3 py-1 text-[12px] text-on-surface-muted">
+        <p role="alert" className="px-3 py-1 type-label text-on-surface-muted">
           {t("tree.readError", { error })}
         </p>
       )}

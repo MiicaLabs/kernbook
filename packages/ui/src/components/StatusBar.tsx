@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Braces, ChevronUp, Megaphone, ScrollText } from "lucide-react";
 import { useI18n } from "../i18n";
-import { Button } from "../primitives/button";
+import { Button, kitButtonClass } from "../kit";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,8 +37,6 @@ const RUNNING: Record<string, { language: CellLanguage; label: string }> = {
 /** A name the bar does not know is shown as is, never as another language. */
 const runningKernelOf = (name: string): { language: CellLanguage | null; label: string } => RUNNING[name] ?? { language: null, label: name };
 
-const ITEM = "h-5 gap-1.5 rounded-full px-2 text-[11px] font-normal text-on-surface-variant hover:bg-surface-hover hover:text-on-surface";
-
 /**
  * The 28px bar under the window: Variables and Logs on the left; the last run, the notebook's kernel and the
  * release notes on the right. With no notebook open only the release notes remain.
@@ -70,15 +68,15 @@ export function StatusBar({
   const active = activeKernel ? runningKernelOf(activeKernel) : null;
 
   return (
-    <footer data-testid="status-bar" className="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-divider bg-surface-panel px-3 text-[11px] select-none">
+    <footer data-testid="status-bar" className="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-divider bg-surface-panel px-3 type-caption select-none">
       <div className="flex items-center gap-1">
         {notebook && (
           <>
-            <Button variant="ghost" onClick={onShowVariables} className={ITEM}>
+            <Button variant="quiet" size="chip" onClick={onShowVariables}>
               <Braces className="size-3" />
               {t("status.variables")}
             </Button>
-            <Button variant="ghost" onClick={onShowLogs} className={ITEM}>
+            <Button variant="quiet" size="chip" onClick={onShowLogs}>
               <ScrollText className="size-3" />
               {t("status.logs")}
             </Button>
@@ -97,7 +95,7 @@ export function StatusBar({
         )}
         {notebook && (
           <DropdownMenu>
-            <DropdownMenuTrigger aria-label={t("status.kernel")} className={`inline-flex items-center ${ITEM}`}>
+            <DropdownMenuTrigger aria-label={t("status.kernel")} className={`inline-flex items-center ${kitButtonClass("quiet", "chip")}`}>
               <span
                 aria-hidden
                 className={`size-2 rounded-full ${active && kernelReady ? "bg-emerald kernel-breathe" : active ? "bg-amber" : "bg-on-surface-muted"}`}
@@ -108,7 +106,7 @@ export function StatusBar({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" side="top" className="w-max min-w-52 rounded-2xl">
               <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-[11px] text-on-surface-muted">{t("status.defaultKernelTitle")}</DropdownMenuLabel>
+              <DropdownMenuLabel className="type-caption text-on-surface-muted">{t("status.defaultKernelTitle")}</DropdownMenuLabel>
               {KERNELS.map((k) => (
                 <DropdownMenuItem key={k.name} onClick={() => onChangeKernel(k.name)}>
                   <LanguageGlyph language={k.language} size={16} />
@@ -120,7 +118,7 @@ export function StatusBar({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        <Button variant="ghost" onClick={() => setNotesOpen(true)} className={ITEM}>
+        <Button variant="quiet" size="chip" onClick={() => setNotesOpen(true)}>
           <Megaphone className="size-3" />
           {t("status.releaseNotes")}
         </Button>

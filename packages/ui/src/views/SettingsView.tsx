@@ -125,7 +125,7 @@ export function SettingsView({
                 }
               }}
               // The explicit clear button replaces WebKit's own, which has no label and ignores the theme.
-              className="text-[13px] placeholder:text-on-surface-muted [&::-webkit-search-cancel-button]:appearance-none"
+              className="type-body placeholder:text-on-surface-muted [&::-webkit-search-cancel-button]:appearance-none"
             />
             {query && (
               <InputGroupAddon align="inline-end">
@@ -159,7 +159,7 @@ export function SettingsView({
                     setActive(section.id);
                   }}
                   className={cn(
-                    "flex min-h-9 items-center gap-2.5 rounded-full px-3.5 py-1.5 text-left text-[13px] leading-snug font-medium transition-colors",
+                    "flex min-h-9 items-center gap-2.5 rounded-full px-3.5 py-1.5 text-left type-body leading-snug font-medium transition-colors",
                     selected ? "bg-primary-container text-on-primary-container" : "text-on-surface-variant hover:bg-surface-hover hover:text-on-surface",
                   )}
                 >
@@ -179,7 +179,7 @@ export function SettingsView({
                 <span aria-hidden className="flex size-10 items-center justify-center rounded-2xl border border-divider bg-surface-card text-primary">
                   <current.icon className="size-5" />
                 </span>
-                <h2 id={`settings-${current.id}-title`} className="text-[29px] leading-tight font-semibold tracking-[-0.02em] text-on-surface">
+                <h2 id={`settings-${current.id}-title`} className="type-page-title text-on-surface">
                   {t(current.label)}
                 </h2>
               </header>
@@ -188,14 +188,14 @@ export function SettingsView({
               </div>
             </section>
           ) : results.length === 0 ? (
-            <p role="status" data-testid="settings-empty" className="px-1 py-6 text-[13px] text-on-surface-muted">
+            <p role="status" data-testid="settings-empty" className="px-1 py-6 type-body text-on-surface-muted">
               {t("settings.noResults", { query: query.trim() })}
             </p>
           ) : (
             <div className="flex flex-col gap-3" data-testid="settings-results">
               {results.map(({ section, items }) => (
                 <section key={section.id} aria-labelledby={`settings-result-${section.id}`} data-testid={`settings-result-${section.id}`} className={CARD}>
-                  <h2 id={`settings-result-${section.id}`} className="pt-3 text-[16px] font-semibold text-on-surface">
+                  <h2 id={`settings-result-${section.id}`} className="pt-3 type-lead font-semibold text-on-surface">
                     {t(section.label)}
                   </h2>
                   <ItemList items={items} />

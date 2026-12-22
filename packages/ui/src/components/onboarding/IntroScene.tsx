@@ -28,7 +28,7 @@ export function IntroScene() {
         return (
           <span
             key={cell.language}
-            className="intro-pill absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full border border-divider bg-surface-card px-3.5 py-2 font-mono text-[12px] text-on-surface"
+            className="intro-pill absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full border border-divider bg-surface-card px-3.5 py-2 font-mono type-label text-on-surface"
             style={{ left: `${50 + 36 * Math.cos(angle)}%`, top: `${50 + 36 * Math.sin(angle)}%` }}
           >
             <LanguageGlyph language={cell.language} size={16} />

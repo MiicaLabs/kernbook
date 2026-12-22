@@ -1,7 +1,7 @@
 import { FolderOpen, Plus } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { RecentWorkspace } from "../ports";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 
 const MAX_RECENT = 5;
 
@@ -21,29 +21,29 @@ export function SidebarStart({
   return (
     <div className="p-3 flex flex-col gap-4 min-h-0 overflow-y-auto">
       <div className="flex flex-col gap-1.5">
-        <Button variant="outline" size="sm" onClick={onOpenFolder} className="justify-start gap-2 border-divider bg-surface-card">
+        <Button variant="surface" size="sm" onClick={onOpenFolder} className="justify-start gap-2">
           <FolderOpen className="size-3.5" />
           {t("sidebar.openFolderEllipsis")}
         </Button>
-        <Button variant="outline" size="sm" onClick={onNewNotebook} className="justify-start gap-2 border-divider bg-surface-card">
+        <Button variant="surface" size="sm" onClick={onNewNotebook} className="justify-start gap-2">
           <Plus className="size-3.5" />
           {t("sidebar.newNotebook")}
         </Button>
       </div>
       {workspaces.length > 0 && (
         <section aria-label={t("sidebar.recentWorkspaces")} className="flex flex-col gap-1">
-          <h2 className="px-1 text-[11px] font-medium uppercase tracking-wide text-on-surface-muted">{t("sidebar.recent")}</h2>
+          <h2 className="px-1 type-overline text-on-surface-muted">{t("sidebar.recent")}</h2>
           {workspaces.slice(0, MAX_RECENT).map((w) => (
             <Button
               key={w.path}
-              variant="ghost"
+              variant="quiet"
               size="sm"
               title={w.path}
               onClick={() => onOpenWorkspace(w.path)}
-              className="h-auto min-w-0 flex-col items-start gap-0 px-2 py-1.5 text-left font-normal hover:bg-surface-hover"
+              className="h-auto min-w-0 flex-col items-start gap-0 px-2 py-1.5 text-left"
             >
-              <span className="w-full truncate text-[13px] text-on-surface">{w.name}</span>
-              <span className="w-full truncate text-[11px] text-on-surface-muted">{w.dir}</span>
+              <span className="w-full truncate type-body text-on-surface">{w.name}</span>
+              <span className="w-full truncate type-caption text-on-surface-muted">{w.dir}</span>
             </Button>
           ))}
         </section>

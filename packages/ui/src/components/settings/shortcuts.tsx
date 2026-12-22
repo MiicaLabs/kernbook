@@ -64,9 +64,9 @@ const CATEGORIES: { id: string; title: TranslationKey; rows: Row[]; note?: Trans
 function ShortcutTable({ category }: { category: (typeof CATEGORIES)[number] }) {
   const { t } = useI18n();
   return category.rows.length === 0 ? (
-    <p className="text-[13px] text-on-surface-variant">{category.note && t(category.note)}</p>
+    <p className="type-body text-on-surface-variant">{category.note && t(category.note)}</p>
   ) : (
-    <Table className="border-separate border-spacing-0 overflow-hidden rounded-xl border border-divider bg-surface-inset text-[13px]">
+    <Table className="border-separate border-spacing-0 overflow-hidden rounded-xl border border-divider bg-surface-inset type-body">
       <TableBody>
         {category.rows.map((row) => (
           <TableRow key={row.label} className="border-0 hover:bg-transparent [&:not(:first-child)>*]:border-t [&>*]:border-divider">

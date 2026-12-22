@@ -5,11 +5,11 @@ import { useTransport } from "../../context/transport-context";
 import { useI18n } from "../../i18n";
 import { currentPlatform } from "../../lib/platform";
 import type { UpdateCheckResult } from "../../ports";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 import { Switch } from "../../primitives/switch";
 import { cn } from "../../lib/utils";
 import { BrandMonogram } from "../BrandMonogram";
-import { PILL_BUTTON, useSettings, type SettingsSection } from "./kit";
+import { useSettings, type SettingsSection } from "./kit";
 
 const REPO = "https://github.com/MiicaLabs/kernbook";
 const LINKS = [
@@ -32,7 +32,7 @@ function Version() {
   return (
     <span className="flex items-center gap-2.5">
       <BrandMonogram size={22} />
-      <code data-testid="app-version" className="rounded-full border border-divider bg-surface-inset px-3 py-1 text-[12px] text-on-surface">
+      <code data-testid="app-version" className="rounded-full border border-divider bg-surface-inset px-3 py-1 type-label text-on-surface">
         {useVersion() ?? t("settings.version.unknown")}
       </code>
     </span>
@@ -80,13 +80,13 @@ function CheckNow() {
 
   return (
     <div className="flex flex-col gap-2">
-      <Button variant="outline" data-testid="check-updates" disabled={checking} onClick={() => void check()} className={PILL_BUTTON}>
+      <Button variant="surface" data-testid="check-updates" disabled={checking} onClick={() => void check()} size="pill" className="w-fit shrink-0">
         <RefreshCw aria-hidden className={cn("size-3.5", checking && "animate-spin")} />
         {checking ? t("settings.updates.checking") : t("settings.updates.check")}
       </Button>
-      {message && <p role="status" data-testid="update-result" className="text-[13px] text-on-surface-variant">{message}</p>}
+      {message && <p role="status" data-testid="update-result" className="type-body text-on-surface-variant">{message}</p>}
       {result?.status === "update_available" && (
-        <p data-testid="update-hint" className="text-[12px] text-on-surface-muted">
+        <p data-testid="update-hint" className="type-label text-on-surface-muted">
           {currentPlatform() === "mac" ? t("settings.updates.hintMac") : t("settings.updates.hintLinux")}
         </p>
       )}
@@ -110,9 +110,9 @@ function System() {
   const info = diagnostics(version);
   return (
     <div className="flex flex-col gap-2">
-      <pre data-testid="diagnostic-info" className="rounded-xl border border-divider bg-surface-inset px-3.5 py-3 font-mono text-[12px] leading-relaxed text-on-surface">{info}</pre>
+      <pre data-testid="diagnostic-info" className="rounded-xl border border-divider bg-surface-inset px-3.5 py-3 font-mono type-label leading-relaxed text-on-surface">{info}</pre>
       <Button
-        variant="outline"
+        variant="surface"
         data-testid="copy-diagnostic"
         onClick={() =>
           navigator.clipboard.writeText(info).then(
@@ -123,7 +123,7 @@ function System() {
             (err) => toast.error(String(err)),
           )
         }
-        className={PILL_BUTTON}
+        size="pill" className="w-fit shrink-0"
       >
         {copied ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
         {copied ? t("common.copied") : t("settings.system.copy")}
@@ -137,7 +137,7 @@ function ReplayTour() {
   const { onReplayOnboarding } = useSettings();
   if (!onReplayOnboarding) return null;
   return (
-    <Button variant="outline" data-testid="replay-onboarding" onClick={onReplayOnboarding} className={PILL_BUTTON}>
+    <Button variant="surface" data-testid="replay-onboarding" onClick={onReplayOnboarding} size="pill" className="w-fit shrink-0">
       <PlayCircle aria-hidden className="size-3.5 text-on-surface-muted" />
       {t("settings.replay.button")}
     </Button>
@@ -152,10 +152,10 @@ function Links() {
       {LINKS.map((link) => (
         <Button
           key={link.id}
-          variant="outline"
+          variant="surface"
           data-testid={`link-${link.id}`}
           onClick={() => void transport.openExternalUrl(link.url)}
-          className={PILL_BUTTON}
+          size="pill" className="w-fit shrink-0"
         >
           {t(link.label)}
           <ExternalLink aria-hidden className="size-3.5 text-on-surface-muted" />

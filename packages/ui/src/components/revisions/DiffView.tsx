@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useI18n } from "../../i18n";
 import { cn } from "../../lib/utils";
 import { diffLines, foldUnchanged, sideBySide, type DiffRow, type Folded, type Segment } from "../../lib/diff";
-import { Button } from "../../primitives/button";
+import { Button } from "../../kit";
 
 export type DiffMode = "split" | "unified";
 
@@ -13,8 +13,8 @@ const ROW_TONE = {
 } as const;
 
 const WORD_TONE = {
-  add: "rounded-[3px] bg-emerald/30",
-  del: "rounded-[3px] bg-on-error-container/25",
+  add: "rounded-xs bg-emerald/30",
+  del: "rounded-xs bg-on-error-container/25",
 } as const;
 
 const SIGN = { same: " ", add: "+", del: "-" } as const;
@@ -60,7 +60,7 @@ function FoldBar({ hidden, onExpand }: { hidden: number; onExpand: () => void })
       size="xs"
       onClick={onExpand}
       data-testid="diff-fold"
-      className="h-6 w-full justify-center rounded-none bg-surface-inset text-[11px] text-on-surface-variant"
+      className="h-6 w-full justify-center rounded-none bg-surface-inset type-caption text-on-surface-variant"
     >
       {t(hidden === 1 ? "revisions.diff.hiddenOne" : "revisions.diff.hiddenMany", { n: hidden })}
     </Button>
@@ -76,7 +76,7 @@ export function DiffView({ oldText, newText, mode }: { oldText: string; newText:
   const identical = rows.every((r) => r.kind === "same");
   if (identical) {
     return (
-      <p data-testid="revision-diff-empty" className="px-1 text-[13px] text-on-surface-muted">
+      <p data-testid="revision-diff-empty" className="px-1 type-body text-on-surface-muted">
         {t("revisions.diff.identical")}
       </p>
     );
@@ -88,7 +88,7 @@ export function DiffView({ oldText, newText, mode }: { oldText: string; newText:
     <div
       data-testid="revision-diff"
       data-mode={mode}
-      className="overflow-hidden rounded-card border border-divider bg-surface-card font-mono text-[12px] leading-5"
+      className="overflow-hidden rounded-card border border-divider bg-surface-card font-mono type-label leading-5"
     >
       {folded.map((entry, index) => {
         if (entry.type === "fold" && !open.has(index)) {

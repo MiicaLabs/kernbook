@@ -54,7 +54,7 @@ function setup(extra: Partial<KernbookTransport> = {}) {
 describe("history in the app", () => {
   it("shows the notebook's revisions in the Inspector and opens one on the history page", async () => {
     setup();
-    fireEvent.click(await screen.findByRole("tab", { name: "History" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Versions" }));
     expect((await screen.findByTestId("history-item-2")).textContent).toContain("Edited 1 cell");
     fireEvent.click(screen.getByTestId("history-item-1"));
     expect(await screen.findByTestId("revisions-view")).toBeTruthy();
@@ -63,15 +63,15 @@ describe("history in the app", () => {
 
   it("uses a revision: the host restores it and the notebook shows the result", async () => {
     const { restoreRevision } = setup();
-    fireEvent.click(await screen.findByRole("tab", { name: "History" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Versions" }));
     fireEvent.click(await screen.findByTestId("history-item-1"));
     fireEvent.click(await screen.findByTestId("revision-use"));
     await waitFor(() => expect(restoreRevision).toHaveBeenCalledWith("/w/data.md", 1));
   });
 
-  it("has no History tab for a notebook that was never saved", async () => {
+  it("has no Versions tab for a notebook that was never saved", async () => {
     setup({ restoreSession: async () => ({ ...NOTEBOOK, path: "" }) });
     await screen.findByRole("tab", { name: "Variables" });
-    expect(screen.queryByRole("tab", { name: "History" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Versions" })).toBeNull();
   });
 });

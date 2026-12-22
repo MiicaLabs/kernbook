@@ -57,10 +57,10 @@ export const SlashMenu = forwardRef<SlashMenuHandle, Props>(function SlashMenu({
       role="listbox"
       aria-label={t("slash.ariaLabel")}
       onMouseDown={(e) => e.preventDefault()}
-      className="max-h-72 w-64 overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
+      className="max-h-72 w-64 overflow-y-auto rounded-lg bg-popover p-1 type-body-lg text-popover-foreground shadow-md ring-1 ring-foreground/10"
     >
       {items.length === 0 ? (
-        <p className="px-2 py-1.5 text-[12px] text-on-surface-muted">{t("slash.none")}</p>
+        <p className="px-2 py-1.5 type-label text-on-surface-muted">{t("slash.none")}</p>
       ) : (
         items.map((item, index) => (
           <button
@@ -78,8 +78,8 @@ export const SlashMenu = forwardRef<SlashMenuHandle, Props>(function SlashMenu({
               index === selected && "bg-accent text-accent-foreground",
             )}
           >
-            <span className="text-[13px] font-medium">{slashLabel(item, t)}</span>
-            <span className="text-[11px] text-on-surface-muted">{slashHint(item, t)}</span>
+            <span className="type-body font-medium">{slashLabel(item, t)}</span>
+            <span className="type-caption text-on-surface-muted">{slashHint(item, t)}</span>
           </button>
         ))
       )}

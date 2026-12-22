@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CaseSensitive, ChevronDown, ChevronUp, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { findMatches, replaceAt, replaceEvery } from "../lib/find-replace";
-import { Button } from "../primitives/button";
+import { Button } from "../kit";
 import { Input } from "../primitives/input";
 
 type SearchCell = { id: string; source: string; readonly?: boolean };
@@ -119,9 +119,9 @@ export function FindReplaceBar({
               step(e.shiftKey ? -1 : 1);
             }
           }}
-          className="h-8 flex-1 text-[13px]"
+          className="h-8 flex-1 type-body"
         />
-        <span role="status" className="min-w-16 text-center font-mono text-[11px] tabular-nums text-on-surface-muted">
+        <span role="status" className="min-w-16 text-center font-mono type-caption tabular-nums text-on-surface-muted">
           {query ? (matches.length ? `${at + 1}/${matches.length}` : t("find.none")) : ""}
         </span>
         <Button variant="ghost" size="icon-sm" aria-label={t("find.caseSensitive")} aria-pressed={caseSensitive} onClick={() => setCaseSensitive(!caseSensitive)} className="aria-pressed:text-primary">
@@ -151,7 +151,7 @@ export function FindReplaceBar({
                 replaceOne();
               }
             }}
-            className="h-8 flex-1 text-[13px]"
+            className="h-8 flex-1 type-body"
           />
           <Button variant="outline" size="sm" disabled={!match || !editable(match.cellId)} onClick={replaceOne}>
             {t("find.replace")}

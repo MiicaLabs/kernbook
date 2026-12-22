@@ -38,7 +38,7 @@ function GithubAccount() {
         }
         action={<StatusDot ok={Boolean(connected)} />}
       >
-        <p data-testid="github-status" className="text-[13px] font-medium text-on-surface">{status}</p>
+        <p data-testid="github-status" className="type-body font-medium text-on-surface">{status}</p>
       </InsetRow>
       <DeviceFlowPanel auth={auth} onAuthChange={refresh} />
     </div>
@@ -54,15 +54,15 @@ function Identity() {
     <div className="flex flex-col gap-2">
       <dl className="grid gap-2 sm:grid-cols-2">
         <InsetRow icon={<User />}>
-          <dt className="font-mono text-[11px] text-on-surface-muted">{t("settings.identity.name")}</dt>
-          <dd data-testid="git-user-name" className="truncate text-[13px] font-medium text-on-surface">{auth?.git_user_name || unset}</dd>
+          <dt className="font-mono type-caption text-on-surface-muted">{t("settings.identity.name")}</dt>
+          <dd data-testid="git-user-name" className="truncate type-body font-medium text-on-surface">{auth?.git_user_name || unset}</dd>
         </InsetRow>
         <InsetRow icon={<Mail />}>
-          <dt className="font-mono text-[11px] text-on-surface-muted">{t("settings.identity.email")}</dt>
-          <dd data-testid="git-user-email" className="truncate text-[13px] font-medium text-on-surface">{auth?.git_user_email || unset}</dd>
+          <dt className="font-mono type-caption text-on-surface-muted">{t("settings.identity.email")}</dt>
+          <dd data-testid="git-user-email" className="truncate type-body font-medium text-on-surface">{auth?.git_user_email || unset}</dd>
         </InsetRow>
       </dl>
-      {missing && <p data-testid="git-identity-help" className="font-mono text-[11px] text-on-surface-muted">{t("settings.identity.help")}</p>}
+      {missing && <p data-testid="git-identity-help" className="font-mono type-caption text-on-surface-muted">{t("settings.identity.help")}</p>}
     </div>
   );
 }
