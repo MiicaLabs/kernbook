@@ -189,7 +189,7 @@ export function NotebookView({
 
   return (
     <div
-      className="mx-auto flex flex-col gap-[var(--qs-density-gap)]"
+      className="mx-auto flex flex-col gap-density-gap"
       style={{ maxWidth: fullWidth ? "100%" : 860 }}
     >
       {/* Only an empty notebook shows this row; otherwise the first cell starts the page. */}

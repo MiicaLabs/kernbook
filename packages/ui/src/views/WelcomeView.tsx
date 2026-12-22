@@ -103,7 +103,7 @@ export function WelcomeView({
                         variant="ghost"
                         title={path}
                         onClick={() => onOpenFavorite(path)}
-                        className="h-auto w-full justify-start gap-3 rounded-card border border-divider bg-surface-card px-4 py-3 text-left font-normal hover:border-[var(--qs-active-border)] hover:bg-surface-card"
+                        className="h-auto w-full justify-start gap-3 rounded-card border border-divider bg-surface-card px-4 py-3 text-left font-normal hover:border-active-border hover:bg-surface-card"
                       >
                         <Star aria-hidden className="size-4 shrink-0 fill-current text-amber" />
                         <span className="min-w-0 flex-1 truncate type-body-lg font-medium text-on-surface">{name}</span>

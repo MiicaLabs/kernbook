@@ -7,7 +7,7 @@ import { parseTablePayload, RichTable } from "./RichTable";
 export type { RichOutputEvent } from "./RichImage";
 
 const MIME_KEYS = ["text/html", "image/svg+xml", "image/png", "image/jpeg", "image/webp"] as const;
-const TEXT = "px-3 py-2 [font-family:var(--qs-code-font)] type-body text-on-surface-variant";
+const TEXT = "px-3 py-2 font-code type-body text-on-surface-variant";
 
 /** Turns a Jupyter `display_data` bundle into the richest output kernbook can render, or null. */
 export function richFromDisplayData(data: Record<string, unknown>): RichOutputEvent | null {
