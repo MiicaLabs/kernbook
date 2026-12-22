@@ -378,7 +378,7 @@ jobs:
             if [ "$SIGNED" = "true" ]; then
               echo "This build is signed with a Developer ID certificate and notarized by Apple."
             else
-              echo "This build is not notarized by Apple, so macOS may refuse the first launch or report the app as damaged. Clear the quarantine flag once after installing or upgrading:"
+              echo "This build is not notarized by Apple, so macOS may refuse the first launch or report the app as damaged. The Homebrew cask clears the quarantine flag after install or upgrade. For a manual .dmg install, clear it once before the first launch:"
               echo
               echo '```sh'
               echo "xattr -dr com.apple.quarantine /Applications/kernbook.app"
@@ -415,7 +415,7 @@ jobs:
   # Updates the cask in the tap. Skipped for a dry run, for a pre-release tag and when HOMEBREW_TAP_TOKEN is not set.
   homebrew:
     name: Update the Homebrew cask
-    needs: publish
+    needs: [publish, macos]
     if: needs.publish.outputs.released == 'true' && !contains(github.ref_name, '-')
     runs-on: ubuntu-latest
     permissions:
@@ -446,11 +446,13 @@ jobs:
           sha256sum dmg/*_universal.dmg | cut -d' ' -f1 > sha256.txt
           cat sha256.txt
 
-      # The whole cask is rendered here. It uses `caveats`, never the deprecated `postflight`.
+      # The whole cask is rendered here. Unsigned builds also get a postflight_steps that clears
+      # the quarantine flag, so brew install and brew upgrade need no manual xattr command.
       - name: Render the cask
         if: steps.token.outputs.configured == 'true'
         env:
           TAG: ${{ github.ref_name }}
+          SIGNED: ${{ needs.macos.outputs.signed }}
         run: |
           VERSION="${TAG#v}"
           SHA256=$(cat sha256.txt)
@@ -472,14 +474,24 @@ jobs:
             depends_on macos: :ventura
 
             app "kernbook.app"
+          EOF
+          if [ "$SIGNED" != "true" ]; then
+            cat >> kernbook.rb <<'EOF'
+
+            postflight_steps do
+              run "/usr/bin/xattr",
+                  args: ["-d", "com.apple.quarantine", "{{appdir}}/kernbook.app"],
+                  must_succeed: false
+            end
 
             caveats <<~EOS
               Builds that are not notarized can be refused by macOS after an install or an upgrade.
-              If macOS says the app is damaged, run:
+              The cask clears the quarantine flag after install or upgrade. If macOS still says the app is damaged, run:
                 xattr -dr com.apple.quarantine /Applications/kernbook.app
             EOS
-          end
           EOF
+          fi
+          printf 'end\n' >> kernbook.rb
           cat kernbook.rb
 
       - name: Commit the cask to the tap

@@ -77,7 +77,7 @@ brew install --cask --force miicalabs/tap/kernbook
 
 Later upgrades then work with `brew upgrade --cask kernbook`.
 
-Builds that are not notarized by Apple can be refused by Gatekeeper, or reported as damaged, after an install or an upgrade. Homebrew no longer accepts `--no-quarantine`, so clear the quarantine flag once the command finishes:
+Builds that are not notarized by Apple can be refused by Gatekeeper, or reported as damaged, after an install or an upgrade. The Homebrew cask clears the quarantine flag during install and upgrade. If Gatekeeper still refuses the app, clear it manually:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/kernbook.app
