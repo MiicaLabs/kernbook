@@ -119,6 +119,9 @@ impl JsManager {
     }
 
     /// Lifecycle scripts never run: a package install must not execute package code.
+    /// Pnpm, npm and bun take an explicit `--ignore-scripts`; Deno 2.9.9 (pinned in `setup.rs`) only runs
+    /// npm lifecycle scripts when `--allow-scripts` is passed, and the generated `deno.json` never enables
+    /// them. A test below keeps that opt-in out of Deno's arguments.
     fn args(self) -> &'static [&'static str] {
         match self {
             Self::Pnpm => &["install", "--ignore-scripts"],
@@ -591,6 +594,12 @@ mod tests {
             let manager = JsManager::parse(name).unwrap();
             assert!(manager.args().contains(&"--ignore-scripts"), "{name}");
         }
+        let deno = JsManager::Deno.args();
+        assert_eq!(deno, ["install"]);
+        assert!(
+            !deno.contains(&"--allow-scripts"),
+            "Deno only runs lifecycle scripts with the explicit --allow-scripts opt-in"
+        );
         assert_eq!(JsManager::parse("yarn"), None);
     }
 
