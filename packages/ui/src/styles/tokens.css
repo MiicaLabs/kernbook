@@ -55,6 +55,12 @@
   --radius-md: 10px;
   --radius-sm: 6px;
   --radius-xs: 4px;
+  /* The focused cell's border, and the cell padding and spacing chosen by the Density setting. */
+  --color-active-border: var(--qs-active-border);
+  --spacing-density-pad: var(--qs-density-pad);
+  --spacing-density-gap: var(--qs-density-gap);
+  /* The code font chosen in Settings, for outputs that keep their own size. */
+  --font-code: var(--qs-code-font);
   /* Floating surfaces (dialogs) and the ring around a picked card. */
   --shadow-overlay: 0 24px 64px -16px rgb(0 0 0 / 0.35);
   --shadow-active-ring: var(--qs-active-ring);
