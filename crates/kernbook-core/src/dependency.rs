@@ -158,12 +158,33 @@ fn valid_feature(feature: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || "_-/".contains(c))
 }
 
+/// The registry must be HTTPS, or plaintext HTTP only on the machine itself (a local registry).
 fn valid_registry(registry: &str) -> bool {
-    (registry.starts_with("https://") || registry.starts_with("http://"))
-        && registry.len() <= 256
-        && !registry
+    if registry.len() > 256
+        || registry
             .chars()
             .any(|c| c.is_control() || c.is_whitespace() || "\"'\\`".contains(c))
+    {
+        return false;
+    }
+    if registry.starts_with("https://") {
+        return true;
+    }
+    let Some(rest) = registry.strip_prefix("http://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') {
+        return false;
+    }
+    let host = if let Some(bracketed) = authority.strip_prefix('[') {
+        bracketed.split(']').next().unwrap_or("")
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    host.eq_ignore_ascii_case("localhost")
+        || host == "127.0.0.1"
+        || host.eq_ignore_ascii_case("::1")
 }
 
 impl Dependency {
@@ -415,14 +436,29 @@ mod tests {
     }
 
     #[test]
-    fn registry_must_be_an_http_url() {
+    fn registry_must_be_https_or_loopback_http() {
         let mut js = dep(DependencyLanguage::Js, "zod", "^3");
-        js.registry = Some("https://registry.npmjs.org".into());
-        assert!(js.validate().is_ok());
-        js.registry = Some("file:///etc/passwd".into());
-        assert!(js.validate().is_err());
-        js.registry = Some("https://registry.npmjs.org/\"".into());
-        assert!(js.validate().is_err());
+        for ok in [
+            "https://registry.npmjs.org",
+            "http://localhost:4873",
+            "http://127.0.0.1:4873",
+            "http://[::1]:4873",
+        ] {
+            js.registry = Some(ok.into());
+            assert!(js.validate().is_ok(), "{ok}");
+        }
+        for bad in [
+            "file:///etc/passwd",
+            "https://registry.npmjs.org/\"",
+            "http://registry.npmjs.org",
+            "http://localhost.evil.com",
+            "http://127.0.0.1@evil.com",
+            "http://localhost@evil.com",
+            "http://",
+        ] {
+            js.registry = Some(bad.into());
+            assert!(js.validate().is_err(), "{bad}");
+        }
     }
 
     #[test]
