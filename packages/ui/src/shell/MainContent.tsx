@@ -98,6 +98,7 @@ export function MainContent({
         <SecretsView
           workspace={workspaceDir ?? ""}
           kernelStale={secrets.stale}
+          kernelRestarting={secrets.restarting}
           onSecretsChange={secrets.onChange}
           onRestartKernel={secrets.onRestartKernel}
         />

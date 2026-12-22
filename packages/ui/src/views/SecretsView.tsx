@@ -13,6 +13,7 @@ import { useSecrets } from "../components/secrets/use-secrets";
 export function SecretsView({
   workspace,
   kernelStale,
+  kernelRestarting,
   onSecretsChange,
   onRestartKernel,
 }: {
@@ -20,6 +21,8 @@ export function SecretsView({
   workspace: string;
   /** A kernel is running that started before the latest secret change. */
   kernelStale: boolean;
+  /** The stale kernel is being restarted from the alert. */
+  kernelRestarting: boolean;
   onSecretsChange: () => void;
   onRestartKernel: () => Promise<unknown>;
 }) {
@@ -37,7 +40,7 @@ export function SecretsView({
         <NewSecretDialog scope={scopeFilter} disabled={scopeFilter === "Workspace" && !workspace} onCreate={create} />
       </div>
 
-      {kernelStale && <StaleKernelAlert onRestartKernel={onRestartKernel} />}
+      {kernelStale && <StaleKernelAlert restarting={kernelRestarting} onRestartKernel={onRestartKernel} />}
 
       <SecretsInfo />
 

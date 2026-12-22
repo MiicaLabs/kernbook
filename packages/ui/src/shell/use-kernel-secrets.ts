@@ -12,23 +12,25 @@ export function useKernelSecrets(
   const transport = useTransport();
   const { t } = useI18n();
   const [secretsStale, setSecretsStale] = useState(false);
+  const [restarting, setRestarting] = useState(false);
   useEffect(() => {
     if (!kernelReady) setSecretsStale(false);
   }, [kernelReady]);
 
-  const restartKernelForSecrets = useCallback(
-    () =>
-      transport.restartKernel().then(
+  const restartKernelForSecrets = useCallback(() => {
+    setRestarting(true);
+    return transport
+      .restartKernel()
+      .then(
         () => {
           setSecretsStale(false);
           toast.success(t("app.kernelRestarted"));
           return Promise.all([refreshStatus(), refreshVariables()]);
         },
         (err) => toast.error(String(err)),
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- unchanged from the shell: `t` is read when it runs
-    [transport, refreshStatus, refreshVariables],
-  );
+      )
+      .finally(() => setRestarting(false));
+  }, [transport, refreshStatus, refreshVariables]);
 
   // A kernel started or restarted now has the current secrets; a stopped one has none.
   const kernelChanged = () => {
@@ -39,6 +41,7 @@ export function useKernelSecrets(
 
   return {
     stale: secretsStale && !!kernelReady,
+    restarting,
     onChange: () => setSecretsStale(!!kernelReady),
     onRestartKernel: restartKernelForSecrets,
     kernelChanged,
